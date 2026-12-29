@@ -238,6 +238,7 @@ impl App {
         result: u8,
     ) {
         if result != 0 {
+            self.auto_fight_pickup_refused(result);
             if let Some((msg_id, color)) = pickup_failure_notice(result) {
                 self.add_msg_string_line(msg_id, &[], color);
             }

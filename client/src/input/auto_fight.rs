@@ -1,18 +1,26 @@
 //! Auto fight: while on, the player fights the nearest monster it is told to hunt, picks up what lies close by
 //! between fights, and drinks a healing potion when HP runs low. Select+X turns it on and off, `/autofight`
 //! sets which monsters it hunts (by name or monster id; none listed hunts all), Select+Y adds the targeted
-//! monster's kind to the list. A monster attacking the player is fought whatever the list says. Moving with the
-//! stick, dying or changing maps turns it off.
+//! monster's kind to the list. A monster attacking the player is fought whatever the list says; a boss is never
+//! started on. Off until the Controller page allows it (`PadCombat::auto_fight`), and off again at every start.
+//!
+//! It stops by itself, and says why, where going on would cost the player something: HP under `STOP_PERCENT` (the
+//! potions did not keep up), the bag full or too heavy to fight, death, another map, the game off the screen.
+//! Walking stops it too: that is the player taking over.
 //!
 //! The client only knows a monster's name once it asked the server, so while a list of names is set, names of
 //! nearby monsters are asked for and learned per kind (`job`), and every monster of a learned kind matches.
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use super::gamepad::cell_distance;
 use crate::App;
 use nostalre_game::app_state::AppState;
-use nostalre_game::entity::EntityType;
+use nostalre_game::character::Character;
+use nostalre_game::entity::{Entity, EntityState, EntityType};
 use nostalre_game::event::GameEvent;
+use nostalre_game::pad::PadButton;
+use nostalre_ui_component::hud::AutoFightPill;
 
 /// How often auto fight looks around
 const THINK_EVERY: Duration = Duration::from_millis(250);
@@ -21,7 +29,15 @@ const HUNT_CELLS: i32 = 14;
 /// Cells around the player loot is picked up from, between fights
 const LOOT_CELLS: i32 = 4;
 /// HP percent under which a potion is drunk
-const HEAL_PERCENT: u32 = 35;
+const HEAL_PERCENT: u64 = 35;
+/// HP percent under which it stops: the potions ran out or do not keep up
+const STOP_PERCENT: u64 = 20;
+/// Weight percent from which the server lets nobody attack (rAthena's `pc_is90overweight`)
+const STOP_WEIGHT_PERCENT: i64 = 90;
+/// How long the HUD keeps saying why it stopped
+const SAY_STOPPED_FOR: Duration = Duration::from_secs(8);
+/// An item walked to this long is given up on
+const LOOT_FOR: Duration = Duration::from_secs(8);
 /// Time between two potions, so one still on its way is not followed by another
 const POTION_EVERY: Duration = Duration::from_millis(1200);
 /// A monster fought this long is given up on (it cannot be reached or hit)
@@ -96,11 +112,73 @@ impl AutoFightCommand {
     }
 }
 
+/// Why auto fight went off
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stop {
+    /// Turned off, or walked away from
+    Player,
+    LowHp,
+    TooHeavy,
+    BagFull,
+    Dead,
+    MapChanged,
+    Away,
+}
+
+impl Stop {
+    fn reason(self) -> Option<&'static str> {
+        Some(match self {
+            Stop::Player => return None,
+            Stop::LowHp => "HP low",
+            Stop::TooHeavy => "carrying too much",
+            Stop::BagFull => "bag full",
+            Stop::Dead => "you died",
+            Stop::MapChanged => "another map",
+            Stop::Away => "you were away",
+        })
+    }
+}
+
+/// What the player can no longer fight on with; death comes first
+fn stop_for(character: &Character, dead: bool) -> Option<Stop> {
+    let bag = &character.inventory;
+    let (hp, max_hp) = (u64::from(character.hp), u64::from(character.max_hp));
+    if dead {
+        Some(Stop::Dead)
+    } else if hp * 100 < max_hp * STOP_PERCENT {
+        Some(Stop::LowHp)
+    } else if bag.max_weight > 0
+        && i64::from(bag.weight) * 100 >= i64::from(bag.max_weight) * STOP_WEIGHT_PERCENT
+    {
+        Some(Stop::TooHeavy)
+    } else if bag.all_items().len() >= usize::from(bag.slots) {
+        Some(Stop::BagFull)
+    } else {
+        None
+    }
+}
+
+/// The potion to drink now: the cheapest carried, once HP is low
+fn potion(character: &Character) -> Option<u16> {
+    let (hp, max_hp) = (u64::from(character.hp), u64::from(character.max_hp));
+    if hp * 100 >= max_hp * HEAL_PERCENT {
+        return None;
+    }
+    HEAL_ITEMS
+        .iter()
+        .find_map(|&id| character.inventory.find_by_item_id(id))
+        .map(|item| item.index)
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct AutoFight {
-    pub(crate) on: bool,
+    on: bool,
+    /// It waits for the player: a window, a skill waiting for its target, sitting
+    waiting: bool,
+    /// Why it stopped by itself, and until when the HUD says so
+    stopped: Option<(Stop, Instant)>,
     /// Monsters to hunt; empty hunts all
-    pub(crate) prey: Vec<Prey>,
+    prey: Vec<Prey>,
     /// Monster names learned so far, lower case, by kind
     names: HashMap<u16, String>,
     next_think: Option<Instant>,
@@ -109,6 +187,10 @@ pub(crate) struct AutoFight {
     fighting: Option<(u32, Instant)>,
     /// Monsters given up on, until when
     skipped: HashMap<u32, Instant>,
+    /// The item walked to now, and since when
+    looting: Option<(u32, Instant)>,
+    /// Items tried once (another's, out of reach), left alone until when
+    left_items: HashMap<u32, Instant>,
     /// The map it was turned on in
     map: Option<String>,
 }
@@ -151,6 +233,84 @@ impl AutoFight {
         }
     }
 
+    /// The monster to fight: one attacking the player first, else the nearest hunted one
+    fn pick<'a>(
+        &self,
+        entities: impl Iterator<Item = &'a Entity>,
+        me: u32,
+        from: (u16, u16),
+    ) -> Option<u32> {
+        entities
+            .filter(|e| {
+                e.entity_type == EntityType::Monster
+                    && !e.is_pet
+                    && e.is_alive()
+                    && !self.skipped.contains_key(&e.id)
+            })
+            .filter_map(|e| {
+                let distance = cell_distance(from, e.movement.cell_position());
+                let attacking = e.target_gid == Some(me);
+                let hunted = !e.is_boss && self.hunts(e.job) == Some(true);
+                (distance <= HUNT_CELLS && (attacking || hunted))
+                    .then_some((!attacking, distance, e.id))
+            })
+            .min()
+            .map(|(_, _, id)| id)
+    }
+
+    /// The closest item within `LOOT_CELLS` that was not tried yet, of (id, cell)
+    fn pick_loot(
+        &self,
+        items: impl Iterator<Item = (u32, (u16, u16))>,
+        from: (u16, u16),
+    ) -> Option<u32> {
+        items
+            .filter(|(id, _)| !self.left_items.contains_key(id))
+            .map(|(id, at)| (cell_distance(from, at), id))
+            .filter(|&(distance, _)| distance <= LOOT_CELLS)
+            .min()
+            .map(|(_, id)| id)
+    }
+
+    fn turn_on(&mut self, map: Option<String>) {
+        *self = Self {
+            on: true,
+            map,
+            prey: std::mem::take(&mut self.prey),
+            names: std::mem::take(&mut self.names),
+            last_potion: self.last_potion,
+            ..Self::default()
+        };
+    }
+
+    /// False when it was off already
+    fn turn_off(&mut self, why: Stop, now: Instant) -> bool {
+        if !std::mem::take(&mut self.on) {
+            return false;
+        }
+        self.fighting = None;
+        self.looting = None;
+        self.stopped = why.reason().map(|_| (why, now + SAY_STOPPED_FOR));
+        true
+    }
+
+    /// What the HUD says: that it is on, or for a moment why it stopped. `stops` is the way to turn it off
+    fn pill(&self, now: Instant, stops: &str) -> Option<AutoFightPill> {
+        if self.on {
+            let state = if self.waiting { "Waiting" } else { "Fighting" };
+            return Some(AutoFightPill {
+                text: format!("{state}  ·  {stops}"),
+                stopped: false,
+            });
+        }
+        let (why, until) = self.stopped?;
+        let reason = why.reason().filter(|_| now < until)?;
+        Some(AutoFightPill {
+            text: format!("Stopped: {reason}"),
+            stopped: true,
+        })
+    }
+
     fn describe(&self) -> String {
         if self.prey.is_empty() {
             "every monster".to_string()
@@ -164,40 +324,60 @@ impl AutoFight {
     }
 }
 
-/// Chebyshev distance in cells, how RO measures range
-fn cells(a: (u16, u16), b: (u16, u16)) -> i32 {
-    (a.0 as i32 - b.0 as i32)
-        .abs()
-        .max((a.1 as i32 - b.1 as i32).abs())
-}
-
 impl App {
     fn auto_fight_say(&mut self, text: String) {
         self.windows.chat_window.add_system(text);
     }
 
-    pub(crate) fn set_auto_fight(&mut self, on: bool) {
-        let fight = &mut self.gamepad.auto_fight;
-        if fight.on == on {
+    fn start_auto_fight(&mut self) {
+        if self.gamepad.auto_fight.on {
             return;
         }
-        fight.on = on;
-        fight.fighting = None;
-        fight.skipped.clear();
-        fight.next_think = None;
-        fight.map = self.game.session.current_map.clone();
-        if on {
-            let hunts = fight.describe();
-            self.auto_fight_say(format!("Auto fight on: hunting {hunts}."));
-        } else {
-            self.stop_attacking();
-            self.auto_fight_say("Auto fight off.".to_string());
+        if !self.config.pad_combat.auto_fight {
+            self.auto_fight_say(
+                "Auto-fight is off: allow it in Menu > Settings > Controller.".to_string(),
+            );
+            return;
         }
+        if let Some(why) = stop_for(&self.game.character, self.game.session.player_dead) {
+            let reason = why.reason().unwrap_or_default();
+            self.auto_fight_say(format!("Auto fight can't start: {reason}."));
+            return;
+        }
+        let map = self.game.session.current_map.clone();
+        self.gamepad.auto_fight.turn_on(map);
+        let hunts = self.gamepad.auto_fight.describe();
+        self.auto_fight_say(format!("Auto fight on: hunting {hunts}."));
+    }
+
+    pub(crate) fn stop_auto_fight(&mut self, why: Stop) {
+        if !self.gamepad.auto_fight.turn_off(why, Instant::now()) {
+            return;
+        }
+        self.game.pending_casts.pending_pickup_item_id = None;
+        self.stop_attacking();
+        self.auto_fight_say(match why.reason() {
+            Some(reason) => format!("Auto fight stopped: {reason}."),
+            None => "Auto fight off.".to_string(),
+        });
     }
 
     pub(crate) fn toggle_auto_fight(&mut self) {
-        let on = !self.gamepad.auto_fight.on;
-        self.set_auto_fight(on);
+        if self.gamepad.auto_fight.on {
+            self.stop_auto_fight(Stop::Player);
+        } else {
+            self.start_auto_fight();
+        }
+    }
+
+    /// The server gave the player no item (`result` of 0x0a37): another player's, or no room for it
+    pub(crate) fn auto_fight_pickup_refused(&mut self, result: u8) {
+        match result {
+            2 => self.stop_auto_fight(Stop::TooHeavy),
+            4 => self.stop_auto_fight(Stop::BagFull),
+            // another's, or enough of this one: `left_items` has it already
+            _ => {}
+        }
     }
 
     pub(crate) fn auto_fight_command(&mut self, command: AutoFightCommand) {
@@ -218,13 +398,16 @@ impl App {
                 self.gamepad.auto_fight.fighting = None;
                 let hunts = self.gamepad.auto_fight.describe();
                 self.auto_fight_say(format!("Auto fight hunts {hunts}."));
-                self.set_auto_fight(true);
+                self.start_auto_fight();
             }
         }
     }
 
     /// Select+Y: the targeted monster's kind (the one fought, else the nearest) goes on the list, or off it
     pub(crate) fn auto_fight_mark_target(&mut self) {
+        if !self.config.pad_combat.auto_fight {
+            return;
+        }
         let entities = &self.game.world.entities;
         let Some(player) = entities.player() else {
             return;
@@ -240,7 +423,7 @@ impl App {
                 entities
                     .iter()
                     .filter(|e| e.entity_type == EntityType::Monster && !e.is_pet && e.is_alive())
-                    .min_by_key(|e| cells(from, e.movement.cell_position()))
+                    .min_by_key(|e| cell_distance(from, e.movement.cell_position()))
             });
         let Some(target) = target else {
             self.auto_fight_say("No monster to hunt around.".to_string());
@@ -265,20 +448,33 @@ impl App {
 
     /// Once per frame, after the pad's buttons: one look around every `THINK_EVERY`
     pub(crate) fn auto_fight_frame(&mut self, now: Instant) {
-        self.windows.hud.input.auto_fight = self.gamepad.auto_fight.on;
+        if self.windows.hud.take_auto_fight_tap() {
+            self.stop_auto_fight(Stop::Player);
+        }
+        self.auto_fight_step(now);
+        let stops = if self.ui_context.as_ref().is_some_and(|ui| ui.pad_labels) {
+            let name = |button| self.gamepad.buttons().physical(button).name();
+            format!("{}+{} stops", name(PadButton::Select), name(PadButton::X))
+        } else {
+            "Tap to stop".to_string()
+        };
+        self.windows.hud.input.auto_fight = self.gamepad.auto_fight.pill(now, &stops);
+    }
+
+    fn auto_fight_step(&mut self, now: Instant) {
         if !self.gamepad.auto_fight.on {
             return;
         }
-        if self.game.session.app_state != AppState::InGame {
-            self.gamepad.auto_fight.on = false;
+        if !self.config.pad_combat.auto_fight || self.game.session.app_state != AppState::InGame {
+            self.stop_auto_fight(Stop::Player);
             return;
         }
-        if self.game.session.player_dead {
-            self.set_auto_fight(false);
+        if let Some(why) = stop_for(&self.game.character, self.game.session.player_dead) {
+            self.stop_auto_fight(why);
             return;
         }
         if self.game.session.current_map != self.gamepad.auto_fight.map {
-            self.set_auto_fight(false);
+            self.stop_auto_fight(Stop::MapChanged);
             return;
         }
         let fight = &mut self.gamepad.auto_fight;
@@ -287,13 +483,21 @@ impl App {
         }
         fight.next_think = Some(now + THINK_EVERY);
         fight.skipped.retain(|_, until| *until > now);
-        // a window that takes the buttons, or a skill waiting for its target: leave the player alone
-        if self.windows.menu.is_open()
-            || self.windows.npc_dialog.dialog.is_open()
-            || self.windows.npc_shop.shop.is_open()
+        fight.left_items.retain(|_, until| *until > now);
+        let sitting = self
+            .game
+            .world
+            .entities
+            .player()
+            .is_some_and(|p| p.state() == EntityState::Sitting);
+        // a window that takes the buttons, or a skill waiting for its target: leave the player alone. Low HP is
+        // still watched, above
+        let waiting = sitting
+            || !self.dpad_in_field()
             || self.game.pending_casts.pending_skill_target.is_some()
-            || self.player_hidden()
-        {
+            || self.player_hidden();
+        self.gamepad.auto_fight.waiting = waiting;
+        if waiting {
             return;
         }
         self.auto_fight_learn_names();
@@ -301,7 +505,7 @@ impl App {
         if self.auto_fight_busy(now) {
             return;
         }
-        if self.auto_fight_loot() {
+        if self.auto_fight_loot(now) {
             return;
         }
         self.auto_fight_hunt(now);
@@ -330,7 +534,7 @@ impl App {
                 None if wants_names
                     && !e.name_requested
                     && !self.gamepad.auto_fight.names.contains_key(&e.job)
-                    && cells(from, e.movement.cell_position()) <= HUNT_CELLS =>
+                    && cell_distance(from, e.movement.cell_position()) <= HUNT_CELLS =>
                 {
                     // one request per kind is enough
                     if !ask.iter().any(|&(_, job)| job == e.job) {
@@ -357,36 +561,32 @@ impl App {
 
     /// Drinks the cheapest healing potion carried when HP is low
     fn auto_fight_heal(&mut self, now: Instant) {
-        let character = &self.game.character;
-        if character.max_hp == 0 || character.hp * 100 >= character.max_hp * HEAL_PERCENT {
-            return;
-        }
-        if self
-            .gamepad
-            .auto_fight
-            .last_potion
-            .is_some_and(|at| now.duration_since(at) < POTION_EVERY)
-        {
-            return;
-        }
-        let inventory = &character.inventory;
-        let Some(index) = HEAL_ITEMS
-            .iter()
-            .find_map(|&id| inventory.find_by_item_id(id).map(|item| item.index))
-        else {
+        let Some(index) = potion(&self.game.character) else {
             return;
         };
+        let last = self.gamepad.auto_fight.last_potion;
+        if last.is_some_and(|at| now.duration_since(at) < POTION_EVERY) {
+            return;
+        }
         self.gamepad.auto_fight.last_potion = Some(now);
         self.pending_events.push(GameEvent::RequestUseItem { index });
     }
 
     /// Still fighting a live monster, or on the way to loot: true. Gives up on a fight that went on too long
     fn auto_fight_busy(&mut self, now: Instant) -> bool {
-        if self.game.pending_casts.pending_pickup_item_id.is_some_and(|id| {
-            self.game.world.floor_items.contains_key(&id)
-        }) {
-            return true;
+        let pending = self.game.pending_casts.pending_pickup_item_id;
+        if let Some(id) = pending.filter(|id| self.game.world.floor_items.contains_key(id)) {
+            let since = match self.gamepad.auto_fight.looting {
+                Some((item, since)) if item == id => since,
+                _ => now,
+            };
+            self.gamepad.auto_fight.looting = Some((id, since));
+            if now.duration_since(since) < LOOT_FOR {
+                return true;
+            }
+            self.game.pending_casts.pending_pickup_item_id = None;
         }
+        self.gamepad.auto_fight.looting = None;
         let target = self.game.combat.attack_target_id.filter(|&id| {
             self.game
                 .world
@@ -416,65 +616,38 @@ impl App {
         }
     }
 
-    /// Picks up the closest item lying within `LOOT_CELLS`; false when none does
-    fn auto_fight_loot(&mut self) -> bool {
-        let Some(from) = self
-            .game
-            .world
-            .entities
-            .player()
-            .map(|p| p.movement.cell_position())
-        else {
+    /// Picks up the closest item lying within `LOOT_CELLS`, once each; false when none does
+    fn auto_fight_loot(&mut self, now: Instant) -> bool {
+        let Some(player) = self.game.world.entities.player() else {
             return false;
         };
-        let closest = self
-            .game
-            .world
-            .floor_items
-            .values()
-            .map(|item| (item.id, cells(from, (item.x as u16, item.y as u16))))
-            .filter(|&(_, d)| d <= LOOT_CELLS)
-            .min_by_key(|&(_, d)| d)
-            .map(|(id, _)| id);
-        let Some(id) = closest else {
+        let items = self.game.world.floor_items.values();
+        let Some(id) = self.gamepad.auto_fight.pick_loot(
+            items.map(|item| (item.id, (item.x as u16, item.y as u16))),
+            player.movement.cell_position(),
+        ) else {
             return false;
         };
+        let fight = &mut self.gamepad.auto_fight;
+        fight.left_items.insert(id, now + SKIP_FOR);
+        fight.looting = Some((id, now));
         self.game.combat.attack_target_id = None;
         self.game.pending_casts.pending_pickup_item_id = Some(id);
         self.check_pending_pickup();
         true
     }
 
-    /// Attacks the monster to fight: one attacking the player first, else the nearest hunted one
     fn auto_fight_hunt(&mut self, now: Instant) {
         let entities = &self.game.world.entities;
         let Some(player) = entities.player() else {
             return;
         };
         let (me, from) = (player.id, player.movement.cell_position());
-        let fight = &self.gamepad.auto_fight;
-        let pick = entities
-            .iter()
-            .filter(|e| {
-                e.entity_type == EntityType::Monster
-                    && !e.is_pet
-                    && e.is_alive()
-                    && !fight.skipped.contains_key(&e.id)
-            })
-            .filter_map(|e| {
-                let distance = cells(from, e.movement.cell_position());
-                if distance > HUNT_CELLS {
-                    return None;
-                }
-                let attacking = e.target_gid == Some(me);
-                (attacking || fight.hunts(e.job) == Some(true)).then_some((!attacking, distance, e.id))
-            })
-            .min()
-            .map(|(_, _, id)| id);
-        let Some(id) = pick else {
+        let Some(id) = self.gamepad.auto_fight.pick(entities.iter(), me, from) else {
             return;
         };
-        self.initiate_attack(id);
+        // locked whatever /noctrl says: else the attack ends with the first swing
+        self.begin_attack(id, true);
         if self.game.combat.attack_target_id == Some(id) {
             self.gamepad.auto_fight.fighting = Some((id, now));
         } else {
@@ -487,6 +660,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use models::enums::item::ItemType;
 
     #[test]
     fn the_command_reads_names_ids_and_words() {
@@ -541,5 +715,125 @@ mod tests {
         assert_eq!(fight.describe(), "poring");
         assert!(!fight.toggle_prey(Prey::Name("poring".into())));
         assert_eq!(fight.describe(), "every monster");
+    }
+
+    fn healthy() -> Character {
+        let mut character = Character::new();
+        (character.hp, character.max_hp) = (900, 1000);
+        (character.inventory.weight, character.inventory.max_weight) = (100, 1000);
+        character
+    }
+
+    fn carry(character: &mut Character, index: u16, item_id: u32) {
+        use nostalre_game::{data_table::DataTable, item::Item};
+        let mut item = Item::from_tables(item_id, ItemType::Etc, &DataTable::new());
+        item.index = index;
+        character.inventory.add_item(item);
+    }
+
+    #[test]
+    fn it_stops_before_the_player_loses_something() {
+        assert_eq!(stop_for(&healthy(), false), None);
+        assert_eq!(stop_for(&healthy(), true), Some(Stop::Dead));
+
+        let mut hurt = healthy();
+        hurt.hp = 200;
+        assert_eq!(stop_for(&hurt, false), None);
+        hurt.hp = 199;
+        assert_eq!(stop_for(&hurt, false), Some(Stop::LowHp));
+        // HP in the hundreds of millions does not wrap round
+        (hurt.hp, hurt.max_hp) = (400_000_000, 400_000_000);
+        assert_eq!(stop_for(&hurt, false), None);
+
+        let mut loaded = healthy();
+        loaded.inventory.weight = 899;
+        assert_eq!(stop_for(&loaded, false), None);
+        loaded.inventory.weight = 900;
+        assert_eq!(stop_for(&loaded, false), Some(Stop::TooHeavy));
+
+        let mut full = healthy();
+        full.inventory.slots = 2;
+        carry(&mut full, 2, 909);
+        assert_eq!(stop_for(&full, false), None);
+        carry(&mut full, 3, 910);
+        assert_eq!(stop_for(&full, false), Some(Stop::BagFull));
+    }
+
+    #[test]
+    fn the_cheapest_potion_is_drunk_once_hp_is_low() {
+        let mut character = healthy();
+        carry(&mut character, 4, 504);
+        carry(&mut character, 5, 501);
+        assert_eq!(potion(&character), None);
+        character.hp = 349;
+        assert_eq!(potion(&character), Some(5));
+        character.inventory = Default::default();
+        assert_eq!(potion(&character), None);
+    }
+
+    fn monster(id: u32, job: u16, x: u16) -> Entity {
+        let mut e = Entity::new_player(id, job, 0, 0, 0, 0, 0, 0, 0, 0, x, 100, 0);
+        e.entity_type = EntityType::Monster;
+        e
+    }
+
+    #[test]
+    fn it_fights_back_first_and_starts_on_no_boss() {
+        const ME: u32 = 1;
+        let mut fight = AutoFight::default();
+        let mut boss = monster(10, 1038, 101);
+        boss.is_boss = true;
+        let mut world = vec![boss, monster(11, 1002, 103), monster(12, 1063, 105)];
+        let far = monster(13, 1002, 200);
+        world.push(far);
+        let pick = |fight: &AutoFight, world: &[Entity]| fight.pick(world.iter(), ME, (100, 100));
+        assert_eq!(pick(&fight, &world), Some(11));
+        fight.prey = vec![Prey::Id(1063)];
+        assert_eq!(pick(&fight, &world), Some(12));
+        // what attacks the player is fought though it is not hunted, the boss too
+        world[1].target_gid = Some(ME);
+        assert_eq!(pick(&fight, &world), Some(11));
+        world[0].target_gid = Some(ME);
+        assert_eq!(pick(&fight, &world), Some(10));
+        fight.skipped.insert(10, Instant::now());
+        assert_eq!(pick(&fight, &world), Some(11));
+        assert_eq!(pick(&fight, &world[3..]), None);
+    }
+
+    #[test]
+    fn an_item_is_tried_once() {
+        let mut fight = AutoFight::default();
+        let items = [(1, (102, 100)), (2, (101, 100)), (3, (110, 100))];
+        let pick = |fight: &AutoFight| fight.pick_loot(items.into_iter(), (100, 100));
+        assert_eq!(pick(&fight), Some(2));
+        fight.left_items.insert(2, Instant::now());
+        assert_eq!(pick(&fight), Some(1));
+        fight.left_items.insert(1, Instant::now());
+        assert_eq!(pick(&fight), None, "the third is too far");
+    }
+
+    #[test]
+    fn the_hud_says_it_is_on_and_for_a_moment_why_it_stopped() {
+        let now = Instant::now();
+        let text = |fight: &AutoFight, now| fight.pill(now, "Tap to stop").map(|p| p.text);
+        let mut fight = AutoFight::default();
+        assert_eq!(text(&fight, now), None, "off at the start");
+        assert!(!fight.turn_off(Stop::Away, now), "it was off");
+        assert_eq!(text(&fight, now), None);
+
+        fight.prey = vec![Prey::Id(1063)];
+        fight.turn_on(Some("prt_fild08".into()));
+        assert_eq!(fight.prey, vec![Prey::Id(1063)]);
+        assert_eq!(text(&fight, now).unwrap(), "Fighting  ·  Tap to stop");
+        fight.waiting = true;
+        assert_eq!(text(&fight, now).unwrap(), "Waiting  ·  Tap to stop");
+
+        assert!(fight.turn_off(Stop::LowHp, now));
+        assert_eq!(text(&fight, now).unwrap(), "Stopped: HP low");
+        assert_eq!(text(&fight, now + SAY_STOPPED_FOR), None);
+        // the player's own stop needs no reason
+        fight.turn_on(None);
+        fight.turn_off(Stop::Player, now);
+        assert_eq!(text(&fight, now), None);
     }
 }

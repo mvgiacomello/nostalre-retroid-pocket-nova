@@ -303,6 +303,8 @@ pub enum PadAction {
     PickUp,
     ChatLine,
     Menu,
+    /// As Select+X
+    AutoFight,
     /// A slot of the hotbar, from 0
     Hotbar(u8),
     /// One of the player's chat lines, from 0
@@ -322,6 +324,7 @@ impl PadAction {
             Self::PickUp,
             Self::ChatLine,
             Self::Menu,
+            Self::AutoFight,
         ]
         .into_iter()
         .chain((0..HOTKEY_TOTAL as u8).map(Self::Hotbar))
@@ -345,6 +348,7 @@ impl PadAction {
             Self::PickUp => "Pick up / Talk".into(),
             Self::ChatLine => "Type in chat".into(),
             Self::Menu => "Menu".into(),
+            Self::AutoFight => "Auto-fight".into(),
             Self::Hotbar(slot) => {
                 let slot = usize::from(slot);
                 let at = slot % PAD_SET_SLOTS;
@@ -459,6 +463,8 @@ pub struct PadCombat {
     pub x: PadAttack,
     /// A quick press of an offensive skill casts it on the locked target; held, it is aimed as without
     pub quick_cast: bool,
+    /// Select+X, `/autofight` and the Auto fight action may turn auto fight on
+    pub auto_fight: bool,
 }
 
 /// How the controller's hotbar row shows while no shoulder is held: the diamond a shoulder lifts always shows

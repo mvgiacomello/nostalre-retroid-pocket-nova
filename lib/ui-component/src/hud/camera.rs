@@ -2,8 +2,10 @@
 //! controller and touch").
 use super::style;
 use nostalre_ui::draw;
-use nostalre_ui::frame::UiFrame;
+use nostalre_ui::frame::{UiFrame, WidgetId};
+use nostalre_ui::rect::Rect;
 
+const AUTO_FIGHT_ID: WidgetId = WidgetId(7005);
 const TOP: f32 = 14.0;
 const UNDER_PLATE: f32 = 10.0;
 const PILL_PAD: f32 = 14.0;
@@ -43,19 +45,45 @@ pub(super) fn readout(ui: &mut UiFrame, r: &CameraReadout, plate: Option<f32>) {
     );
 }
 
+/// Auto fight's state, over the world while it is on and a moment after it stopped by itself
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AutoFightPill {
+    pub text: String,
+    /// The text is why it stopped
+    pub stopped: bool,
+}
+
 /// "AUTO  Fighting · Select+X stops" in the same pill, at the top centre under the target's plate; returns the
-/// pill's bottom edge
-pub(super) fn auto_fight(ui: &mut UiFrame, plate: Option<f32>) -> f32 {
-    let text = "Fighting  ·  Select+X stops";
+/// pill's bottom edge and whether it was tapped
+pub(super) fn auto_fight(
+    ui: &mut UiFrame,
+    pill: &AutoFightPill,
+    plate: Option<f32>,
+) -> (f32, bool) {
     let heading_w = style::heading_width(ui, "Auto");
-    let w = (PILL_PAD * 2.0 + heading_w + 12.0 + style::measure(ui, text)).ceil();
+    let w = (PILL_PAD * 2.0 + heading_w + 12.0 + style::measure(ui, &pill.text)).ceil();
     let h = style::line(ui) + 10.0;
     let x = ((ui.ctx.screen_width - w) / 2.0).floor();
     let top = plate.map_or(TOP, |bottom| bottom + UNDER_PLATE);
+    let tapped = !pill.stopped
+        && ui
+            .interact(AUTO_FIGHT_ID, Rect::new(x, top, w, h))
+            .clicked();
     let back = draw::rounded_rect(x, top, w, h, h * 0.5, style::shade(0.55));
     style::push_white(ui, back);
     let baseline = style::baseline(ui, top + 5.0);
     style::heading(ui, x + PILL_PAD, baseline, "Auto");
-    style::text(ui, x + PILL_PAD + heading_w + 12.0, baseline, text, style::TEXT);
-    top + h
+    let color = if pill.stopped {
+        style::WARN
+    } else {
+        style::TEXT
+    };
+    style::text(
+        ui,
+        x + PILL_PAD + heading_w + 12.0,
+        baseline,
+        &pill.text,
+        color,
+    );
+    (top + h, tapped)
 }

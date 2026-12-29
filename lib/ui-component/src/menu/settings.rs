@@ -52,7 +52,7 @@ const PAD_BUTTONS: [PadButton; 12] = [
 ];
 const PAD_COLUMN: usize = PAD_BUTTONS.len() / 2;
 /// The Controller page's Layout rows, before the buttons: the preset, the hotbar row, how it fights
-const PAD_LAYOUT_ROWS: usize = 4;
+const PAD_LAYOUT_ROWS: usize = 5;
 /// The Controller page's rows: the layout's, the buttons, the back buttons and the D-pad, the wheel's entries
 const PAD_ROWS: usize = PAD_LAYOUT_ROWS + PAD_BUTTONS.len() + PadKey::ALL.len() + WHEEL_SLOTS;
 /// A button waited for this long is left as it was
@@ -578,6 +578,7 @@ enum PadRow {
     /// What X does without a locked target
     Attack,
     QuickCast,
+    AutoFight,
     /// Index into `PAD_BUTTONS`
     Button(usize),
     /// A back button or a direction of the D-pad
@@ -593,6 +594,7 @@ impl PadRow {
             1 => Self::Hotbar,
             2 => Self::Attack,
             3 => Self::QuickCast,
+            4 => Self::AutoFight,
             r if r < PAD_LAYOUT_ROWS + PAD_BUTTONS.len() => Self::Button(r - PAD_LAYOUT_ROWS),
             r => {
                 let r = r - PAD_LAYOUT_ROWS - PAD_BUTTONS.len();
@@ -1335,6 +1337,15 @@ impl Settings {
                 "A quick press of an attack skill casts it on the locked target. Hold it to aim by hand."
                     .to_string()
             }
+            PadRow::AutoFight => {
+                let x = self
+                    .values
+                    .as_ref()
+                    .map_or("X", |v| v.now.pad.physical(PadButton::X).name());
+                format!(
+                    "{select}+{x} then fights and loots by itself. It stops on low HP, a full bag, or when you walk."
+                )
+            }
             PadRow::Key(key) if matches!(key, PadKey::M1 | PadKey::M2) => {
                 format!("What the back button {} does.", key.name())
             }
@@ -1448,6 +1459,14 @@ impl Settings {
                     now.combat.quick_cast = defaults.combat.quick_cast;
                 }
             }
+            PadRow::AutoFight => {
+                if keys.left || keys.right || keys.enter {
+                    now.combat.auto_fight ^= true;
+                }
+                if keys.remove {
+                    now.combat.auto_fight = defaults.combat.auto_fight;
+                }
+            }
             PadRow::Key(key) => {
                 let action = now.pad_keys.get(key);
                 if keys.left || keys.right {
@@ -1497,9 +1516,11 @@ impl Settings {
             Rect::new(area.x, area.y + top + i as f32 * ROW_H - scroll, area.w, ROW_H)
         };
         let row_rect = |row: usize, scroll: f32| match PadRow::of(row) {
-            PadRow::Preset | PadRow::Hotbar | PadRow::Attack | PadRow::QuickCast => {
-                full(preset_top, row, scroll)
-            }
+            PadRow::Preset
+            | PadRow::Hotbar
+            | PadRow::Attack
+            | PadRow::QuickCast
+            | PadRow::AutoFight => full(preset_top, row, scroll),
             PadRow::Key(key) => full(keys_top, key as usize, scroll),
             PadRow::Button(b) => Rect::new(
                 area.x + (b / PAD_COLUMN) as f32 * (col_w + COLUMN_GAP),
@@ -1565,6 +1586,10 @@ impl Settings {
                     style::text(ui, rect.x + ROW_TEXT, baseline, name, style::TEXT);
                     value(ui, rect, Shown::Toggle(now.combat.quick_cast))
                 }
+                PadRow::AutoFight => {
+                    style::text(ui, rect.x + ROW_TEXT, baseline, "Auto-fight", style::TEXT);
+                    value(ui, rect, Shown::Toggle(now.combat.auto_fight))
+                }
                 PadRow::Key(key) => {
                     // the choice is too long for a stepper's box: a tap opens the list
                     let name = key.name();
@@ -1626,6 +1651,7 @@ impl Settings {
                 }
                 (PadRow::Attack, Tap::Change(_)) => now.combat.x = now.combat.x.other(),
                 (PadRow::QuickCast, Tap::Change(_)) => now.combat.quick_cast ^= true,
+                (PadRow::AutoFight, Tap::Change(_)) => now.combat.auto_fight ^= true,
                 (PadRow::Key(key), _) => {
                     self.choosing = Some(ActionPicker::new(key, now.pad_keys.get(key)));
                 }
@@ -2226,6 +2252,10 @@ mod tests {
         assert!(last(&mut s, press(|k| k.right = true)).quick_cast);
         let back = last(&mut s, press(|k| k.remove = true));
         assert_eq!((back.x, back.quick_cast), (PadAttack::LockFirst, false));
+        s.picked = 4;
+        assert!(!back.auto_fight, "off until asked for");
+        assert!(last(&mut s, enter()).auto_fight);
+        assert!(!last(&mut s, press(|k| k.remove = true)).auto_fight);
     }
 
     #[test]

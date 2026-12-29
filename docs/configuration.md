@@ -61,7 +61,7 @@ are lost on the next save.
 | `pad_wheel` | What each of the eight sections of the wheel (Select held alone) opens, clockwise from the top: a hotkey action or `null`. | see [Controller](#controller) | No |
 | `pad_hotbar` | How the controller's hotbar row shows while no shoulder is held: `"Always"`, `"Fade"` or `"OnHold"`. | `"Always"` | No |
 | `pad_keys` | What the back buttons and the D-pad in the field do. See [Controller](#controller). | `{}` | No |
-| `pad_combat` | What X does without a target, and quick casts. See [Controller](#controller). | `{"x": "Attack", "quick_cast": false}` | No |
+| `pad_combat` | What X does without a target, and quick casts. See [Controller](#controller). | `{"x": "Attack", "quick_cast": false, "auto_fight": false}` | No |
 | `window_state` | Saved position, open and collapsed state per UI window. See [Window state](#window-state). | `{}` | No |
 | `display` | Name plate, damage and cast bar visibility. See [display](#display). | `{"show_other_damage": true, "show_other_cast_bars": true, "hide_name_player": false, "hide_name_monster": false, "hide_name_npc": false, "show_level_aura": true}` | No |
 | `snap` | Mouse snapping targets. See [snap](#snap). | `{"monster_no_skill": false, "monster_skill": true, "item": false}` | No |
@@ -574,6 +574,7 @@ left or right goes through the players instead.
 
 A value is `"Nothing"`, `"NextTarget"`, `"PreviousTarget"`, `"ClearTarget"`,
 `"Attack"`, `"PickUp"`, `"ChatLine"` (opens the chat line), `"Menu"`,
+`"AutoFight"`,
 `{"Hotbar": 0}` to `{"Hotbar": 35}`, `{"Say": 0}` to `{"Say": 9}` (a line of
 `shortcut_commands`) or `{"Open": <hotkey action>}`.
 
@@ -591,6 +592,14 @@ emotes, the player's chat lines, the server's commands.
 | --- | --- | --- |
 | `x` | X without a locked target: `"Attack"` attacks the nearest enemy, `"LockFirst"` locks it and attacks on the next press | `"Attack"` |
 | `quick_cast` | A quick press of an offensive skill casts it on the locked target. Held for a quarter of a second it is aimed by hand. Ground skills are always aimed | `false` |
+| `auto_fight` | Allows auto-fight: Select+X, the pill on the HUD, `/autofight` and the `"AutoFight"` action then turn it on and off. It is never on when the game starts | `false` |
+
+Auto-fight hunts the nearest monster within 14 cells, never a boss that has not
+attacked, picks up items within 4 cells and drinks the cheapest healing potion
+under 35% HP. It stops by itself, and says why, under 20% HP, at 90% weight, with
+every bag slot taken, on death, on another map and when the game leaves the screen.
+Walking stops it too. `/autofight Poring, 1063` hunts only those, `/autofight all`
+everything, and Select+Y adds or removes the targeted monster's kind.
 
 ## Emotion keys
 

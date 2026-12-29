@@ -161,6 +161,30 @@ fn a_tap_on_the_controllers_row_is_not_the_hidden_sticks() {
     }
 }
 
+/// Auto fight is never on unseen: its pill stands clear of everything on each screen, under the target's plate,
+/// and a tap on it stops auto fight
+#[test]
+fn the_auto_fight_pill_shows_and_a_tap_on_it_is_told() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        stage.ctx.pad_labels = true;
+        stage.hud.input.auto_fight = Some(AutoFightPill {
+            text: "Fighting  ·  Select+X stops".into(),
+            stopped: false,
+        });
+        stage.frame();
+        let shot = stage.frame();
+        shot.check(&format!("hud-auto-{}x{}", screen.0 as u32, screen.1 as u32));
+        let pill = shot.widget(WidgetId(7005)).expect("the pill is drawn");
+        assert!(!stage.hud.take_auto_fight_tap());
+        (stage.ctx.mouse_x, stage.ctx.mouse_y) = (pill.x + 20.0, pill.y + pill.h / 2.0);
+        stage.ctx.mouse_clicked = true;
+        stage.frame();
+        assert!(stage.hud.take_auto_fight_tap(), "{screen:?}");
+        assert!(!stage.hud.take_auto_fight_tap(), "told once");
+    }
+}
+
 #[test]
 fn a_dialogs_panel_takes_the_controls_away() {
     let mut stage = Stage::at(SCREENS[1]);

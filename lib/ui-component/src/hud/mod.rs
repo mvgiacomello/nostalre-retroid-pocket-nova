@@ -13,7 +13,7 @@ mod wheel;
 
 use crate::BuildCtx;
 use crate::game::hotkey_bar::{DOCK_W, HotkeyDock};
-pub use camera::CameraReadout;
+pub use camera::{AutoFightPill, CameraReadout};
 use nostalre_game::data_table::DataTable;
 pub use nostalre_game::display::HudLayout;
 use nostalre_ui::frame::UiFrame;
@@ -89,8 +89,8 @@ pub struct HudInput {
     pub attackers: Vec<Unit>,
     /// The camera, while a controller or the on-screen controls move it
     pub camera: Option<CameraReadout>,
-    /// Auto fight is on (Select+X)
-    pub auto_fight: bool,
+    /// Auto fight is on, or stopped by itself a moment ago
+    pub auto_fight: Option<AutoFightPill>,
     /// What the on-screen controls' slot buttons show, while they are on screen
     pub touch_slots: TouchSlots,
     /// The controller's wheel, while Select holds it open: drawn over the windows, either layout
@@ -121,6 +121,7 @@ pub struct Hud {
     pub touch_controls: bool,
     touch: touch::TouchControls,
     touch_input: TouchInput,
+    auto_fight_tapped: bool,
     hp_trail: style::Trail,
     target_trail: style::Trail,
     wheel: wheel::Wheel,
@@ -167,6 +168,20 @@ impl Hud {
         self.wheel.build(ui, self.input.wheel.as_ref(), chosen);
     }
 
+    /// The auto fight pill under what ends at `plate`: the HUD's own, or alone over the classic layout. Returns
+    /// its bottom edge, while there is one
+    pub fn build_auto_fight(&mut self, ui: &mut UiFrame, plate: Option<f32>) -> Option<f32> {
+        let pill = self.input.auto_fight.as_ref()?;
+        let (bottom, tapped) = camera::auto_fight(ui, pill, plate);
+        self.auto_fight_tapped |= tapped;
+        Some(bottom)
+    }
+
+    /// The pill was tapped since the last call: auto fight is to stop
+    pub fn take_auto_fight_tap(&mut self) -> bool {
+        std::mem::take(&mut self.auto_fight_tapped)
+    }
+
     /// The HUD is not drawn this frame (the menu covers it, the classic layout): no control stays held
     pub fn hidden(&mut self) {
         self.touch_input = TouchInput::default();
@@ -188,11 +203,7 @@ impl Hud {
         let around = player::Around { wallet, room };
         let hotkeys = player::build(ui, ctx, &self.input, dock_h, around, &mut self.hp_trail);
         // the auto fight pill under the target's plate, the camera's readout under that
-        let plate = if self.input.auto_fight {
-            Some(camera::auto_fight(ui, plate))
-        } else {
-            plate
-        };
+        let plate = self.build_auto_fight(ui, plate).or(plate);
         if let Some(readout) = &self.input.camera {
             camera::readout(ui, readout, plate);
         }

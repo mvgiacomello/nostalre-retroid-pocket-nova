@@ -199,6 +199,7 @@ impl App {
             PadAction::ChatLine => self.windows.chat_window.open(),
             PadAction::Menu if self.windows.hud.is_modern() => self.windows.menu.open(),
             PadAction::Menu => self.windows.system_menu.open = true,
+            PadAction::AutoFight => self.toggle_auto_fight(),
             PadAction::Hotbar(slot) => self.press_hotbar_slot(usize::from(slot), button),
             PadAction::Say(line) => self.trigger_shortcut(usize::from(line)),
             // sitting down is no window: it leaves an open one alone

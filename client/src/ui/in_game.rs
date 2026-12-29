@@ -179,6 +179,10 @@ pub fn build_in_game_ui(
     let window_calls = ui.draw_calls.len() - first_window_call;
     let windows_panel_up = ui.ctx.panel_up;
 
+    // the frameless HUD draws it with its own; it must show over kRO's windows too
+    if !windows.hud.is_modern() {
+        windows.hud.build_auto_fight(ui, None);
+    }
     // the controller's wheel, over every window
     windows.hud.build_wheel(ui);
 

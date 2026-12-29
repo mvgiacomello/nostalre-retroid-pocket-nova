@@ -940,7 +940,7 @@ impl App {
 
     /// The D-pad does what the player put on it: in the game with nothing open that could take its arrows, or
     /// that B would close
-    fn dpad_in_field(&mut self) -> bool {
+    pub(super) fn dpad_in_field(&mut self) -> bool {
         self.game.session.app_state == AppState::InGame
             && !self.windows.menu.is_open()
             && !self.windows.npc_shop.shop.is_open()
@@ -1542,7 +1542,7 @@ impl App {
             return;
         }
         // taking the stick takes the player back
-        self.set_auto_fight(false);
+        self.stop_auto_fight(super::auto_fight::Stop::Player);
         let Some(player) = self.game.world.entities.player() else {
             return;
         };

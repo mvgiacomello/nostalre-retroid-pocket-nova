@@ -239,6 +239,8 @@ impl App {
             self.initiate_attack(unit_id);
             return;
         }
+        // walking off by hand is the player taking over, as the stick is
+        self.stop_auto_fight(crate::input::auto_fight::Stop::Player);
         self.stop_attacking();
         self.game.pending_casts.pending_pickup_item_id = None;
         self.game.pending_casts.pending_ground_cast = None;
