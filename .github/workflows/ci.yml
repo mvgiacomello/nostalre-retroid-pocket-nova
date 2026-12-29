@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main, nova]
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
@@ -21,7 +24,7 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install system dependencies
         run: |
@@ -37,11 +40,12 @@ jobs:
         run: rustup show
 
       - name: Cache cargo registry and build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Branch caches are only visible to their own branch, so writing them
-          # just evicts main's copy from the repo-wide 10 GB budget.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # just evicts the others' copies from the repo-wide 10 GB budget.
+          # nova is the branch this fork builds.
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nova' }}
           cache-on-failure: true
 
       - name: Build
