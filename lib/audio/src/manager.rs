@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 use crate::bgm_retry::BgmRetry;
-use crate::decode::{self, Pcm};
+use crate::decode::{self, DecodeError, Pcm};
 use crate::mixer::MixerCore;
 
 const CACHE_EXPIRE: Duration = Duration::from_secs(15);
@@ -16,6 +16,30 @@ struct CacheEntry {
     last_used: Instant,
 }
 
+/// A track on its way: a whole one takes 0.1 to 0.3 s to decode on a fast desktop (`examples/decode_time.rs`),
+/// many frames, so a thread does it and [`SoundManager::tick`] plays it once done. Dropped, its result goes
+/// nowhere.
+struct BgmDecoding {
+    key: String,
+    result: mpsc::Receiver<Result<Pcm, DecodeError>>,
+}
+
+impl BgmDecoding {
+    fn start(key: &str, bytes: Vec<u8>, out_rate: u32) -> std::io::Result<Self> {
+        let (sender, result) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("bgm-decode".to_string())
+            .spawn(move || {
+                // no one listens any more when another track was asked for meanwhile
+                let _ = sender.send(decode::decode(&bytes, out_rate));
+            })?;
+        Ok(Self {
+            key: key.to_string(),
+            result,
+        })
+    }
+}
+
 pub struct SoundManager {
     core: Option<Arc<Mutex<MixerCore>>>,
     _stream: Option<cpal::Stream>,
@@ -23,6 +47,7 @@ pub struct SoundManager {
     failed: HashSet<String>,
     bgm_retry: BgmRetry,
     current_bgm: Option<String>,
+    bgm_decoding: Option<BgmDecoding>,
     out_rate: u32,
     last_sweep: Instant,
     dropped_voices: u64,
@@ -39,6 +64,7 @@ impl SoundManager {
                 failed: HashSet::new(),
                 bgm_retry: BgmRetry::default(),
                 current_bgm: None,
+                bgm_decoding: None,
                 out_rate,
                 last_sweep: Instant::now(),
                 dropped_voices: 0,
@@ -59,6 +85,7 @@ impl SoundManager {
             failed: HashSet::new(),
             bgm_retry: BgmRetry::default(),
             current_bgm: None,
+            bgm_decoding: None,
             out_rate: 44100,
             last_sweep: Instant::now(),
             dropped_voices: 0,
@@ -124,25 +151,58 @@ impl SoundManager {
         }
     }
 
+    /// Starts `key` once it is decoded; the track before it plays until then
     pub fn play_bgm(&mut self, key: &str, load: impl FnOnce() -> Option<Vec<u8>>) {
-        let Some(core) = &self.core else { return };
-        if self.current_bgm.as_deref() == Some(key) {
+        if self.core.is_none() {
             return;
         }
+        if self.current_bgm.as_deref() == Some(key) {
+            // back to it before the next one was ready
+            self.bgm_decoding = None;
+            return;
+        }
+        if self.bgm_decoding.as_ref().is_some_and(|d| d.key == key) {
+            return;
+        }
+        self.bgm_decoding = None;
         let Some(bytes) = load() else {
             tracing::warn!("bgm not found: {key}");
             self.bgm_retry.schedule(key, Instant::now());
             return;
         };
-        match decode::decode(&bytes, self.out_rate) {
+        self.bgm_retry.clear();
+        match BgmDecoding::start(key, bytes, self.out_rate) {
+            Ok(decoding) => self.bgm_decoding = Some(decoding),
+            Err(e) => {
+                tracing::warn!("no thread to decode bgm {key}: {e}");
+                self.bgm_retry.schedule(key, Instant::now());
+            }
+        }
+    }
+
+    /// Plays the track that finished decoding since the last call
+    fn start_decoded_bgm(&mut self) {
+        let Some(decoding) = &self.bgm_decoding else {
+            return;
+        };
+        let result = match decoding.result.try_recv() {
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => Err(DecodeError("the decoder died".into())),
+            Ok(result) => result,
+        };
+        let key = std::mem::take(&mut self.bgm_decoding)
+            .map(|d| d.key)
+            .unwrap_or_default();
+        match result {
             Ok(pcm) => {
-                core.lock().unwrap().play_bgm(Arc::new(pcm));
-                self.current_bgm = Some(key.to_string());
-                self.bgm_retry.clear();
+                if let Some(core) = &self.core {
+                    core.lock().unwrap().play_bgm(Arc::new(pcm));
+                }
+                self.current_bgm = Some(key);
             }
             Err(e) => {
                 tracing::warn!("failed to decode bgm {key}: {e}");
-                self.bgm_retry.schedule(key, Instant::now());
+                self.bgm_retry.schedule(&key, Instant::now());
             }
         }
     }
@@ -157,6 +217,7 @@ impl SoundManager {
             core.lock().unwrap().stop_bgm();
         }
         self.current_bgm = None;
+        self.bgm_decoding = None;
         self.bgm_retry.clear();
     }
 
@@ -185,7 +246,9 @@ impl SoundManager {
         }
     }
 
+    /// Once a frame
     pub fn tick(&mut self) {
+        self.start_decoded_bgm();
         let now = Instant::now();
         if now.duration_since(self.last_sweep) >= SWEEP_INTERVAL {
             self.last_sweep = now;
@@ -300,6 +363,63 @@ mod tests {
         m.set_paused(false);
         m.play_sfx("hit.wav", 1.0, 0.0, wav);
         assert_eq!(active_voices(&m), 1);
+    }
+
+    /// Frames until the track on its way was played or given up
+    fn wait_for_decode(m: &mut SoundManager) {
+        let start = Instant::now();
+        while m.bgm_decoding.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(20), "still decoding");
+            std::thread::sleep(Duration::from_millis(1));
+            m.tick();
+        }
+    }
+
+    #[test]
+    fn a_track_is_decoded_aside_and_plays_once_ready() {
+        let mut m = silent(22050);
+        let wav = || Some(crate::decode::wav_pcm16(22050, 1, 2205));
+
+        m.play_bgm("01.mp3", wav);
+        assert_eq!(m.current_bgm, None, "the caller does not wait for it");
+        m.play_bgm("01.mp3", || panic!("read again while it decodes"));
+        wait_for_decode(&mut m);
+        assert_eq!(m.current_bgm.as_deref(), Some("01.mp3"));
+        m.play_bgm("01.mp3", || panic!("read again while it plays"));
+    }
+
+    #[test]
+    fn the_track_asked_for_last_is_the_one_that_plays() {
+        let mut m = silent(22050);
+        let wav = || Some(crate::decode::wav_pcm16(22050, 1, 2205));
+
+        m.play_bgm("01.mp3", wav);
+        m.play_bgm("02.mp3", wav);
+        wait_for_decode(&mut m);
+        assert_eq!(m.current_bgm.as_deref(), Some("02.mp3"));
+
+        // on the way to a third, back to the one still playing
+        m.play_bgm("03.mp3", wav);
+        m.play_bgm("02.mp3", || panic!("it is playing"));
+        assert!(m.bgm_decoding.is_none());
+        assert_eq!(m.current_bgm.as_deref(), Some("02.mp3"));
+
+        m.play_bgm("03.mp3", wav);
+        m.stop_bgm();
+        wait_for_decode(&mut m);
+        assert_eq!(m.current_bgm, None, "stopped, nothing starts by itself");
+    }
+
+    #[test]
+    fn a_track_that_does_not_decode_is_tried_again_and_the_last_one_plays_on() {
+        let mut m = silent(22050);
+        m.play_bgm("01.mp3", || Some(crate::decode::wav_pcm16(22050, 1, 2205)));
+        wait_for_decode(&mut m);
+        m.play_bgm("bad.mp3", || Some(vec![0; 64]));
+        wait_for_decode(&mut m);
+        assert_eq!(m.current_bgm.as_deref(), Some("01.mp3"));
+        let later = Instant::now() + crate::bgm_retry::BGM_RETRY_INTERVAL;
+        assert_eq!(m.bgm_retry.take_due(later).as_deref(), Some("bad.mp3"));
     }
 
     #[test]
