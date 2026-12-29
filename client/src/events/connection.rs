@@ -621,6 +621,7 @@ impl App {
             .send_packet(build_map_loaded_packet(self.active_packetver));
         self.request_guild_data();
         self.transition.state.map_loaded();
+        self.away_landed();
     }
 
     pub(super) fn handle_player_moved(

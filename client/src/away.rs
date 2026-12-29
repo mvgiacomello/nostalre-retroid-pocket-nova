@@ -22,6 +22,8 @@ const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
 #[derive(Debug, Default)]
 pub(crate) struct Away {
     told: bool,
+    /// Said since the last warp: the server drops all talk of a character between two maps
+    unheard: bool,
 }
 
 impl Away {
@@ -31,12 +33,22 @@ impl Away {
             return None;
         }
         self.told = away;
-        Some(if away { "@away on" } else { "@away off" })
+        self.unheard = true;
+        Some(Self::words(away))
+    }
+
+    fn words(away: bool) -> &'static str {
+        if away { "@away on" } else { "@away off" }
+    }
+
+    /// The character stands on the next map: what may have been said on the way there is said again
+    fn landed(&mut self) -> Option<&'static str> {
+        std::mem::take(&mut self.unheard).then(|| Self::words(self.told))
     }
 
     /// A new session on the map server knows nothing of the last one's
     pub(crate) fn forget(&mut self) {
-        self.told = false;
+        *self = Self::default();
     }
 }
 
@@ -95,6 +107,15 @@ impl App {
         if self.config.solo.is_some()
             && self.game.session.app_state == AppState::InGame
             && let Some(command) = self.away.command(away)
+        {
+            self.send_command(command);
+        }
+    }
+
+    /// A warp is over and the server hears the player again
+    pub(crate) fn away_landed(&mut self) {
+        if self.config.solo.is_some()
+            && let Some(command) = self.away.landed()
         {
             self.send_command(command);
         }
@@ -160,6 +181,17 @@ mod tests {
         assert_eq!(away.command(true), None);
         assert_eq!(away.command(false), Some("@away off"));
         assert_eq!(away.command(false), None);
+    }
+
+    #[test]
+    fn what_was_said_on_the_way_to_another_map_is_said_again_there() {
+        let mut away = Away::default();
+        assert_eq!(away.landed(), None, "nothing was said");
+        away.command(true);
+        assert_eq!(away.landed(), Some("@away on"));
+        assert_eq!(away.landed(), None, "that one was heard");
+        away.command(false);
+        assert_eq!(away.landed(), Some("@away off"));
     }
 
     #[test]
