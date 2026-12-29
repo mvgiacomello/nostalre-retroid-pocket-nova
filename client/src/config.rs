@@ -487,6 +487,8 @@ pub struct Config {
     /// and the zoom clamp. Off keeps the original game's bands.
     pub free_camera: bool,
     pub dpi_scale: f32,
+    /// Frames a second: 30 (saves battery), 60, or 120 on a panel that shows them
+    pub frame_rate: u32,
     pub grf_paths: Vec<String>,
     /// Optional directory of files extracted from a GRF. Its contents mirror the
     /// inside of the archive's `data/` folder (e.g. `sprite/…`, `texture/…`) and
@@ -649,6 +651,7 @@ impl Default for Config {
             } else {
                 125.0
             },
+            frame_rate: crate::frame_pace::DEFAULT_RATE,
             grf_paths: vec![nostalre_resources::grf::DEFAULT_ARCHIVE.to_string()],
             data_dir: None,
             install_dir: None,
@@ -924,6 +927,7 @@ mod tests {
         assert_eq!(config.login_servers.len(), 1);
         assert_eq!(config.login_servers[0].port, 6900);
         assert_eq!(config.screen_width, 1024);
+        assert_eq!(config.frame_rate, 60);
         assert!(config.custom.window.exclude_close_via_esc.is_empty());
         assert!(!config.custom.window.wrap_item_info_title);
         assert!(!config.custom.skill.al_teleport.separate_lvl);

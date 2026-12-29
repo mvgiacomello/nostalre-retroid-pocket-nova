@@ -28,6 +28,7 @@ are lost on the next save.
 | `screen_height` | Requested initial window height, in logical pixels. Same handling as `screen_width`. | `768` | No |
 | `fullscreen` | Start borderless fullscreen. Also toggled from the graphic options window. | `false` | No |
 | `dpi_scale` | UI scale in percent. `125.0` means 1.25x. Values at or below `0` fall back to 1.0x. | `125.0` | No |
+| `frame_rate` | Frames a second the client draws: `30`, `60` or `120`. Any other value is read as `60`. The panel must show at least as many. | `60` | No |
 | `grf_paths` | GRF archives to mount, in priority order. | `["data/data.grf"]` | Yes |
 | `data_dir` | Directory of files extracted from a GRF. Its contents mirror the inside of the archive's `data/` folder (`sprite/…`, `texture/…`) and take priority over every entry in `grf_paths`. | `null` | No |
 | `install_dir` | The official client's folder: its `SystemEN` and `System` folders hold the tables kRO keeps outside its archive (map titles, pop-ups, achievements). | `null` | No |

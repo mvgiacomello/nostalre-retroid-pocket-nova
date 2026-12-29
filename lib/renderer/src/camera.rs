@@ -17,6 +17,8 @@ pub struct Camera {
     /// Ground height under the eye, keeping it from sinking through terrain.
     /// World Y grows downwards, so this is an upper bound on the eye's Y.
     pub eye_floor: Option<f32>,
+    /// Time not stepped yet, when frames come faster than the steps
+    pending: f32,
 }
 
 impl Default for Camera {
@@ -36,6 +38,7 @@ impl Default for Camera {
             far: 5000.0,
             shake_offset: glam::Vec3::ZERO,
             eye_floor: None,
+            pending: 0.0,
         }
     }
 }
@@ -73,6 +76,8 @@ const RESET_PITCH_DEG: f32 = 50.0;
 
 const INTERP_STEP: f32 = 1.0 / 60.0;
 const INTERP_MAX_STEPS: f32 = 4.0;
+/// The least of a step a frame takes one for: over half, so that at 120 frames a second every other one does
+const INTERP_MIN_SHARE: f32 = 0.6;
 
 /// Each step the angles and the zoom close this share of the gap to where they are heading, as kRO 2022's camera
 /// does each time it builds the view (0x6679c0: a tenth of the gap)
@@ -338,9 +343,15 @@ impl Camera {
     /// Advance the current view towards its destination: one step per frame at
     /// the nominal 60Hz, more only when a frame ran long. Rounding rather than
     /// accumulating keeps a jittery frame clock from turning into a jittery
-    /// camera.
+    /// camera. Frames well under a step (120 a second) share one, or the view
+    /// would arrive twice as fast.
     pub fn interpolate(&mut self, delta: f32) {
-        let steps = (delta / INTERP_STEP).round().clamp(1.0, INTERP_MAX_STEPS) as u32;
+        self.pending += delta;
+        if self.pending < INTERP_STEP * INTERP_MIN_SHARE {
+            return;
+        }
+        let steps = (self.pending / INTERP_STEP).round().clamp(1.0, INTERP_MAX_STEPS) as u32;
+        self.pending = 0.0;
         for _ in 0..steps {
             self.interpolate_once();
         }
@@ -685,6 +696,21 @@ mod tests {
             assert!(camera.distance <= camera.dest_distance);
         }
         assert_eq!(camera.distance, camera.dest_distance);
+    }
+
+    #[test]
+    fn the_view_moves_as_fast_at_every_frame_rate() {
+        let after_a_tenth = |rate: u32| {
+            let mut camera = Camera::default();
+            camera.dest_yaw = 1.0;
+            for _ in 0..rate / 10 {
+                camera.interpolate(1.0 / rate as f32);
+            }
+            camera.yaw
+        };
+        let at_60 = after_a_tenth(60);
+        assert!((after_a_tenth(30) - at_60).abs() < 1e-4);
+        assert!((after_a_tenth(120) - at_60).abs() < 1e-4);
     }
 
     #[test]

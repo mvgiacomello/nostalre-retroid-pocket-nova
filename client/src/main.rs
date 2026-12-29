@@ -5,6 +5,7 @@ mod effect_loader;
 mod emblem_web;
 mod events;
 mod fps_log;
+mod frame_pace;
 mod map_transition;
 mod game_state;
 mod game_updates;
@@ -64,14 +65,12 @@ use nostalre_ui_component::game::confirm_dialog::ConfirmDialog;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tokio::sync::mpsc;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowAttributes, WindowId};
-
-const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
 
 struct GameChannel {
     cmd_tx: Option<mpsc::UnboundedSender<NetworkCommand>>,
@@ -178,7 +177,7 @@ struct App {
     transition: map_transition::Transition,
     /// NOSTALRE_SCRIPT: steps run on their own once in game (desktop test runs).
     script: Option<script::Script>,
-    next_frame: Instant,
+    frame_pacer: frame_pace::FramePacer,
     /// GameEvents produced by raw keyboard handling (skill-bar / emotion hotkeys),
     /// drained into `handle_ui_events` on the next redraw.
     pending_events: Vec<GameEvent>,
@@ -215,6 +214,7 @@ impl App {
         let mut sound =
             SoundManager::new(config.effective_bgm_volume(), config.effective_sfx_volume());
         sound.set_stereo(config.custom.sound.stereo);
+        let frame_pacer = frame_pace::FramePacer::new(config.frame_rate, Instant::now());
         Self {
             touch_mouse: Default::default(),
             gamepad: input::gamepad::Gamepad::new(config.pad_buttons),
@@ -267,7 +267,7 @@ impl App {
             fps_log: fps_log::FpsLog::from_env(),
             transition: map_transition::Transition::new(),
             script: script::Script::from_env(),
-            next_frame: Instant::now(),
+            frame_pacer,
             pending_events: Vec::new(),
             config_save_due: None,
             window_focused: true,
@@ -1281,14 +1281,12 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        let now = Instant::now();
-        if now >= self.next_frame {
-            self.next_frame = now + FRAME_INTERVAL;
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+        if self.frame_pacer.take(Instant::now())
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
         }
-        event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
+        event_loop.set_control_flow(ControlFlow::WaitUntil(self.frame_pacer.due()));
     }
 }
 
