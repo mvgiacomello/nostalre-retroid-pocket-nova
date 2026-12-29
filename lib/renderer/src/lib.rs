@@ -1311,6 +1311,23 @@ impl Renderer {
         true
     }
 
+    /// Registers a picture made at runtime (RGBA rows, `width` by `height`) under `key`, kept for the session
+    pub fn add_ui_picture(&mut self, key: &str, rgba: &[u8], width: u32, height: u32) {
+        let bind_group = texture::create_texture_bind_group_from_rgba(
+            &self.device.device,
+            &self.device.queue,
+            rgba,
+            width,
+            height,
+            &self.texture_cache.bind_group_layout,
+            key,
+            wgpu::FilterMode::Linear,
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::AddressMode::ClampToEdge,
+        );
+        self.texture_cache.insert(key, bind_group, width, height);
+    }
+
     /// Changes the UI scale at runtime. The font atlas is re-rasterized at the
     /// new scale so text stays crisp; per-frame layout picks up `dpi_scale`.
     pub fn set_dpi_scale(&mut self, dpi_scale: f32) {

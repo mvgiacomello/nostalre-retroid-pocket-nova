@@ -20,6 +20,27 @@ use winit::event_loop::ActiveEventLoop;
 const SELECT_TRIES: u8 = 20;
 const SELECT_RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// The minimap's picture of `map`: the archives', else one drawn from its walk cells, once a session
+fn minimap_texture(
+    renderer: &mut nostalre_renderer::Renderer,
+    grf: &nostalre_formats::grf::GrfArchive,
+    map: &str,
+    gat: Option<&nostalre_formats::gat::GatFile>,
+) -> Option<String> {
+    use nostalre_game::minimap_image;
+    let path = nostalre_resources::ui::minimap::of(map);
+    if grf.file_exists(&path) && renderer.preload_textures(&[path.as_str()], grf) {
+        return Some(path);
+    }
+    let key = format!("minimap-from-cells/{map}");
+    if renderer.texture_cache.get(&key).is_none() {
+        tracing::info!("no minimap picture of {map} ({path})");
+        let size = minimap_image::SIZE;
+        renderer.add_ui_picture(&key, &minimap_image::from_gat(gat?), size, size);
+    }
+    Some(key)
+}
+
 impl App {
     pub(super) fn handle_character_list_received(
         &mut self,
@@ -429,15 +450,14 @@ impl App {
             renderer.preload_textures(&vending_board::grf_texture_paths(), grf);
 
             if let Some(current_map) = &self.game.session.current_map {
-                let minimap_path = nostalre_resources::ui::minimap::of(current_map);
-                if renderer.preload_textures(&[minimap_path.as_str()], grf) {
-                    self.windows
-                        .minimap_window
-                        .set_map_texture(Some(minimap_path));
-                } else {
-                    tracing::warn!("Minimap texture not found: {minimap_path}");
-                    self.windows.minimap_window.set_map_texture(None);
-                }
+                let gat = self.game.session.gat.as_ref();
+                let texture = minimap_texture(
+                    renderer,
+                    grf,
+                    current_map,
+                    gat.filter(|_| self.config.custom.draw_missing_minimaps),
+                );
+                self.windows.minimap_window.set_map_texture(texture);
             }
         }
 

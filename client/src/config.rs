@@ -62,6 +62,9 @@ pub struct CustomConfig {
     /// read 72 ms behind the estimate and corrected in 144 ms steps, so the
     /// walk cycle stalls and jumps under lag. Off keeps the smooth local walk.
     pub latency_coupled_walk: bool,
+    /// Draw a minimap from the walk cells where the archives have no picture of the map; it shows a maze's
+    /// layout, which kRO's empty one hides
+    pub draw_missing_minimaps: bool,
     pub filtering: CustomFilteringConfig,
     pub sound: CustomSoundConfig,
     pub window: CustomWindowConfig,
@@ -79,6 +82,7 @@ impl Default for CustomConfig {
             fog_scale: 1.0,
             accessibility: false,
             latency_coupled_walk: false,
+            draw_missing_minimaps: true,
             filtering: CustomFilteringConfig::default(),
             sound: CustomSoundConfig::default(),
             window: CustomWindowConfig::default(),
@@ -950,6 +954,7 @@ mod tests {
         assert!(config.custom.filtering.sprites);
         assert!(!config.custom.filtering.sprite_upscale);
         assert_eq!(config.custom.fog_scale, 1.0);
+        assert!(config.custom.draw_missing_minimaps);
 
         let json = r#"{"custom": {"fog_scale": 2.5}}"#;
         let config: Config = serde_json::from_str(json).unwrap();

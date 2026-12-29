@@ -63,6 +63,7 @@ pub mod map_transition;
 pub mod mail;
 pub mod map_cloud;
 pub mod map_loader;
+pub mod minimap_image;
 pub mod minimap_mark;
 pub mod mob_info;
 pub mod monster_info;

@@ -544,6 +544,36 @@ mod tests {
         assert!((sy - MAP_AREA_SIZE / 2.0).abs() < 0.01);
     }
 
+    /// The picture drawn for a map without one has each cell where the marks on it go
+    #[test]
+    fn a_picture_from_the_cells_lies_under_the_marks() {
+        use nostalre_formats::gat::GatFile;
+        use nostalre_game::minimap_image::{SIZE, from_gat};
+
+        let (w, h) = (60, 100);
+        let mut data = b"GRAT\x01\x02".to_vec();
+        data.extend_from_slice(&i32::to_le_bytes(w));
+        data.extend_from_slice(&i32::to_le_bytes(h));
+        for _ in 0..w * h {
+            data.extend_from_slice(&[0; 16]);
+            data.extend_from_slice(&1i32.to_le_bytes());
+        }
+        let walls = GatFile::parse(&data).unwrap();
+        let wall = from_gat(&walls);
+
+        let mut minimap = MinimapWindow::new();
+        minimap.map_width = w;
+        minimap.map_height = h;
+        for (x, y) in [(0, 0), (58, 0), (0, 98), (58, 98), (20, 70)] {
+            let mut gat = GatFile::parse(&data).unwrap();
+            gat.set_cell_type(x, y, 0);
+            let (u, v) = minimap.cell_to_uv(x as f32 + 0.5, y as f32 + 0.5);
+            let pixel = |t: f32| (t * SIZE as f32) as usize;
+            let i = (pixel(v) * SIZE as usize + pixel(u)) * 4;
+            assert_ne!(from_gat(&gat)[i..i + 4], wall[i..i + 4], "cell {x}, {y}");
+        }
+    }
+
     #[test]
     fn map_to_screen_letterboxes_a_non_square_map() {
         let mut minimap = MinimapWindow::new();
