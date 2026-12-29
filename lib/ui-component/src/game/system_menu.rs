@@ -175,8 +175,9 @@ impl Window for SystemMenu {
 
 impl InGameWindow for SystemMenu {
     fn owns_keyboard(&self, _ctx: &BuildCtx) -> bool {
-        // the death menu is mouse only: Enter still opens and sends chat (@revive, asking for help)
-        self.open && !(self.dead && self.pending_confirm == PendingConfirm::None)
+        // Enter still opens and sends chat over the death menu (@revive, asking for help), unless it takes the
+        // menu's pick (`takes_enter`)
+        self.open && !self.death_menu_shown()
     }
 
     /// Dead, Escape only backs out of the "Are you sure?": the menu itself stays until the player picks
@@ -315,6 +316,16 @@ impl MenuButton {
 }
 
 impl SystemMenu {
+    /// The list the player dies into is up, no "Are you sure?" over it
+    pub fn death_menu_shown(&self) -> bool {
+        self.open && self.dead && self.pending_confirm == PendingConfirm::None
+    }
+
+    /// Whether an Enter now takes the death menu's pick ([`KeyPick::keys`]), so it must not open the chat line
+    pub fn takes_enter(&self, ui: &UiFrame) -> bool {
+        self.death_menu_shown() && ui.keyboard_owner().is_none() && self.pick.shows(ui)
+    }
+
     pub fn open_dead(&mut self) {
         self.open = true;
         self.dead = true;

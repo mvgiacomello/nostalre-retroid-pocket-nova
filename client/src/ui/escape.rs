@@ -336,7 +336,7 @@ pub fn escape_would_close(windows: &mut Windows, game: &mut GameState) -> bool {
 /// Enter. Run after [`route_escape`] and before the window builds: with the menu's own claim it drives
 /// `UiFrame::block_keyboard`, so the press that answers the modal cannot also open the chat line; and it
 /// closes the menu, which reads its keys as they came.
-pub fn modal_besides_menu(windows: &mut Windows, ctx: &BuildCtx) -> bool {
+pub fn modal_besides_menu(windows: &mut Windows, ui: &UiFrame, ctx: &BuildCtx) -> bool {
     if windows.confirm_dialog.state.is_some()
         || windows.warp_list_window.is_open()
         || windows.item_list_selection_window.is_open()
@@ -366,6 +366,7 @@ pub fn modal_besides_menu(windows: &mut Windows, ctx: &BuildCtx) -> bool {
     if windows.npc_dialog.owns_keyboard(ctx)
         || windows.npc_shop.owns_keyboard(ctx)
         || windows.system_menu.owns_keyboard(ctx)
+        || windows.system_menu.takes_enter(ui)
     {
         return true;
     }
@@ -467,8 +468,19 @@ mod tests {
             windows: &mut Windows,
             state: &mut StateCache,
         ) -> bool {
+            self.enter_reaches_chat(windows, state, false)
+        }
+
+        /// `pad`: the Enter is a controller's A
+        fn enter_reaches_chat(
+            &mut self,
+            windows: &mut Windows,
+            state: &mut StateCache,
+            pad: bool,
+        ) -> bool {
             let mut ui_ctx = UiContext::new(800.0, 600.0);
             ui_ctx.key_enter = true;
+            ui_ctx.pad_labels = pad;
             let mut ui = test_frame(&mut ui_ctx, state);
             let ctx = BuildCtx {
                 character: &mut self.character,
@@ -485,7 +497,7 @@ mod tests {
                 local_aid: 0,
                 local_gid: 0,
             };
-            if modal_besides_menu(windows, &ctx) {
+            if modal_besides_menu(windows, &ui, &ctx) {
                 ui.block_keyboard();
             }
             ui.enter_pressed()
@@ -611,6 +623,18 @@ mod tests {
         let mut harness = Harness::new();
         windows.system_menu.open_dead();
         assert!(harness.press_enter_reaches_chat(&mut windows, &mut state));
+    }
+
+    /// A takes the pick the death menu shows a controller: the same press must not open the chat line too
+    #[test]
+    fn a_controllers_a_on_the_death_menu_does_not_open_the_chat_line() {
+        let mut windows = Windows::new();
+        let mut state = StateCache::new();
+        let mut harness = Harness::new();
+        windows.system_menu.open_dead();
+        assert!(!harness.enter_reaches_chat(&mut windows, &mut state, true));
+        windows.system_menu.close_dead();
+        assert!(harness.enter_reaches_chat(&mut windows, &mut state, true));
     }
 
     #[test]

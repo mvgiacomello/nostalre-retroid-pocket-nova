@@ -122,7 +122,7 @@ pub fn build_in_game_ui(
         &mut ctx,
     ));
 
-    let other_modal = modal_besides_menu(windows, &ctx);
+    let other_modal = modal_besides_menu(windows, ui, &ctx);
     if other_modal || windows.menu.owns_keyboard(&ctx) {
         ui.block_keyboard();
     }

@@ -631,6 +631,14 @@ impl App {
             return;
         }
         match button {
+            // dead, Enter is A's: it takes the death menu's pick. Start still opens the chat line (@revive)
+            Button::Start
+                if in_game
+                    && self.windows.system_menu.death_menu_shown()
+                    && !self.windows.chat_window.is_active() =>
+            {
+                self.windows.chat_window.open()
+            }
             Button::Start => self.with_ui(|ui| ui.key_enter = true),
             Button::Up => self.with_ui(|ui| ui.key_up = true),
             Button::Down => self.with_ui(|ui| ui.key_down = true),
