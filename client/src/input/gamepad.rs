@@ -11,7 +11,8 @@
 //! it (`PadKeys`), as the back buttons M1 and M2 do: left and right step the target lock (`pad_target`), which B
 //! lets go. Select+Left/Right steps it across the players. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`). Select held
 //! alone opens the wheel: the right stick picks one of eight entries, letting Select go opens it
-//! (`gamepad_wheel`).
+//! (`gamepad_wheel`). With auto-fight allowed on the Controller page, Select+X turns it on and off and Select+Y
+//! adds the targeted monster's kind to what it hunts (`auto_fight`).
 //!
 //! Those are the in-game buttons: the Controller page can move them to other physical buttons
 //! (`nostalre_game::pad::PadButtons`), the D-pad, the back buttons and the sticks excepted.
@@ -359,6 +360,8 @@ pub(crate) struct Gamepad {
     arrow_repeat: Option<(Button, Instant)>,
     /// Keys the client knows no button for, each logged once
     unknown_keys: HashSet<String>,
+    /// Select+X: fight on its own (`auto_fight`)
+    pub(crate) auto_fight: super::auto_fight::AutoFight,
 }
 
 impl Gamepad {
@@ -741,6 +744,7 @@ impl App {
         for &button in &fresh {
             self.gamepad_press(event_loop, window, button, select, group);
         }
+        self.auto_fight_frame(now);
         self.gamepad_releases(event_loop, window);
     }
 
@@ -802,6 +806,8 @@ impl App {
                 Button::B => {
                     self.gamepad.menu_presses.insert(button);
                 }
+                Button::X if playing => self.toggle_auto_fight(),
+                Button::Y if playing => self.auto_fight_mark_target(),
                 _ => {}
             }
             return;
@@ -1535,6 +1541,8 @@ impl App {
             self.gamepad.walk = None;
             return;
         }
+        // taking the stick takes the player back
+        self.set_auto_fight(false);
         let Some(player) = self.game.world.entities.player() else {
             return;
         };

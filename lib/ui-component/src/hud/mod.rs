@@ -89,6 +89,8 @@ pub struct HudInput {
     pub attackers: Vec<Unit>,
     /// The camera, while a controller or the on-screen controls move it
     pub camera: Option<CameraReadout>,
+    /// Auto fight is on (Select+X)
+    pub auto_fight: bool,
     /// What the on-screen controls' slot buttons show, while they are on screen
     pub touch_slots: TouchSlots,
     /// The controller's wheel, while Select holds it open: drawn over the windows, either layout
@@ -185,6 +187,12 @@ impl Hud {
         let (menu_tapped, wallet) = corner::wallet(ui, ctx);
         let around = player::Around { wallet, room };
         let hotkeys = player::build(ui, ctx, &self.input, dock_h, around, &mut self.hp_trail);
+        // the auto fight pill under the target's plate, the camera's readout under that
+        let plate = if self.input.auto_fight {
+            Some(camera::auto_fight(ui, plate))
+        } else {
+            plate
+        };
         if let Some(readout) = &self.input.camera {
             camera::readout(ui, readout, plate);
         }
