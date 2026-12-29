@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -494,6 +494,9 @@ pub struct Config {
     pub data_dir: Option<String>,
     /// The pinned client's folder (its `System`, `SystemEN`): the tables kRO keeps outside its archive
     pub install_dir: Option<String>,
+    /// More folders with `System` or `SystemEN` tables, for what `install_dir` lacks or has only compiled (the
+    /// app's English ones)
+    pub table_dirs: Vec<String>,
     pub debug_network_delay_ms: u32,
     pub debug: DebugConfig,
     pub window_state: HashMap<u32, WindowStateEntry>,
@@ -649,6 +652,7 @@ impl Default for Config {
             grf_paths: vec![nostalre_resources::grf::DEFAULT_ARCHIVE.to_string()],
             data_dir: None,
             install_dir: None,
+            table_dirs: Vec::new(),
             debug_network_delay_ms: 0,
             debug: DebugConfig::default(),
             window_state: HashMap::new(),
@@ -697,6 +701,15 @@ impl Config {
         } else {
             0.0
         }
+    }
+
+    /// Where kRO's tables outside the archive are looked for, in order
+    pub fn all_table_dirs(&self) -> Vec<PathBuf> {
+        self.install_dir
+            .iter()
+            .chain(&self.table_dirs)
+            .map(PathBuf::from)
+            .collect()
     }
 
     pub fn font_px_height(&self) -> f32 {
@@ -823,6 +836,19 @@ mod tests {
         assert_eq!(parsed.screen_width, 1024);
         assert_eq!(parsed.grf_paths, vec!["data/data.grf"]);
         assert_eq!(parsed.account_backgrounds.len(), 3);
+    }
+
+    #[test]
+    fn table_dirs_come_after_the_install() {
+        let config: Config = serde_json::from_str(
+            r#"{"install_dir": "/game", "table_dirs": ["/english", "/more"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            config.all_table_dirs(),
+            ["/game", "/english", "/more"].map(PathBuf::from)
+        );
+        assert!(Config::default().all_table_dirs().is_empty());
     }
 
     /// The client speaks one packet version: an older config's `packetver` on a server is read past

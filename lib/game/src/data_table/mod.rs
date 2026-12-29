@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use models::enums::skill_enums::SkillEnum;
 
@@ -188,34 +189,56 @@ pub fn load_styling_shop(
     )
 }
 
-/// A table the pinned client keeps beside its archive, as Lua source: its `SystemEN` copy (WARP0716's English
-/// ones), else its `System` one; a compiled one (an official install's) is not read, with a warning
-pub fn read_install_table(install_dir: Option<&std::path::Path>, file: &str) -> Option<Vec<u8>> {
-    let dir = install_dir?;
-    let (path, source) = ["SystemEN", "System"].iter().find_map(|folder| {
-        let path = dir.join(folder).join(file);
-        std::fs::read(&path).ok().map(|source| (path, source))
-    })?;
-    if nostalre_formats::lub::is_compiled_chunk(&source) {
-        tracing::warn!(path = %path.display(), "compiled table, only Lua source is read");
-        return None;
+/// The first of `paths` that is Lua source; the compiled ones (an official install's) on the way are not read,
+/// with a warning when that leaves nothing
+fn read_lua_source(paths: impl Iterator<Item = PathBuf>) -> Option<Vec<u8>> {
+    let mut compiled = Vec::new();
+    for path in paths {
+        let Ok(source) = std::fs::read(&path) else {
+            continue;
+        };
+        if !nostalre_formats::lub::is_compiled_chunk(&source) {
+            tracing::info!(path = %path.display(), "table read");
+            return Some(source);
+        }
+        compiled.push(path);
     }
-    Some(source)
+    for path in compiled {
+        tracing::warn!(path = %path.display(), "compiled table, only Lua source is read");
+    }
+    None
+}
+
+/// `file` as it is named, in every place, then as `.lua`: an install may keep the source of a compiled `.lub`
+/// beside it (`System/spopup.lua`)
+fn or_as_lua(file: &str, places: &[PathBuf]) -> impl Iterator<Item = PathBuf> {
+    let source_name = file
+        .strip_suffix(".lub")
+        .map(|stem| format!("{stem}.lua"));
+    [Some(file.to_string()), source_name]
+        .into_iter()
+        .flatten()
+        .flat_map(|name| places.iter().map(move |place| place.join(&name)))
+}
+
+/// A table the pinned client keeps beside its archive, as Lua source: its `SystemEN` copy (WARP0716's English
+/// ones), else its `System` one. `dirs` are the pinned client's folder, then the config's `table_dirs`, the first
+/// that has it as source wins
+pub fn read_install_table(dirs: &[PathBuf], file: &str) -> Option<Vec<u8>> {
+    let places: Vec<PathBuf> = dirs
+        .iter()
+        .flat_map(|dir| [dir.join("SystemEN"), dir.join("System")])
+        .collect();
+    read_lua_source(or_as_lua(file, &places))
 }
 
 /// `titletable.lub` in the pinned client's own `data` folder, which kRO's client reads before its archive (the
 /// archive's copy is compiled and Korean, with other ids)
 const TITLE_TABLE: &str = "data/luafiles514/lua files/datainfo/titletable.lub";
 
-/// A file of the pinned client's `data` folder, as Lua source; a compiled one is not read, with a warning
-fn read_install_data_file(install_dir: Option<&std::path::Path>, file: &str) -> Option<Vec<u8>> {
-    let path = install_dir?.join(file);
-    let source = std::fs::read(&path).ok()?;
-    if nostalre_formats::lub::is_compiled_chunk(&source) {
-        tracing::warn!(path = %path.display(), "compiled table, only Lua source is read");
-        return None;
-    }
-    Some(source)
+/// A file of the pinned client's `data` folder, or of the same folder in one of the `table_dirs`, as Lua source
+fn read_install_data_file(dirs: &[PathBuf], file: &str) -> Option<Vec<u8>> {
+    read_lua_source(or_as_lua(file, dirs))
 }
 
 /// A folder name as the pinned install's unzip wrote it: CP949 bytes read as Latin-1 (`À¯ÀúÀÎÅÍÆäÀÌ½º`), or
@@ -265,17 +288,19 @@ pub fn install_ui_textures(
         .collect()
 }
 
-/// The map titles and special pop-ups of the pinned client's folder; none when it has neither
-pub fn load_install_tables(data: &mut DataTable, install_dir: Option<&std::path::Path>) {
-    if let Some(source) = read_install_table(install_dir, "mapInfo.lub") {
+/// The map titles, special pop-ups and title names of `dirs` (`read_install_table`); none when they have none
+pub fn load_install_tables(data: &mut DataTable, dirs: &[PathBuf]) {
+    if let Some(source) = read_install_table(dirs, "mapInfo.lub") {
         data.map_titles = crate::map_title::MapTitles::parse(&source);
     }
-    if let Some(source) = read_install_table(install_dir, "spopup.lub") {
+    if let Some(source) = read_install_table(dirs, "spopup.lub") {
         data.special_popups = crate::special_popup::parse(&source);
     }
     data.titles = crate::title::TitleTables::parse(
-        read_install_data_file(install_dir, TITLE_TABLE).as_deref(),
-        read_install_table(install_dir, "achievements.lub").as_deref(),
+        read_install_data_file(dirs, TITLE_TABLE)
+            .or_else(|| read_install_table(dirs, "titletable.lub"))
+            .as_deref(),
+        read_install_table(dirs, "achievements.lub").as_deref(),
     );
     tracing::info!(
         titles = data.map_titles.len(),
@@ -289,14 +314,14 @@ pub fn load_install_tables(data: &mut DataTable, install_dir: Option<&std::path:
 /// `damageskininfo.lub` (English, Lua source) describes them; none without both
 pub fn load_damage_skins(
     grf: &nostalre_formats::grf::GrfArchive,
-    install_dir: Option<&std::path::Path>,
+    dirs: &[PathBuf],
 ) -> Vec<crate::damage_skin::DamageSkin> {
     let mut list = nostalre_formats::lub::LuaState::new();
     let listed = grf
         .read_file(DAMAGE_SKIN_LIST)
         .ok()
         .and_then(|chunk| nostalre_formats::lub::load_chunk(&chunk, &mut list).ok());
-    let info = read_install_data_file(install_dir, DAMAGE_SKIN_INFO);
+    let info = read_install_data_file(dirs, DAMAGE_SKIN_INFO);
     let skins = match (listed, info) {
         (Some(()), Some(info)) => {
             crate::damage_skin::parse(&crate::damage_skin::skin_ids(&list), &info)
@@ -376,27 +401,68 @@ pub(crate) fn fill_missing(
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
 
     use nostalre_formats::lua_table::ItemInfo;
 
-    use super::{add_missing_items, parse_view_table, read_install_table};
+    use super::{
+        DataTable, TITLE_TABLE, add_missing_items, load_install_tables, parse_view_table,
+        read_install_table,
+    };
+
+    /// An empty folder of its own under the system's temporary one
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nostalre-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write(dir: &Path, file: &str, data: &[u8]) {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, data).unwrap();
+    }
+
+    const COMPILED: &[u8] = b"\x1bLuaQ compiled";
 
     #[test]
     fn an_install_table_comes_from_systemen_first_and_only_as_source() {
-        let dir = std::env::temp_dir().join(format!("nostalre-install-{}", std::process::id()));
-        for folder in ["SystemEN", "System"] {
-            std::fs::create_dir_all(dir.join(folder)).unwrap();
-        }
-        std::fs::write(dir.join("SystemEN/mapInfo.lub"), "mapTbl = {}").unwrap();
-        std::fs::write(dir.join("System/mapInfo.lub"), "other = {}").unwrap();
-        std::fs::write(dir.join("System/spopup.lub"), b"\x1bLuaQ compiled").unwrap();
+        let dir = scratch("install");
+        write(&dir, "SystemEN/mapInfo.lub", b"mapTbl = {}");
+        write(&dir, "System/mapInfo.lub", b"other = {}");
+        write(&dir, "System/spopup.lub", COMPILED);
 
-        let read = |file| read_install_table(Some(&dir), file);
+        let read = |file| read_install_table(std::slice::from_ref(&dir), file);
         assert_eq!(read("mapInfo.lub").as_deref(), Some(&b"mapTbl = {}"[..]));
         assert_eq!(read("spopup.lub"), None);
         assert_eq!(read("missing.lub"), None);
-        assert_eq!(read_install_table(None, "mapInfo.lub"), None);
+        assert_eq!(read_install_table(&[], "mapInfo.lub"), None);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn table_dirs_give_what_the_install_lacks_or_has_only_compiled() {
+        let (install, english) = (scratch("tables-install"), scratch("tables-english"));
+        write(&install, "System/mapInfo.lub", b"own");
+        write(&install, "System/spopup.lub", COMPILED);
+        write(&install, "System/achievements.lub", COMPILED);
+        write(&install, "System/achievements.lua", b"own source");
+        write(&english, "SystemEN/mapInfo.lub", b"english");
+        write(&english, "SystemEN/spopup.lub", b"english");
+        write(&english, TITLE_TABLE, b"title_tbl = { [7] = \"Seventh\" }");
+
+        let dirs = [install.clone(), english.clone()];
+        let read = |file| read_install_table(&dirs, file);
+        assert_eq!(read("mapInfo.lub").as_deref(), Some(&b"own"[..]));
+        assert_eq!(read("spopup.lub").as_deref(), Some(&b"english"[..]));
+        assert_eq!(read("achievements.lub").as_deref(), Some(&b"own source"[..]));
+
+        let mut data = DataTable::new();
+        load_install_tables(&mut data, &dirs);
+        assert_eq!(data.titles.name(7), "Seventh");
+        std::fs::remove_dir_all(install).unwrap();
+        std::fs::remove_dir_all(english).unwrap();
     }
 
     #[test]

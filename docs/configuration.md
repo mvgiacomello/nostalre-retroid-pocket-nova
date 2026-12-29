@@ -30,6 +30,8 @@ are lost on the next save.
 | `dpi_scale` | UI scale in percent. `125.0` means 1.25x. Values at or below `0` fall back to 1.0x. | `125.0` | No |
 | `grf_paths` | GRF archives to mount, in priority order. | `["data/data.grf"]` | Yes |
 | `data_dir` | Directory of files extracted from a GRF. Its contents mirror the inside of the archive's `data/` folder (`sprite/…`, `texture/…`) and take priority over every entry in `grf_paths`. | `null` | No |
+| `install_dir` | The official client's folder: its `SystemEN` and `System` folders hold the tables kRO keeps outside its archive (map titles, pop-ups, achievements). | `null` | No |
+| `table_dirs` | More folders with `SystemEN` or `System` tables, searched in order after `install_dir`. Only Lua source is read: where a `.lub` is compiled the next folder's is used, then a `.lua` beside one. `data/luafiles514/lua files/datainfo/titletable.lub` (title names) is looked for in the same folders. | `[]` | No |
 | `bgm_path` | Directory on disk holding the BGM tracks. Read from the filesystem, not from the GRF. | `"BGM"` | No |
 | `emblem_path` | Directory where downloaded guild emblems are cached. | `"emblem"` | No |
 | `bgm_volume` | Background music volume, `0.0` to `1.0`. | `0.8` | No |

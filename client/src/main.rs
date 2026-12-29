@@ -914,7 +914,7 @@ impl ApplicationHandler for App {
                     self.game.data_table.damage_skins =
                         nostalre_game::data_table::load_damage_skins(
                             &grf,
-                            self.config.install_dir.as_deref().map(Path::new),
+                            &self.config.all_table_dirs(),
                         );
                     if self.config.damage_skin as usize >= self.game.data_table.damage_skins.len() {
                         // kRO's client takes skin 0 for one the list no longer has (0xd620d0)
@@ -948,7 +948,7 @@ impl ApplicationHandler for App {
                         nostalre_game::data_table::load_sign_boards(&grf);
                     nostalre_game::data_table::load_install_tables(
                         &mut self.game.data_table,
-                        self.config.install_dir.as_deref().map(Path::new),
+                        &self.config.all_table_dirs(),
                     );
                     nostalre_game::sprite_path::load_hand_looks(&grf, &item_info);
                     self.game.data_table.name = Some(NameTable::load_from_grf(&grf));
