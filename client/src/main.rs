@@ -1116,6 +1116,7 @@ impl ApplicationHandler for App {
                 }
                 // the screen opened this frame gets its values before the next
                 self.fill_menu_settings();
+                self.fill_menu_commands();
                 self.flush_config(Some(Instant::now()));
                 self.retry_select_when_due(Instant::now());
                 let mut queued = std::mem::take(&mut self.pending_events);

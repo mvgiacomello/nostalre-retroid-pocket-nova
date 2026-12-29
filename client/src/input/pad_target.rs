@@ -3,16 +3,21 @@
 
 use std::time::{Duration, Instant};
 
-use super::gamepad::Button;
+use super::gamepad::{Button, cell_distance};
 use crate::App;
 use nostalre_game::aim::in_sight;
+use nostalre_game::character::job_class_name;
 use nostalre_game::keybinding::HotkeyAction;
 use nostalre_game::pad::{PadAction, PadAttack};
-use nostalre_game::target_lock::{LockKind, holds_lock, lock_candidate, step_lock};
+use nostalre_game::target_lock::{LOCK_REACH, LockKind, holds_lock, lock_candidate, step_lock};
 use nostalre_game::targeting::can_attack;
+use nostalre_ui_component::menu::Recruit;
 
 /// A skill's button let go within this casts at the lock; held longer it is aimed by hand
 const QUICK_PRESS: Duration = Duration::from_millis(250);
+
+/// The menu lists this many players to recruit
+const MAX_RECRUITS: usize = 12;
 
 /// What a press of X does
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -122,6 +127,36 @@ impl App {
         if next.is_some() {
             self.game.combat.locked_target = next;
         }
+    }
+
+    /// The players near enough to take along, the locked one first, then the nearest. A shop's keeper stays with it
+    pub(crate) fn recruits(&self) -> Vec<Recruit> {
+        let entities = &self.game.world.entities;
+        let Some(player) = entities.player() else {
+            return Vec::new();
+        };
+        let map = &self.game.session.map_properties;
+        let from = player.movement.cell_position();
+        let mut near: Vec<_> = entities
+            .iter()
+            .filter(|e| lock_candidate(e, LockKind::Players, map, entities.player_id()))
+            .filter(|e| e.vending_board.is_none())
+            .map(|e| (cell_distance(from, e.movement.cell_position()), e))
+            .filter(|&(distance, _)| distance <= LOCK_REACH)
+            .collect();
+        let locked = self.game.combat.locked_target;
+        near.sort_by_key(|&(distance, e)| (Some(e.id) != locked, distance, e.id));
+        near.into_iter()
+            .take(MAX_RECRUITS)
+            .map(|(_, e)| Recruit {
+                aid: entities.account_id_of(e.id),
+                name: match e.name.as_deref() {
+                    Some(name) if !name.is_empty() => name.to_string(),
+                    _ => job_class_name(e.job).to_string(),
+                },
+                locked: Some(e.id) == locked,
+            })
+            .collect()
     }
 
     /// Lets the lock go, and the attack on it

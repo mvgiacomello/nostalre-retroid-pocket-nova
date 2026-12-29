@@ -224,7 +224,7 @@ impl Default for PadWheel {
                 Some(HotkeyAction::ToggleStatus),
                 Some(HotkeyAction::ToggleQuest),
                 Some(HotkeyAction::ToggleParty),
-                Some(HotkeyAction::ToggleEmotion),
+                Some(HotkeyAction::ToggleCommands),
                 Some(HotkeyAction::ToggleWorldMap),
             ],
         }

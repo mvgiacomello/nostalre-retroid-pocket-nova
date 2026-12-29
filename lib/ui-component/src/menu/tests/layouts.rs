@@ -458,6 +458,35 @@ fn quests_and_party_fit() {
     });
 }
 
+#[test]
+fn the_commands_fit() {
+    let recruit = |aid, name: &str, locked| Recruit {
+        aid,
+        name: name.into(),
+        locked,
+    };
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleCommands);
+        assert!(s.menu.wants_commands());
+        s.menu.set_commands(CommandsInfo {
+            recruits: vec![
+                recruit(10, "Celestial Valkyrie of the Heavens", true),
+                recruit(11, "Bram", false),
+            ],
+            lines: vec!["/heal the tank, then come back to Prontera and wait".into(); 10],
+            server_commands: true,
+            emote_sizes: vec![Some((40.0, 40.0)); 80],
+        });
+        for tab in ["companions", "emotes", "lines", "world"] {
+            s.check(&format!("commands-{tab}"));
+            s.frame(next_tab);
+        }
+        s.menu.set_commands(CommandsInfo::default());
+        s.party = None;
+        s.check("commands-none");
+    });
+}
+
 /// A handheld's page: a desktop's list leaves it out
 #[test]
 fn the_controller_page_fits_from_top_to_bottom() {

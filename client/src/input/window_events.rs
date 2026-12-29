@@ -658,7 +658,8 @@ impl App {
             }
             HotkeyAction::ToggleSkillTree => self.game.character.skills.toggle(),
             HotkeyAction::ToggleStatus => self.windows.status_window.toggle(),
-            HotkeyAction::ToggleShortcutList => {
+            // the menu's page (`dispatch_action`); kRO's own windows have the lines alone
+            HotkeyAction::ToggleShortcutList | HotkeyAction::ToggleCommands => {
                 if !self.windows.shortcut_list_window.is_open() {
                     self.windows
                         .shortcut_list_window

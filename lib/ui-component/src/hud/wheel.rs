@@ -48,6 +48,8 @@ const LABEL: [f32; 4] = rgba(0xd3, 0xdb, 0xec, 0.85);
 
 /// The emote that stands for Emotions, which has no menu icon: `/heh` (`EMOTION_TABLE`)
 const EMOTIONS_EMOTE: &str = "@emo/18";
+/// And for Commands: `/!`
+const COMMANDS_EMOTE: &str = "@emo/0";
 
 /// One entry: what it opens, whether that can open now (a guild window without a guild is dimmed), and whether
 /// its icon is loaded ([`icon_textures`]); without one it shows its initial
@@ -91,6 +93,7 @@ pub fn icon_textures(action: HotkeyAction) -> Option<[&'static str; 3]> {
             [ro::OPTION_1, ro::OPTION_2, ro::OPTION_3]
         }
         A::ToggleEmotion => [EMOTIONS_EMOTE; 3],
+        A::ToggleCommands => [COMMANDS_EMOTE; 3],
         _ => return None,
     })
 }

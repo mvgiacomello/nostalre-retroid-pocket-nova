@@ -4,8 +4,10 @@ use std::time::Duration;
 
 /// How long `save_config_soon` waits for the changes to stop
 const CONFIG_SAVE_DELAY: Duration = Duration::from_millis(500);
+use nostalre_game::emotion::EMOTION_TABLE;
 use nostalre_game::event::SelfConfigKind;
-use nostalre_ui_component::menu::SettingsValues;
+use nostalre_ui::draw::EMOTION_ICON_PREFIX;
+use nostalre_ui_component::menu::{CommandsInfo, SettingsValues};
 
 impl App {
     pub(super) fn handle_self_config_changed(&mut self, kind: SelfConfigKind, enabled: bool) {
@@ -48,6 +50,28 @@ impl App {
             let defaults = settings_values(&Config::default());
             self.windows.menu.set_settings(now, defaults);
         }
+    }
+
+    /// The menu's Commands page, kept fresh while it is open: players come and go under it
+    pub(crate) fn fill_menu_commands(&mut self) {
+        if !self.windows.menu.wants_commands() {
+            return;
+        }
+        let size = |action: usize| {
+            let cache = &self.renderer.as_ref()?.texture_cache;
+            let (w, h) = cache.texture_size(&format!("{EMOTION_ICON_PREFIX}{action}"))?;
+            Some((w as f32, h as f32))
+        };
+        let info = CommandsInfo {
+            recruits: self.recruits(),
+            lines: self.config.shortcut_commands.clone(),
+            server_commands: self.config.lists_player_commands(),
+            emote_sizes: EMOTION_TABLE
+                .iter()
+                .map(|e| size(e.sprite_action))
+                .collect(),
+        };
+        self.windows.menu.set_commands(info);
     }
 
     /// The Keys page or the classic Keys window changed a key

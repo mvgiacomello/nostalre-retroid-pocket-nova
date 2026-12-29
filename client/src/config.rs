@@ -481,6 +481,9 @@ pub struct Config {
     /// Set by Ragnarok Solo's hub: log in and enter this character directly, skipping the login and
     /// character select screens.
     pub solo: Option<SoloLaunch>,
+    /// Whether the server takes this account's `@` commands: the menu lists them then. Unset, it does when `solo`
+    /// is there (the hub's own accounts may use them unless it says otherwise).
+    pub player_commands: Option<bool>,
     /// Selectable connection (login) servers. The first is used by default; when
     /// more than one is present the client shows a selection screen before login.
     pub login_servers: Vec<LoginServer>,
@@ -637,6 +640,11 @@ impl Config {
         }
     }
 
+    /// See [`Config::player_commands`]
+    pub fn lists_player_commands(&self) -> bool {
+        self.player_commands.unwrap_or(self.solo.is_some())
+    }
+
     pub fn sound(&self) -> nostalre_game::display::SoundSettings {
         nostalre_game::display::SoundSettings {
             bgm_volume: self.bgm_volume,
@@ -653,6 +661,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             solo: None,
+            player_commands: None,
             login_servers: vec![LoginServer::default()],
             keep_login_id: false,
             saved_username: String::new(),
@@ -1101,6 +1110,20 @@ mod tests {
         assert_eq!(set.pad_keys.get(PadKey::M1), PadAction::Hotbar(4));
         assert_eq!(set.pad_combat.x, PadAttack::LockFirst);
         assert!(!set.pad_combat.quick_cast);
+    }
+
+    #[test]
+    fn player_commands_are_listed_on_a_solo_world_unless_it_says_no() {
+        let lists = |json: &str| {
+            serde_json::from_str::<Config>(json)
+                .unwrap()
+                .lists_player_commands()
+        };
+        let solo = r#""solo": {"username": "me", "password": "", "char_id": null}"#;
+        assert!(!lists("{}"));
+        assert!(lists(&format!("{{{solo}}}")));
+        assert!(!lists(&format!("{{{solo}, \"player_commands\": false}}")));
+        assert!(lists(r#"{"player_commands": true}"#));
     }
 
     #[test]

@@ -24,6 +24,7 @@ are lost on the next save.
 | `keep_login_id` | Store the last login ID in `saved_username` and pre-fill it on the login screen. The password is never stored. | `false` | No |
 | `saved_username` | Login ID written back by the login screen when `keep_login_id` is on. | `""` | No |
 | `solo` | Set by Ragnarok Solo's hub: `{"username", "password", "char_id"}`, log in and enter that character directly, skipping the login and character select screens. | none | No |
+| `player_commands` | Whether the server takes this account's `@` commands. The menu's Commands page lists them (`@go`, `@autoloot`...) only then. Unset, it does when `solo` is there. | none | No |
 | `screen_width` | Requested initial window width, in logical pixels. Multiplied by the OS scale factor, not by `dpi_scale`. Only a request, and rewritten on exit: see [Window size](#window-size). | `1024` | No |
 | `screen_height` | Requested initial window height, in logical pixels. Same handling as `screen_width`. | `768` | No |
 | `fullscreen` | Start borderless fullscreen. Also toggled from the graphic options window. | `false` | No |
@@ -54,7 +55,7 @@ are lost on the next save.
 | `see_self_as_gm_when_gm` | When the local player's account id is in `admin_account_ids`, also render it as a GM to itself. No effect for non-GM accounts. | `false` | No |
 | `debug_network_delay_ms` | Artificial delay applied to outgoing packets, in milliseconds. Testing aid. | `0` | No |
 | `shortcut_commands` | Chat commands bound to Alt+1 through Alt+0 by the Shortcut List window. Ten slots. | `["/!", "/?", "/ho", "/lv", "/swt", "/ic", "/an", "/ag", "/$", "/..."]` | No |
-| `keybindings` | Key chord per hotkey action. Missing actions are filled from the defaults at load time. See [Keybindings](#keybindings). | all 22 actions bound, listed in [Keybindings](#keybindings) | No |
+| `keybindings` | Key chord per hotkey action. Missing actions are filled from the defaults at load time. See [Keybindings](#keybindings). | every action bound, listed in [Keybindings](#keybindings) | No |
 | `emotion_keys` | Trigger key per emote, keyed by emote type. See [Emotion keys](#emotion-keys). | `{}` | No |
 | `pad_buttons` | The controller's twelve buttons that were moved, physical to in-game. See [Controller](#controller). | `{}` | No |
 | `pad_wheel` | What each of the eight sections of the wheel (Select held alone) opens, clockwise from the top: a hotkey action or `null`. | see [Controller](#controller) | No |
@@ -549,6 +550,7 @@ action names are the `HotkeyAction` variants in
 | `CycleMinimap` | Ctrl + Tab |
 | `MercenaryFollow` | Ctrl + T |
 | `ToggleWorldMap` | Ctrl + Backquote |
+| `ToggleCommands` | Ctrl + M |
 
 ## Controller
 
@@ -577,6 +579,11 @@ A value is `"Nothing"`, `"NextTarget"`, `"PreviousTarget"`, `"ClearTarget"`,
 
 A button the client has no name for is written to the log once, as
 `gamepad: no button for Android keycode ...`.
+
+`pad_wheel` is `{"slots": [...]}`, eight hotkey actions or `null`. By default:
+Items, Equipment, Skills, Status, Quests, Party, Commands, World Map. Commands is
+the menu's page of things to do without typing: recruit and dismiss companions,
+emotes, the player's chat lines, the server's commands.
 
 `pad_combat`:
 

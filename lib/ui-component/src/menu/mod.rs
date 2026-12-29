@@ -2,6 +2,7 @@
 //! games have one. Text straight on the darkened world, the commands down the right, each screen in the same
 //! frame. Escape opens it once nothing else wants the key; the game goes on underneath.
 mod bar_picker;
+mod commands;
 mod equipment;
 mod frame;
 mod home;
@@ -25,6 +26,7 @@ use nostalre_game::event::GameEvent;
 use nostalre_game::keybinding::{HotkeyAction, KeyBindings, KeyChord};
 use nostalre_ui::frame::{UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
+pub use commands::{CommandsInfo, Recruit};
 pub use settings::SettingsValues;
 
 pub const MENU_WINDOW_ID: WidgetId = WidgetId(6300);
@@ -67,13 +69,14 @@ enum Command {
     Guild,
     Friends,
     WorldMap,
+    Commands,
     Settings,
     CharacterSelect,
     ExitGame,
 }
 
 /// The commands, the system ones after the gap
-const COMMANDS: [Command; 13] = [
+const COMMANDS: [Command; 14] = [
     Command::Items,
     Command::Equipment,
     Command::Skills,
@@ -84,11 +87,12 @@ const COMMANDS: [Command; 13] = [
     Command::Guild,
     Command::Friends,
     Command::WorldMap,
+    Command::Commands,
     Command::Settings,
     Command::CharacterSelect,
     Command::ExitGame,
 ];
-const FIRST_SYSTEM: usize = 10;
+const FIRST_SYSTEM: usize = 11;
 
 impl Command {
     fn label(self) -> &'static str {
@@ -103,6 +107,7 @@ impl Command {
             Self::Guild => "Guild",
             Self::Friends => "Friends",
             Self::WorldMap => "World Map",
+            Self::Commands => "Commands",
             Self::Settings => "Settings",
             Self::CharacterSelect => "Character Select",
             Self::ExitGame => "Exit Game",
@@ -121,6 +126,7 @@ impl Command {
             Self::Guild => "Members, skills, alliances and emblem.",
             Self::Friends => "Friend list and whispers.",
             Self::WorldMap => "The world map and where you are.",
+            Self::Commands => "Recruit and dismiss companions, emotes, your chat lines.",
             Self::Settings => "Display, graphics, sound, keys and chat lines.",
             Self::CharacterSelect => "Leave the map for character select.",
             Self::ExitGame => "Close nostalRE.",
@@ -139,6 +145,7 @@ impl Command {
             Self::Guild => HotkeyAction::ToggleGuild,
             Self::Friends => HotkeyAction::ToggleFriends,
             Self::WorldMap => HotkeyAction::ToggleWorldMap,
+            Self::Commands => HotkeyAction::ToggleCommands,
             _ => return None,
         })
     }
@@ -151,6 +158,7 @@ impl Command {
             Self::Status => Screen::Status,
             Self::Quests => Screen::Quests,
             Self::Party => Screen::Party,
+            Self::Commands => Screen::Commands,
             Self::Settings => Screen::Settings,
             _ => return None,
         })
@@ -189,6 +197,7 @@ enum Screen {
     Status,
     Quests,
     Party,
+    Commands,
     Settings,
 }
 
@@ -210,6 +219,7 @@ pub struct Menu {
     status: status::Status,
     quests: quests::Quests,
     party: party::Party,
+    commands: commands::Commands,
     settings: settings::Settings,
     textures: frame::Textures,
     /// A skill or item on its way onto the skill bar
@@ -240,6 +250,15 @@ impl Menu {
     /// Settings is open and wants the client's values ([`Menu::set_settings`])
     pub fn wants_settings(&self) -> bool {
         self.open && self.screen == Screen::Settings && self.settings.needs_values()
+    }
+
+    /// The Commands page is open: the client keeps what it lists fresh ([`Menu::set_commands`])
+    pub fn wants_commands(&self) -> bool {
+        self.open && self.screen == Screen::Commands
+    }
+
+    pub fn set_commands(&mut self, info: CommandsInfo) {
+        self.commands.info = info;
     }
 
     /// What Settings shows, and what its resets go back to
@@ -500,6 +519,7 @@ impl InGameWindow for Menu {
                 Screen::Status => self.status.footer(),
                 Screen::Quests => self.quests.footer(ctx),
                 Screen::Party => self.party.footer(ctx),
+                Screen::Commands => self.commands.footer(ctx),
                 Screen::Settings => self.settings.footer(),
             }
         };
@@ -578,6 +598,16 @@ impl InGameWindow for Menu {
                 let here = self.place.as_ref().map(|p| p.map.as_str());
                 self.party.build(ui, ctx, area, here, &keys, &mut events)
             }
+            Screen::Commands => {
+                let textures = &mut self.textures;
+                if self
+                    .commands
+                    .build(ui, ctx, area, &keys, textures, &mut events)
+                {
+                    self.close();
+                    return events;
+                }
+            }
             Screen::Settings => self.settings.build(ui, area, &keys, &mut events),
         }
         if let Some(what) = to_bar {
@@ -613,7 +643,7 @@ impl Menu {
             .map(|cmd| cmd.label())
             .filter(|_| self.screen != Screen::Home);
         let info = match self.screen {
-            Screen::Home | Screen::Settings => self
+            Screen::Home | Screen::Commands | Screen::Settings => self
                 .place
                 .as_ref()
                 .map(|p| {
