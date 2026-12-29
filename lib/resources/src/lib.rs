@@ -779,6 +779,7 @@ pub mod ui {
         SYSBOX_RD = "data/texture/유저인터페이스/sysbox_rd.bmp";
         SYSBOX_RM = "data/texture/유저인터페이스/sysbox_rm.bmp";
         SYSBOX_RU = "data/texture/유저인터페이스/sysbox_ru.bmp";
+        T_LOGIN = "data/texture/유저인터페이스/t_login.jpg";
         WIN_MSGBOX = "data/texture/유저인터페이스/win_msgbox.bmp";
         WORLDMAP = "data/texture/유저인터페이스/worldmap.bmp";
     }

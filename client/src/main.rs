@@ -894,6 +894,7 @@ impl ApplicationHandler for App {
                         events::preload_window(&mut self.account_dialog, renderer, &grf);
                         self.account_background = pick_account_background(
                             &self.config.account_backgrounds,
+                            |path| grf.file_exists(path),
                         )
                         .and_then(|path| {
                             renderer
@@ -1291,16 +1292,44 @@ impl ApplicationHandler for App {
     }
 }
 
-fn pick_account_background(paths: &[String]) -> Option<String> {
+/// One of the configured backgrounds the archives have, at random. When they have none of them the login picture
+/// newer archives ship instead; no picture at all for an empty list, which asks for the plain colour.
+fn pick_account_background(paths: &[String], exists: impl Fn(&str) -> bool) -> Option<String> {
     if paths.is_empty() {
         return None;
+    }
+    let found: Vec<&String> = paths.iter().filter(|path| exists(path)).collect();
+    if found.is_empty() {
+        let fallback = nostalre_resources::ui::T_LOGIN;
+        return exists(fallback).then(|| fallback.to_string());
     }
     let idx = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.subsec_nanos() as usize)
         .unwrap_or(0)
-        % paths.len();
-    Some(paths[idx].clone())
+        % found.len();
+    Some(found[idx].clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_account_background_is_one_the_archives_have() {
+        use nostalre_resources::ui::{RAG_TITLE, RAG_TITLE2, RAG_TITLE3, T_LOGIN};
+        let configured = [RAG_TITLE, RAG_TITLE2, RAG_TITLE3].map(str::to_string);
+        let pick = |paths: &[String], archive: &[&str]| {
+            pick_account_background(paths, |path| archive.contains(&path))
+        };
+        assert_eq!(
+            pick(&configured, &[RAG_TITLE2, T_LOGIN]).as_deref(),
+            Some(RAG_TITLE2)
+        );
+        assert_eq!(pick(&configured, &[T_LOGIN]).as_deref(), Some(T_LOGIN));
+        assert_eq!(pick(&configured, &[]), None);
+        assert_eq!(pick(&[], &[T_LOGIN]), None);
+    }
 }
 
 /// config.json from the working directory, then the game until the window closes. Logging is the caller's.

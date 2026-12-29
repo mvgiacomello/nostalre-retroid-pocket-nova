@@ -9,6 +9,15 @@ fn is_plain_file_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\\']) && !name.contains("..")
 }
 
+/// A sound's file: the archives' copy, else a loose one beside the client
+fn read_sfx(grf: &nostalre_formats::grf::GrfArchive, name: &str) -> Option<Vec<u8>> {
+    let disk_rel = name.replace('\\', "/");
+    grf.read_file(&nostalre_resources::sound::sfx(name))
+        .ok()
+        .or_else(|| std::fs::read(format!("wav/{disk_rel}")).ok())
+        .or_else(|| std::fs::read(nostalre_resources::sound::sfx(&disk_rel)).ok())
+}
+
 /// Cheap xorshift for sound randomization (hit-sound variants, gates).
 pub(crate) fn next_rand(state: &mut u32) -> u32 {
     *state ^= *state << 13;
@@ -38,6 +47,22 @@ impl App {
         }
         if act == SOUND_ACT_REPEAT && term_ms > 0 {
             self.game.schedulers.repeat_sounds.start(name, gid, term_ms);
+        }
+    }
+
+    /// The login's own sound where the archives have it (newer ones do not), else the button's; no button was
+    /// pressed when the hub logs in by itself, so nothing then
+    pub(crate) fn login_sound(&self) -> Option<&'static str> {
+        use nostalre_game::sound::tables::ui;
+        let has = |name| {
+            self.grf
+                .as_ref()
+                .is_some_and(|grf| read_sfx(grf, name).is_some())
+        };
+        if has(ui::LOGIN) {
+            Some(ui::LOGIN)
+        } else {
+            (!self.solo_entering).then_some(ui::BUTTON)
         }
     }
 
@@ -148,13 +173,8 @@ impl App {
         if let Some(grf) = self.grf.as_ref() {
             for r in resolved {
                 let path = nostalre_resources::sound::sfx(&r.name);
-                let disk_rel = r.name.replace('\\', "/");
-                self.sound.play_sfx(&path, r.gain, r.pan, || {
-                    grf.read_file(&path)
-                        .ok()
-                        .or_else(|| std::fs::read(format!("wav/{disk_rel}")).ok())
-                        .or_else(|| std::fs::read(nostalre_resources::sound::sfx(&disk_rel)).ok())
-                });
+                self.sound
+                    .play_sfx(&path, r.gain, r.pan, || read_sfx(grf, &r.name));
             }
         }
         if let Some(track) = self.sound.take_bgm_retry() {

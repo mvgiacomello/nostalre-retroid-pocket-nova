@@ -2127,7 +2127,9 @@ impl App {
         for event in events {
             match event {
                 GameEvent::RequestLogin { username, password } => {
-                    self.sound_queue.ui(nostalre_game::sound::tables::ui::LOGIN);
+                    if let Some(sound) = self.login_sound() {
+                        self.sound_queue.ui(sound);
+                    }
                     self.config.keep_login_id = self.login_window.keep_id;
                     self.config.saved_username = if self.login_window.keep_id {
                         username.clone()
