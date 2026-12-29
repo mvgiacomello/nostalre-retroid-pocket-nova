@@ -133,6 +133,7 @@ impl Equipment {
             let hints = vec![
                 Hint::MOVE,
                 Hint::TABS,
+                Hint::OPEN,
                 Hint::tap("Del", "remove", Key::Remove),
                 Hint::BACK,
             ];
@@ -270,14 +271,15 @@ impl Equipment {
             }
         }
         let mut remove_cart = false;
+        let mut open_cart = on_cart && keys.enter;
         if let Some(i) = cart {
             let rect = Rect::new(area.x, top + i as f32 * row_h, left_w, row_h);
             let resp = frame::row(ui, WidgetId(ROW_BASE_ID + i as u32), rect, on_cart);
             if resp.clicked() {
+                open_cart |= on_cart;
                 self.slot = i;
                 self.focus = Focus::Slots;
             }
-            remove_cart = resp.double_clicked();
             let baseline = frame::row_baseline(ui, rect);
             let x = rect.x + frame::ROW_TEXT;
             style::text(ui, x, baseline, "Cart", style::DIM);
@@ -297,6 +299,9 @@ impl Equipment {
         }
         if remove_cart {
             events.push(GameEvent::RequestRemoveOption);
+        }
+        if open_cart {
+            events.push(GameEvent::ToggleCart);
         }
 
         let x = area.x + left_w + gap;
@@ -326,7 +331,8 @@ impl Equipment {
                     .build(ui, ctx.data, producers, item, detail, textures, events);
             }
             None if on_cart => {
-                let note = "Removing the cart keeps what is in it for the next one.";
+                let note = "Open it to move items between it and the bag. Removing the cart keeps what is in it for the \
+                            next one.";
                 for (i, row) in style::wrap(ui, note, w).iter().enumerate() {
                     let baseline = style::baseline(ui, top + i as f32 * line);
                     style::text(ui, x, baseline, row, style::DIM);

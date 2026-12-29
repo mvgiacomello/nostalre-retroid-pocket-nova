@@ -1,5 +1,8 @@
+mod large;
+
 use super::input_dialog::{InputDialog, InputDialogConfig, InputDialogLayout, InputDialogResult};
 use super::inventory_window::INV_WINDOW_ID;
+use super::storage_window::large::Sides;
 use crate::helper::dialog_container::DialogContainer;
 use crate::helper::scrollbar::{self, SCROLLBAR_W, ScrollbarIds};
 use crate::helper::window_chrome::{
@@ -9,6 +12,7 @@ use crate::helper::window_chrome::{
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::display_name::format_equipment_display_name;
 use nostalre_game::event::GameEvent;
+use nostalre_game::item::InventoryTab;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
@@ -21,6 +25,14 @@ const CART_SCROLL_DOWN_ID: WidgetId = WidgetId(1804);
 const CART_SCROLL_THUMB_ID: WidgetId = WidgetId(1805);
 const CART_ITEM_BASE_ID: u32 = 1820;
 const NUM_DIALOG_BASE: u32 = 1810; // uses 1810..1813
+// the panel's own: its buttons, its tabs, the bag's side
+const MOVE_BTN_ID: WidgetId = WidgetId(1806);
+const LEAVE_BTN_ID: WidgetId = WidgetId(1807);
+const BAG_SCROLL_UP_ID: WidgetId = WidgetId(1808);
+const BAG_SCROLL_DOWN_ID: WidgetId = WidgetId(1809);
+const TAB_BASE_ID: u32 = 1814; // 1814..1817
+const ROW_BASE_ID: u32 = 1820;
+const BAG_ROW_BASE_ID: u32 = 1830;
 
 const CELL_SIZE: f32 = 32.0;
 const ICON_SIZE: f32 = 24.0;
@@ -40,8 +52,19 @@ const CLOSE_OFF_TEX: &str = nostalre_resources::ui::basic::SYS_CLOSE_OFF;
 const CLOSE_ON_TEX: &str = nostalre_resources::ui::basic::SYS_CLOSE_ON;
 
 enum PendingCartMove {
+    ToBody { index: u16 },
     FromBody { index: u16 },
     FromStore { index: u16 },
+}
+
+impl PendingCartMove {
+    fn event(&self, count: i16) -> GameEvent {
+        match *self {
+            Self::ToBody { index } => GameEvent::RequestMoveItemCartToBody { index, count },
+            Self::FromBody { index } => GameEvent::RequestMoveItemBodyToCart { index, count },
+            Self::FromStore { index } => GameEvent::RequestMoveItemStoreToCart { index, count },
+        }
+    }
 }
 
 pub struct CartWindow {
@@ -50,6 +73,10 @@ pub struct CartWindow {
     minimized: bool,
     container: DialogContainer,
     qty_dialog: Option<(PendingCartMove, InputDialog)>,
+    tab: InventoryTab,
+    sides: Sides,
+    /// Drawn as the frameless HUD's panel, whose keys these are
+    panel_up: bool,
 }
 
 impl Default for CartWindow {
@@ -66,6 +93,9 @@ impl CartWindow {
             minimized: false,
             container: DialogContainer::new(),
             qty_dialog: None,
+            tab: InventoryTab::Usable,
+            sides: Default::default(),
+            panel_up: false,
         }
     }
 
@@ -85,6 +115,23 @@ impl CartWindow {
         );
         dialog.init_container(&self.container);
         self.qty_dialog = Some((kind, dialog));
+    }
+
+    fn answer_qty(&mut self, ui: &mut UiFrame, events: &mut Vec<GameEvent>) {
+        let Some((kind, dialog)) = &mut self.qty_dialog else {
+            return;
+        };
+        match dialog.build(ui) {
+            InputDialogResult::Submitted => {
+                let qty = dialog.value_i16().unwrap_or(0);
+                if qty > 0 {
+                    events.push(kind.event(qty));
+                }
+                self.qty_dialog = None;
+            }
+            InputDialogResult::Cancel => self.qty_dialog = None,
+            InputDialogResult::None => {}
+        }
     }
 
     fn dimensions(&self) -> (f32, f32) {
@@ -133,7 +180,7 @@ impl Window for CartWindow {
 
 impl InGameWindow for CartWindow {
     fn owns_keyboard(&self, _ctx: &BuildCtx) -> bool {
-        self.qty_dialog.is_some()
+        self.qty_dialog.is_some() || self.panel_up
     }
 
     fn wants_escape(&self, ctx: &BuildCtx) -> bool {
@@ -154,7 +201,24 @@ impl InGameWindow for CartWindow {
         let data = ctx.data;
         if !character.cart.is_open() {
             self.qty_dialog = None;
+            self.panel_up = false;
+            self.sides = Default::default();
             return Vec::new();
+        }
+        // the storage's panel shows the cart itself
+        self.panel_up = ui.ctx.frameless && !character.storage.is_open();
+        if ui.ctx.frameless {
+            if !self.panel_up {
+                return Vec::new();
+            }
+            if let Some((_, dialog)) = &self.qty_dialog {
+                ui.set_modal(&[dialog.win_id()]);
+            }
+            let prev_grf = std::mem::replace(&mut ui.has_grf_textures, self.has_grf_textures);
+            let mut events = self.build_large(ui, character, data);
+            self.answer_qty(ui, &mut events);
+            ui.has_grf_textures = prev_grf;
+            return events;
         }
         let mut events = Vec::new();
         let slot_count_table = data.item_slot_count.as_ref();
@@ -399,34 +463,7 @@ impl InGameWindow for CartWindow {
             text_color,
         );
 
-        if let Some((kind, dialog)) = &mut self.qty_dialog {
-            match dialog.build(ui) {
-                InputDialogResult::Submitted => {
-                    let qty = dialog.value_i16().unwrap_or(0);
-                    if qty > 0 {
-                        match kind {
-                            PendingCartMove::FromBody { index } => {
-                                events.push(GameEvent::RequestMoveItemBodyToCart {
-                                    index: *index,
-                                    count: qty,
-                                });
-                            }
-                            PendingCartMove::FromStore { index } => {
-                                events.push(GameEvent::RequestMoveItemStoreToCart {
-                                    index: *index,
-                                    count: qty,
-                                });
-                            }
-                        }
-                    }
-                    self.qty_dialog = None;
-                }
-                InputDialogResult::Cancel => {
-                    self.qty_dialog = None;
-                }
-                InputDialogResult::None => {}
-            }
-        }
+        self.answer_qty(ui, &mut events);
 
         ui.has_grf_textures = prev_grf;
         events

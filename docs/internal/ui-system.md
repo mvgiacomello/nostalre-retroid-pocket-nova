@@ -181,7 +181,7 @@ must lose to a modal - today the chat activate and send paths - reads
 ### Dialogs on the frameless HUD
 
 While `UiContext::frameless` is set (the frameless HUD, from `build_in_game_ui`),
-NPC talk, the NPC shop, the storage and every amount prompt (`InputDialog`) draw
+NPC talk, the NPC shop, the storage, the cart and every amount prompt (`InputDialog`) draw
 as large dark panels instead of kRO's windows. The pieces are in
 `lib/ui-component/src/game/panel.rs`: the panel, 36-unit rows, item rows, scroll
 arrows, and a bar of buttons that name the key pressing them, a controller's
@@ -193,6 +193,13 @@ Drawing a panel sets `UiContext::panel_up`. The controller's buttons are then th
 panel's keys (A Enter, B Escape, L1/R1 Page Up/Down) instead of the mouse's, and
 the touch controls let go of the screen. An amount is stepped with buttons or
 the D-pad; Android's keyboard comes up only for a tap on the number.
+
+A window that reads no keys needs nothing for a controller: `UiFrame::interact`
+notes where each widget is (`UiContext::spots`), and the D-pad walks the cursor
+over them for A to click. A window with places inside one widget (the world
+map's maps) adds them with `UiFrame::spot`. A window that does read the arrows
+and Enter answers `owns_keyboard`, or is listed in `popup_takes_keys`
+(`client/src/ui/escape.rs`), so that the pad's A is Enter there.
 
 `game/panel_tests.rs` checks them at the sizes below.
 

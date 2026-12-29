@@ -1,6 +1,7 @@
 //! The frameless HUD's dialogs at the screens they must fit, and the ways to press them.
 //! `NOSTALRE_UI_SHOTS=<folder>` saves the pictures.
 
+use crate::game::cart_window::CartWindow;
 use crate::game::input_dialog::{InputDialog, InputDialogConfig, InputDialogLayout};
 use crate::game::npc_dialog::NpcDialog;
 use crate::game::npc_shop::NpcShop;
@@ -547,6 +548,65 @@ fn a_tap_stores_an_item_and_the_tabs_turn() {
         c.pressed_codes.push(PhysicalKeyCode::PageDown)
     });
     assert_eq!(win.active_tab(), InventoryTab::Equip);
+}
+
+#[test]
+fn the_cart_fits_and_a_controller_moves_items_both_ways() {
+    for screen in SCREENS {
+        let mut stage = stage_with_storage(screen);
+        stage.character.storage.clear();
+        stage.character.cart.open();
+        let mut win = CartWindow::new();
+        let mut frame = |set: fn(&mut UiContext)| {
+            set(&mut stage.ctx);
+            let out =
+                stage.frame(|ui, character, data| win.build(ui, &mut BuildCtx::test(character, data)));
+            let c = &mut stage.ctx;
+            (c.key_enter, c.key_right, c.key_down) = (false, false, false);
+            out
+        };
+        frame(|_| {});
+        let (_, shot) = frame(|_| {});
+        shot.check(&name("cart", screen));
+
+        // a stack asks how many, and A again takes them all
+        assert!(frame(|c| c.key_enter = true).0.is_empty());
+        let (events, _) = frame(|c| c.key_enter = true);
+        assert!(matches!(
+            events[..],
+            [GameEvent::RequestMoveItemCartToBody {
+                index: 2,
+                count: 1234
+            }]
+        ));
+
+        // the bag's last, one of a kind: no question
+        frame(|c| c.key_right = true);
+        for _ in 0..20 {
+            frame(|c| c.key_down = true);
+        }
+        let (events, _) = frame(|c| c.key_enter = true);
+        assert!(matches!(
+            events[..],
+            [GameEvent::RequestMoveItemBodyToCart {
+                index: 42,
+                count: 1
+            }]
+        ));
+    }
+}
+
+/// The storage's own panel has the cart behind X: two panels never stand on each other
+#[test]
+fn the_carts_panel_waits_while_the_storage_is_open() {
+    let mut stage = stage_with_storage(SCREENS[1]);
+    stage.character.cart.open();
+    let mut win = CartWindow::new();
+    let (_, shot) =
+        stage.frame(|ui, character, data| win.build(ui, &mut BuildCtx::test(character, data)));
+    assert!(shot.widget(WidgetId(1800)).is_none());
+    let character = &mut stage.character;
+    assert!(!win.owns_keyboard(&BuildCtx::test(character, &stage.data)));
 }
 
 /// The original HUD keeps kRO's windows: none of the panel's widgets, and its keys stay the game's

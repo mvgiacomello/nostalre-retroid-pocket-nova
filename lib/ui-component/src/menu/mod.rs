@@ -810,6 +810,10 @@ mod tests {
             [GameEvent::RequestRemoveOption]
         ));
 
+        // Enter opens it
+        let events = frame_on(&mut menu, &mut character, |ui| ui.key_enter = true);
+        assert!(matches!(events.as_slice(), [GameEvent::ToggleCart]));
+
         // once it is gone the row goes, and Del on the slot left picked asks for nothing
         character.cart_design = None;
         assert!(frame_on(&mut menu, &mut character, |ui| ui.key_delete = true).is_empty());

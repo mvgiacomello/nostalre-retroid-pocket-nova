@@ -2796,6 +2796,8 @@ impl App {
                 }
                 GameEvent::RequestSetCartPick { .. } => {}
                 GameEvent::ToggleCart => {
+                    // the menu's Cart row: its panel stands where the menu does
+                    self.windows.menu.close();
                     self.game.character.cart.toggle();
                 }
                 GameEvent::RequestSkillLevelUp { skill } => {

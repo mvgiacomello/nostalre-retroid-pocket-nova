@@ -1,4 +1,4 @@
-mod large;
+pub(in crate::game) mod large;
 
 use super::cart_window::CART_WINDOW_ID;
 use super::input_dialog::{InputDialog, InputDialogConfig, InputDialogLayout, InputDialogResult};
