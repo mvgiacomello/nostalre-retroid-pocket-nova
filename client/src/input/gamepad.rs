@@ -786,6 +786,11 @@ impl App {
             self.start_pressed(select);
             return;
         }
+        if self.reconnect.is_some() && button == Button::B {
+            self.gamepad.menu_presses.insert(button);
+            self.with_ui(|ui| ui.key_escape = true);
+            return;
+        }
         if select {
             match button {
                 Button::Start => self.with_ui(|ui| ui.key_escape = true),

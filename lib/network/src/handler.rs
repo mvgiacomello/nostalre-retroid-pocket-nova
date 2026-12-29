@@ -181,6 +181,25 @@ fn expanded_barter_items(raw: &[u8], count: i32) -> Vec<BarterItem> {
     items
 }
 
+/// The reasons in `SC_NOTIFY_BAN` that are no accident: a client that comes back by itself stays away then
+pub const BAN_OTHER_LOGIN: &str = "Someone else has logged in with your account.";
+pub const BAN_TIME_RAN_OUT: &str = "Your paid game time has run out.";
+pub const BAN_BY_GM: &str = "You were disconnected by a GM.";
+
+pub fn notify_ban_reason(error_code: u8) -> &'static str {
+    match error_code {
+        1 => "Server closed the connection.",
+        2 => BAN_OTHER_LOGIN,
+        3 => "Connection timed out.",
+        4 => "Server is full.",
+        8 => "The server still recognizes your last connection. Please try again shortly.",
+        9 => "Too many connections from this IP address.",
+        10 => BAN_TIME_RAN_OUT,
+        15 => BAN_BY_GM,
+        _ => "You have been disconnected from the server.",
+    }
+}
+
 pub fn dispatch_packet(packet: &dyn Packet) -> Vec<GameEvent> {
     nostalre_profiling::profile_function!();
     let any = packet.as_any();
@@ -1448,17 +1467,7 @@ pub fn dispatch_packet(packet: &dyn Packet) -> Vec<GameEvent> {
         }];
     }
     if let Some(p) = any.downcast_ref::<PacketScNotifyBan>() {
-        let reason = match p.error_code {
-            1 => "Server closed the connection.",
-            2 => "Someone else has logged in with your account.",
-            3 => "Connection timed out.",
-            4 => "Server is full.",
-            8 => "The server still recognizes your last connection. Please try again shortly.",
-            9 => "Too many connections from this IP address.",
-            10 => "Your paid game time has run out.",
-            15 => "You were disconnected by a GM.",
-            _ => "You have been disconnected from the server.",
-        };
+        let reason = notify_ban_reason(p.error_code);
         return vec![GameEvent::Disconnected(reason.to_string())];
     }
     if let Some(p) = any.downcast_ref::<PacketZcItemPickupParty>() {

@@ -25,6 +25,7 @@ are lost on the next save.
 | `saved_username` | Login ID written back by the login screen when `keep_login_id` is on. | `""` | No |
 | `solo` | Set by Ragnarok Solo's hub: `{"username", "password", "char_id"}`, log in and enter that character directly, skipping the login and character select screens. | none | No |
 | `player_commands` | Whether the server takes this account's `@` commands. The menu's Commands page lists them (`@go`, `@autoloot`...) only then. Unset, it does when `solo` is there. | none | No |
+| `auto_reconnect` | When the connection is lost in the game, log in again and enter the same character by itself, with a screen that says so and a Leave button. Needs `solo`, whose account it uses. Not after another login, a GM's kick or a refused password. | `true` with `solo` | No |
 | `screen_width` | Requested initial window width, in logical pixels. Multiplied by the OS scale factor, not by `dpi_scale`. Only a request, and rewritten on exit: see [Window size](#window-size). | `1024` | No |
 | `screen_height` | Requested initial window height, in logical pixels. Same handling as `screen_width`. | `768` | No |
 | `fullscreen` | Start borderless fullscreen. Also toggled from the graphic options window. | `false` | No |

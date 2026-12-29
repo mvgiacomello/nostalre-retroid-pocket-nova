@@ -11,7 +11,7 @@ mod friends;
 mod gm;
 mod guild;
 mod inventory;
-mod lifecycle;
+pub(crate) mod lifecycle;
 mod login;
 mod mail;
 pub(crate) mod marriage;
@@ -2138,22 +2138,8 @@ impl App {
                     };
                     self.config.save("config.json");
                     self.account_dialog.show_message("Please wait...");
-                    let Some(server) = self.config.login_servers.get(self.selected_login_server)
-                    else {
-                        continue;
-                    };
-                    let addr = format!("{}:{}", server.host, server.port);
-                    self.channel.send_cmd(NetworkCommand::Connect {
-                        addr,
-                        expect_aid: false,
-                    });
-                    self.sound_queue
-                        .ui(nostalre_game::sound::tables::ui::BUTTON);
-                    self.channel.send_packet(build_login_packet(
-                        &username,
-                        &password,
-                        self.active_packetver,
-                    ));
+                    self.account_button_sound();
+                    self.send_login(&username, &password);
                 }
                 GameEvent::SelectLoginServer { index } => {
                     self.sound_queue
@@ -2163,8 +2149,7 @@ impl App {
                     self.game.session.app_state = AppState::Login;
                 }
                 GameEvent::RequestSelectServer { index } => {
-                    self.sound_queue
-                        .ui(nostalre_game::sound::tables::ui::BUTTON);
+                    self.account_button_sound();
                     if let Some(server_win) = &self.server_list_window
                         && let Some(server) = server_win.servers.get(index)
                     {
@@ -2187,8 +2172,7 @@ impl App {
                     }
                 }
                 GameEvent::RequestSelectCharacter { slot } => {
-                    self.sound_queue
-                        .ui(nostalre_game::sound::tables::ui::BUTTON);
+                    self.account_button_sound();
                     if let Some(char_win) = &self.char_select_window {
                         self.game.session.selected_character = char_win
                             .characters

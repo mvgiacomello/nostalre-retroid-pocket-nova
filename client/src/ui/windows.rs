@@ -185,6 +185,46 @@ impl Default for Windows {
 }
 
 impl Windows {
+    /// The connection went: closes what a server opened or waits for an answer to, and the menus. The next map
+    /// loads their textures again (`handle_map_entered`)
+    pub fn close_session(&mut self) {
+        self.npc_dialog = NpcDialog::new();
+        self.npc_shop = NpcShop::new();
+        self.warp_list_window = WarpListWindow::new();
+        self.item_list_selection_window = ItemListSelectionWindow::new();
+        self.select_package_window = SelectPackageWindow::new();
+        self.upgrade_window = UpgradeWindow::new();
+        self.refine_window = RefineWindow::new();
+        self.stylist_window = StylistWindow::new();
+        self.make_item_window = MakeItemWindow::new();
+        self.vending_shop_window = VendingShopWindow::new();
+        self.vending_setup_window = VendingSetupWindow::new();
+        self.my_shop_window = MyShopWindow::new();
+        self.trade_window = TradeWindow::new();
+        self.mailbox_window = MailboxWindow::new();
+        self.read_mail_window = ReadMailWindow::new();
+        self.storage_window = StorageWindow::new();
+        self.storage_password_window = StoragePasswordWindow::new();
+        self.cart_select_window = CartSelectWindow::new();
+        self.chat_room_create_window = ChatRoomCreateWindow::new();
+        self.chat_room_member_window = ChatRoomMemberWindow::new();
+        self.book_window = BookWindow::new();
+        self.monster_info_window = MonsterInfoWindow::new();
+        self.emblem_picker_window = EmblemPickerWindow::new();
+        self.confirm_dialog = ConfirmDialog::new();
+        self.drop_quantity_dialog = None;
+        self.guild_expel_dialog = None;
+        self.skill_talkbox_dialog = None;
+        self.card_insert_dialog = None;
+        self.item_info_window.close();
+        self.context_menu.close();
+        self.map_missing_window.hide();
+        self.chat_window.cancel_input();
+        self.menu.close();
+        self.system_menu.close_dead();
+        self.system_menu.open = false;
+    }
+
     pub fn new() -> Self {
         Self {
             chat_window: ChatWindow::new(),

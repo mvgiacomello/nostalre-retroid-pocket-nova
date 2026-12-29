@@ -593,6 +593,21 @@ mod tests {
     }
 
     #[test]
+    fn a_lost_connection_leaves_nothing_open() {
+        let mut windows = Windows::new();
+        let mut game = GameState::new();
+        windows.confirm_dialog.show_confirm("Join the party?");
+        windows.npc_dialog.dialog.open_text(1, "Hello");
+        windows.system_menu.open_dead();
+        windows.chat_window.open();
+        assert!(escape_would_close(&mut windows, &mut game));
+        windows.close_session();
+        assert!(!escape_would_close(&mut windows, &mut game));
+        assert!(!popup_takes_keys(&mut windows, &mut game));
+        assert!(!windows.npc_dialog.dialog.is_open() && !windows.system_menu.dead);
+    }
+
+    #[test]
     fn each_press_closes_only_the_front_most_window() {
         let mut windows = classic_windows();
         let mut state = StateCache::new();

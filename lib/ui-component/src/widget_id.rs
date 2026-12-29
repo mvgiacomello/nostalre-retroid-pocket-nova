@@ -83,6 +83,7 @@ pub const ID_BLOCKS: &[IdBlock] = &[
     block("game/select_package_window.rs", 7100, 7199),
     block("game/upgrade_window.rs", 7200, 7299),
     block("game/input_dialog.rs", 7300, 7309),
+    block("account/reconnecting.rs", 7310, 7319),
 ];
 
 #[cfg(test)]

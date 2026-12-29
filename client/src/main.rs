@@ -13,6 +13,7 @@ mod hover;
 mod input;
 mod input_action;
 mod overlay;
+mod reconnect;
 mod scene;
 mod script;
 mod sound;
@@ -155,6 +156,8 @@ struct App {
     /// A character select the char server answered with no map server up (just started with the app): asked again
     /// when due, `(due, slot, tries left)`; no due time while the asked-again one waits for its answer
     select_retry: Option<(Option<Instant>, u8, u8)>,
+    /// The connection was lost in the game and the client goes back in by itself, also through `solo_entering`
+    reconnect: Option<reconnect::Reconnect>,
     account_background: Option<String>,
     account_anims: HashMap<u32, SpriteAnimationState>,
     char_create_built_appearance: Option<(u16, u16)>,
@@ -248,6 +251,7 @@ impl App {
             char_create_window: None,
             solo_entering: false,
             select_retry: None,
+            reconnect: None,
             account_background: None,
             account_anims: HashMap::new(),
             char_create_built_appearance: None,
@@ -550,6 +554,7 @@ impl App {
             self.refresh_equipment_attributes();
             self.fill_menu_settings();
         }
+        let reconnecting = self.reconnect_view(Instant::now());
         if self.solo_entering && self.game.session.app_state != AppState::InGame {
             return match (&mut self.ui_context, &self.renderer) {
                 (Some(ui_ctx), Some(renderer)) => {
@@ -562,6 +567,15 @@ impl App {
                         None,
                         &self.saved_window_positions,
                     );
+                    if let Some(view) = reconnecting {
+                        let leave = nostalre_ui_component::account::draw_reconnecting(
+                            &mut ui,
+                            account_bg.clone().map(Into::into),
+                            &view,
+                        );
+                        let events = leave.then(|| GameEvent::Disconnected("User exit".into()));
+                        return (ui.finish(), events.into_iter().collect());
+                    }
                     let line = match &self.game.session.selected_character {
                         _ if self.select_retry.is_some() => {
                             "Waiting for the map server…".to_string()
@@ -1135,6 +1149,7 @@ impl ApplicationHandler for App {
                 self.fill_menu_commands();
                 self.flush_config(Some(Instant::now()));
                 self.retry_select_when_due(Instant::now());
+                self.reconnect_frame(Instant::now());
                 let mut queued = std::mem::take(&mut self.pending_events);
                 queued.extend(ui_events);
                 self.handle_ui_events(queued, event_loop);

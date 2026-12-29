@@ -484,6 +484,9 @@ pub struct Config {
     /// Whether the server takes this account's `@` commands: the menu lists them then. Unset, it does when `solo`
     /// is there (the hub's own accounts may use them unless it says otherwise).
     pub player_commands: Option<bool>,
+    /// Go back in by itself when the connection is lost in the game (`reconnect`). Only the hub's account can:
+    /// unset, it does when `solo` is there.
+    pub auto_reconnect: Option<bool>,
     /// Selectable connection (login) servers. The first is used by default; when
     /// more than one is present the client shows a selection screen before login.
     pub login_servers: Vec<LoginServer>,
@@ -645,6 +648,11 @@ impl Config {
         self.player_commands.unwrap_or(self.solo.is_some())
     }
 
+    /// See [`Config::auto_reconnect`]
+    pub fn reconnects(&self) -> bool {
+        self.solo.is_some() && self.auto_reconnect.unwrap_or(true)
+    }
+
     pub fn sound(&self) -> nostalre_game::display::SoundSettings {
         nostalre_game::display::SoundSettings {
             bgm_volume: self.bgm_volume,
@@ -662,6 +670,7 @@ impl Default for Config {
         Self {
             solo: None,
             player_commands: None,
+            auto_reconnect: None,
             login_servers: vec![LoginServer::default()],
             keep_login_id: false,
             saved_username: String::new(),
@@ -1110,6 +1119,18 @@ mod tests {
         assert_eq!(set.pad_keys.get(PadKey::M1), PadAction::Hotbar(4));
         assert_eq!(set.pad_combat.x, PadAttack::LockFirst);
         assert!(!set.pad_combat.quick_cast);
+    }
+
+    #[test]
+    fn only_the_hubs_account_goes_back_in_and_unless_it_says_no() {
+        let reconnects = |json: &str| serde_json::from_str::<Config>(json).unwrap().reconnects();
+        let solo = r#""solo": {"username": "me", "password": "", "char_id": null}"#;
+        assert!(reconnects(&format!("{{{solo}}}")));
+        assert!(!reconnects(&format!(
+            "{{{solo}, \"auto_reconnect\": false}}"
+        )));
+        // no password to log in with
+        assert!(!reconnects(r#"{"auto_reconnect": true}"#));
     }
 
     #[test]

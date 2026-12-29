@@ -60,11 +60,17 @@ impl App {
         if let (Some(grf), Some(renderer)) = (&self.grf, &mut self.renderer) {
             preload_window(&mut char_win, renderer, grf);
         }
+        self.reconnect_answered();
         let solo_slot = self
-            .config
-            .solo
-            .as_mut()
-            .and_then(|solo| solo.char_id.take())
+            .reconnect
+            .as_ref()
+            .map(|r| r.char_id)
+            .or_else(|| {
+                self.config
+                    .solo
+                    .as_mut()
+                    .and_then(|solo| solo.char_id.take())
+            })
             .and_then(|char_id| {
                 solo_slot(char_win.characters.iter().map(|c| (c.gid, c.slot)), char_id)
             });
@@ -72,6 +78,9 @@ impl App {
         self.game.session.app_state = AppState::CharacterSelect;
         // the hub's character is not on this account after all: the picker shows
         self.solo_entering &= solo_slot.is_some();
+        if solo_slot.is_none() {
+            self.reconnect = None;
+        }
         if let Some(slot) = solo_slot {
             self.pending_events
                 .push(nostalre_game::event::GameEvent::RequestSelectCharacter { slot });
@@ -137,6 +146,7 @@ impl App {
         ip: u32,
         port: i16,
     ) {
+        self.reconnect_answered();
         if let Some(session) = &mut self.game.session.login_session {
             session.store_zone_info(char_id, map_name);
         }
@@ -232,6 +242,9 @@ impl App {
         if left == 0 {
             tracing::warn!("No accessible map-server available for character");
             self.select_retry = None;
+            if self.reconnect_failed("no map server") {
+                return;
+            }
             self.solo_entering = false;
             self.account_dialog.show(
                 "No map server is running yet. Try again in a moment.",
@@ -240,6 +253,7 @@ impl App {
             );
             return;
         }
+        self.reconnect_answered();
         tracing::info!("No map server up yet, selecting slot {slot} again ({left} tries left)");
         self.select_retry = Some((
             Some(std::time::Instant::now() + SELECT_RETRY_DELAY),
@@ -491,6 +505,7 @@ impl App {
             .send_packet(build_map_loaded_packet(self.active_packetver));
         self.request_guild_data();
         self.transition.state.map_loaded();
+        self.reconnected();
     }
 
     /// Drop every actor but the player. A warp is authoritative about what is
@@ -687,7 +702,12 @@ impl App {
     pub(super) fn handle_disconnected(&mut self, reason: String, event_loop: &ActiveEventLoop) {
         if reason == "User exit" {
             event_loop.exit();
+        } else if self.reconnect_failed(&reason) || self.game.session.disconnect_dialog_shown {
+            // the second is the close behind the reason the dialog already gives
         } else if self.game.session.app_state == AppState::InGame {
+            if self.start_reconnect(&reason) {
+                return;
+            }
             let reason_clone = reason.clone();
             self.game.session.disconnect_dialog_shown = true;
             self.windows.confirm_dialog.show(

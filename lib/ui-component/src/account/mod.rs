@@ -2,10 +2,12 @@ pub mod char_create_window;
 pub mod char_select_window;
 pub mod login_server_list_window;
 pub mod login_window;
+mod reconnecting;
 pub mod server_list_window;
 
 use nostalre_ui::draw::{self, DrawCall, TexturePath, TextureRef};
 use nostalre_ui::frame::UiFrame;
+pub use reconnecting::{ReconnectView, draw_reconnecting};
 
 /// Draws a full-screen stretched background behind an account-flow screen. When
 /// `texture` is `None` nothing is drawn and the renderer's clear color shows.
