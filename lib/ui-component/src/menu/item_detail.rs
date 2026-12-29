@@ -121,7 +121,10 @@ impl ItemDetail {
             }
             self.shown = Some(Shown {
                 key,
-                name_rows: style::wrap(ui, &name, tw).into_iter().take(2).collect(),
+                name_rows: style::wrap_bold(ui, &name, tw)
+                    .into_iter()
+                    .take(2)
+                    .collect(),
                 art,
             });
         }

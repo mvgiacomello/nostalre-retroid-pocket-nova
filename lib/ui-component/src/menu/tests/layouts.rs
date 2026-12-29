@@ -1,0 +1,475 @@
+//! Every page of the menu at the screens it must fit (`menu/mod.rs` includes this as a child module): nothing cut
+//! off, no text on a control, names long enough to read. `NOSTALRE_UI_SHOTS=<folder>` saves the pictures.
+
+use super::*;
+use crate::menu::settings::SettingsValues;
+use nostalre_game::character::Character;
+use nostalre_game::companion::{HomunculusState, MercenaryState};
+use nostalre_game::data_table::DataTable;
+use nostalre_game::data_table::item_description_table::ItemDescriptionTable;
+use nostalre_game::data_table::item_slot_count_table::ItemSlotCountTable;
+use nostalre_game::inventory::{EquipmentLocation, InventoryData};
+use nostalre_game::item::{Item, ItemType};
+use nostalre_game::party::{Party, PartyMember};
+use nostalre_game::pet::PetState;
+use nostalre_game::quest::{Quest, QuestLog, QuestObjective};
+use nostalre_game::select_package::SelectPackage;
+use nostalre_game::skill::{SkillData, SkillEnum, SkillTargetType};
+use nostalre_game::upgrade_package::UpgradePackage;
+use nostalre_ui::context::{PhysicalKeyCode as Code, UiContext};
+use nostalre_ui::layout_check::{Shot, atlas_at};
+use nostalre_ui::state::StateCache;
+use nostalre_ui::test_support::frame_at;
+
+/// Width, height and UI scale: a 16:9 handheld at 150%, the Pocket Nova's 1280x960 at 150% and at 175%
+pub(crate) const SCREENS: [(f32, f32, f32); 3] = [
+    (1280.0, 720.0, 1.5),
+    (1280.0 / 1.5, 640.0, 1.5),
+    (1280.0 / 1.75, 960.0 / 1.75, 1.75),
+];
+
+const DRAGON_KNIGHT: u16 = 4252;
+const LONG_NAMES: [&str; 11] = [
+    "Celestial Valkyrie Helm of the Seventh Heaven",
+    "Sunglasses",
+    "Pirate Dagger",
+    "Automatic Armor Type A-OS",
+    "Fortified Vicious Mind Two-Handed Spear",
+    "Valkyrja's Shield",
+    "Temporal Dexterity Manteau",
+    "Illusion Engine Boots",
+    "Physical Enhancer Ring",
+    "Megingjard Belt",
+    "Arrow of Counter Evil",
+];
+
+const GEAR: [EquipmentLocation; 11] = [
+    EquipmentLocation::HeadTop,
+    EquipmentLocation::HeadMid,
+    EquipmentLocation::HeadLow,
+    EquipmentLocation::Armor,
+    EquipmentLocation::HandRight,
+    EquipmentLocation::HandLeft,
+    EquipmentLocation::Garment,
+    EquipmentLocation::Shoes,
+    EquipmentLocation::AccessoryLeft,
+    EquipmentLocation::AccessoryRight,
+    EquipmentLocation::Ammo,
+];
+
+fn data() -> DataTable {
+    let mut data = DataTable::new();
+    let about =
+        "A helm worn by the maidens who choose among the fallen. Its wearer feels no fear. "
+            .repeat(6);
+    let about = [
+        vec![about],
+        vec!["Class: Headgear".into(), "Defence: 25".into()],
+    ]
+    .concat();
+    let entries = (1..60).map(|i| (5000 + i, about.clone())).collect();
+    data.item_description = Some(ItemDescriptionTable::from_entries(
+        entries,
+        Default::default(),
+    ));
+    data.item_slot_count = Some(ItemSlotCountTable::from_entries(
+        (1..60).map(|i| (5000 + i, 4)).collect(),
+    ));
+    data
+}
+
+/// A grown character: worn from head to foot, a full bag, large numbers everywhere
+fn veteran(data: &DataTable) -> Character {
+    let mut c = Character::new();
+    c.name = "Sir Bartholomew the Bold".into();
+    (c.base_level, c.job_level) = (250, 50);
+    (c.hp, c.max_hp, c.sp, c.max_sp) = (1_234_567, 1_234_567, 12_345, 12_345);
+    (c.status_point, c.skill_point) = (1234, 123);
+    (c.next_base_exp, c.next_job_exp) = (100, 100);
+    (c.base_exp, c.job_exp) = (87, 42);
+    for s in [
+        &mut c.str, &mut c.agi, &mut c.vit, &mut c.int, &mut c.dex, &mut c.luk,
+    ] {
+        *s = 130;
+    }
+    c.str_bonus = 128;
+    c.luk_bonus = -12;
+    for cost in [
+        &mut c.str_cost,
+        &mut c.agi_cost,
+        &mut c.vit_cost,
+        &mut c.int_cost,
+    ] {
+        *cost = 16;
+    }
+    (c.atk1, c.atk2, c.matk1, c.matk2) = (1234, 5678, 1234, 5678);
+    (c.def1, c.def2, c.mdef1, c.mdef2) = (543, 987, 123, 345);
+    (c.hit, c.flee1, c.flee2, c.critical, c.aspd) = (789, 654, 32, 99, 193);
+    c.traits.max_ap = 200;
+    c.traits.ap = 120;
+    c.traits.points = 45;
+    (c.traits.p_atk, c.traits.s_matk, c.traits.res) = (123, 123, 456);
+    c.cart_design = Some(1);
+    c.inventory.zeny = 2_147_483_647;
+    (
+        c.inventory.weight,
+        c.inventory.max_weight,
+        c.inventory.slots,
+    ) = (28_990, 32_760, 200);
+    let mut index = 2;
+    let mut add = |name: &str, kind, worn: Option<EquipmentLocation>, count| {
+        let mut item = Item::from_tables(5000 + u32::from(index), kind, data);
+        item.index = index;
+        item.name = name.into();
+        item.count = count;
+        item.refining_level = 12 * u8::from(kind == ItemType::Armor);
+        if let Some(slot) = worn {
+            item.location = InventoryData::slot_mask(slot);
+            item.wear_state = item.location;
+        } else if kind == ItemType::Armor {
+            item.location = InventoryData::slot_mask(EquipmentLocation::HeadTop);
+        }
+        c.inventory.add_item(item);
+        index += 1;
+    };
+    for (slot, name) in GEAR.into_iter().zip(LONG_NAMES) {
+        add(name, ItemType::Armor, Some(slot), 1);
+    }
+    for name in LONG_NAMES {
+        add(name, ItemType::Armor, None, 1);
+        add(name, ItemType::Healing, None, 30_000);
+    }
+    let skill = |skill, level| SkillData {
+        skill,
+        level,
+        selected_level: level,
+        sp_cost: 30,
+        attack_range: 9,
+        upgradable: true,
+        skill_target_type: SkillTargetType::MySelf,
+    };
+    for (id, level) in [(SkillEnum::SmBash, 10), (SkillEnum::SmProvoke, 5)] {
+        c.skills.add_skill(skill(id, level));
+    }
+    c
+}
+
+fn party() -> Party {
+    let mut party = Party::new("The Wandering Pilgrims".into());
+    let member = |aid, name: &str, leader| PartyMember {
+        aid,
+        name: name.into(),
+        online: true,
+        leader,
+        map: "prontera".into(),
+        base_level: 250,
+        class: DRAGON_KNIGHT,
+        hp: Some(1_234_567),
+        max_hp: Some(1_234_567),
+        x: 156,
+        y: 191,
+        has_live_position: true,
+        ..Default::default()
+    };
+    party.members = vec![
+        member(1, "Sir Bartholomew", true),
+        member(2, "Anastasia the Healer", false),
+        member(3, "Longbowman Reginald", false),
+    ];
+    party
+}
+
+fn quests() -> QuestLog {
+    let mut log = QuestLog::default();
+    log.replace(
+        (0..12)
+            .map(|id| Quest {
+                id: 1000 + id,
+                active: true,
+                end_time: Some(1_900_000_000),
+                objectives: (0..3)
+                    .map(|i| QuestObjective {
+                        hunt_id: id * 10 + i,
+                        mob_id: 1002,
+                        name: "Contaminated Raydric Archer".into(),
+                        current: 100,
+                        required: 300,
+                    })
+                    .collect(),
+            })
+            .collect(),
+    );
+    log
+}
+
+/// The menu one frame after another on one screen, over the veteran above
+struct Stage {
+    menu: Menu,
+    data: DataTable,
+    character: Character,
+    party: Option<Party>,
+    quests: QuestLog,
+    homunculus: HomunculusState,
+    mercenary: MercenaryState,
+    pet: PetState,
+    screen: (f32, f32, f32),
+    problems: Vec<String>,
+}
+
+impl Stage {
+    fn new(screen: (f32, f32, f32)) -> Self {
+        let data = data();
+        let mut menu = Menu::default();
+        menu.place = Some(Place {
+            map: "prontera".into(),
+            x: 156,
+            y: 191,
+        });
+        menu.set_key_labels(&KeyBindings::default());
+        let companion = "Lif the Gentle Homunculus";
+        let mut homunculus = HomunculusState::new(5);
+        homunculus.name = companion.into();
+        (homunculus.level, homunculus.hp, homunculus.max_hp) = (175, 9000, 12000);
+        let mut mercenary = MercenaryState::new(6);
+        mercenary.name = "Bowman Mercenary".into();
+        let pet = PetState {
+            gid: Some(7),
+            name: "Rice Cake Boy".into(),
+            hunger: 80,
+            intimacy: 900,
+            ..Default::default()
+        };
+        Self {
+            menu,
+            character: veteran(&data),
+            data,
+            party: Some(party()),
+            quests: quests(),
+            homunculus,
+            mercenary,
+            pet,
+            screen,
+            problems: Vec::new(),
+        }
+    }
+
+    fn frame(&mut self, set: impl FnOnce(&mut UiContext)) -> Shot {
+        let (w, h, dpi) = self.screen;
+        let mut ctx = BuildCtx::test(&mut self.character, &self.data);
+        ctx.party = self.party.as_ref();
+        ctx.quest_log = &self.quests;
+        ctx.homunculus = Some(&self.homunculus);
+        ctx.mercenary = Some(&self.mercenary);
+        ctx.pet = &self.pet;
+        ctx.job_class = DRAGON_KNIGHT;
+        ctx.local_aid = 1;
+        let mut state = StateCache::new();
+        let mut ui_ctx = UiContext::new(w, h);
+        ui_ctx.pad_labels = true;
+        set(&mut ui_ctx);
+        let atlas = atlas_at(dpi);
+        let mut ui = frame_at(&mut ui_ctx, &mut state, atlas);
+        self.menu.build(&mut ui, &mut ctx);
+        if self.menu.wants_settings() {
+            let values = || SettingsValues {
+                chat_lines: vec!["/heal the tank, then come back to Prontera".into(); 10],
+                ..SettingsValues::default()
+            };
+            self.menu.set_settings(values(), values());
+        }
+        Shot::take(ui, atlas)
+    }
+
+    fn check(&mut self, name: &str) {
+        let (w, h, _) = self.screen;
+        let shot = self.frame(|_| {});
+        self.look(&shot, &format!("menu-{name}-{w:.0}x{h:.0}"));
+    }
+
+    /// Notes what is wrong, so one run tells of every page
+    fn look(&mut self, shot: &Shot, name: &str) {
+        shot.save(name);
+        let found = shot.problems().into_iter();
+        self.problems.extend(found.map(|p| format!("{name}: {p}")));
+        // nor past the page's margins, which the screen's edge check lets by
+        let w = self.screen.0;
+        let margin = (w * 0.05).clamp(16.0, 64.0).floor() - 4.0;
+        for t in &shot.texts {
+            if t.rect.x < margin || t.rect.x + t.rect.w > w - margin {
+                let text = &t.text;
+                self.problems
+                    .push(format!("{name}: {text:?} is in the margin"));
+            }
+        }
+    }
+}
+
+fn on_every_screen(test: impl Fn(&mut Stage)) {
+    let mut problems = Vec::new();
+    for screen in SCREENS {
+        let mut stage = Stage::new(screen);
+        test(&mut stage);
+        problems.extend(stage.problems);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+fn next_tab(ui: &mut UiContext) {
+    ui.pressed_codes.push(Code::PageDown);
+}
+
+#[test]
+fn the_first_page_fits() {
+    on_every_screen(|s| {
+        s.menu.open();
+        s.check("home");
+    });
+}
+
+#[test]
+fn a_question_fits_its_line() {
+    on_every_screen(|s| {
+        s.menu.open();
+        s.menu.confirm = Some(Command::CharacterSelect);
+        s.check("question");
+    });
+}
+
+#[test]
+fn items_fit() {
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleInventory);
+        s.check("items");
+        s.frame(next_tab);
+        s.check("items-gear");
+        s.frame(|ui| ui.key_delete = true);
+        s.check("items-drop");
+    });
+}
+
+#[test]
+fn the_choosers_over_the_bag_fit() {
+    // the Reduction Potion box, and the Booster Weapon Upgrade Package with a sword it takes
+    const POTION_BOX: u32 = 101470;
+    const UPGRADE: u32 = 100340;
+    const SWORD: u32 = 500015;
+    on_every_screen(|s| {
+        for (index, id, kind) in [
+            (90, POTION_BOX, ItemType::Usable),
+            (91, UPGRADE, ItemType::DelayConsume),
+            (92, SWORD, ItemType::Weapon),
+        ] {
+            let mut item = Item::from_tables(id, kind, &s.data);
+            item.index = index;
+            item.name = LONG_NAMES[4].into();
+            s.character.inventory.add_item(item);
+        }
+        let package = SelectPackage::new(90, POTION_BOX, &s.data).unwrap();
+        s.menu.choose_package(package);
+        s.check("package");
+        s.menu.close();
+        let package = UpgradePackage::new(UPGRADE, &s.data).unwrap();
+        s.menu.choose_upgrade(package);
+        s.check("upgrade");
+    });
+}
+
+#[test]
+fn equipment_fits_and_its_names_can_be_read() {
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleEquipment);
+        s.check("gear");
+        let shot = s.frame(|_| {});
+        // the worn weapon's name, not the slot's label: enough of it to know it by
+        assert!(
+            shot.text("+12 Fortified").is_some(),
+            "at {:?}: {:?}",
+            s.screen,
+            shot.texts.iter().map(|t| &t.text).collect::<Vec<_>>()
+        );
+        s.frame(|ui| ui.key_enter = true);
+        s.check("gear-replace");
+        s.frame(|ui| ui.key_up = true);
+        s.menu
+            .on_escape(&mut BuildCtx::test(&mut s.character, &s.data));
+        s.frame(|ui| ui.key_up = true);
+        s.check("gear-cart");
+        s.frame(next_tab);
+        s.check("gear-costume");
+        s.frame(next_tab);
+        s.check("gear-more");
+    });
+}
+
+#[test]
+fn skills_and_the_skill_bar_picker_fit() {
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleSkillTree);
+        s.check("skills");
+        for page in 1..8 {
+            s.frame(next_tab);
+            s.check(&format!("skills-{page}"));
+        }
+    });
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleInventory);
+        s.frame(|ui| ui.pressed_codes.push(Code::KeyS));
+        assert!(s.menu.picker.is_some());
+        s.check("picker");
+    });
+}
+
+#[test]
+fn status_fits_or_scrolls_to_the_picked_row() {
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleStatus);
+        s.check("status");
+        for label in [
+            "AGI", "VIT", "INT", "DEX", "LUK", "POW", "STA", "WIS", "SPL", "CON", "CRT",
+        ] {
+            let shot = s.frame(|ui| ui.key_down = true);
+            assert!(
+                shot.text(label).is_some(),
+                "{label} is out of sight at {:?}",
+                s.screen
+            );
+            s.look(&shot, &format!("menu-status-{label}-{:.0}", s.screen.0));
+        }
+    });
+}
+
+#[test]
+fn quests_and_party_fit() {
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleQuest);
+        s.check("quests");
+        s.menu.toggle_for(HotkeyAction::ToggleParty);
+        s.check("party");
+        s.frame(|ui| ui.key_down = true);
+        s.frame(|ui| ui.key_enter = true);
+        s.check("party-actions");
+        s.menu.toggle_for(HotkeyAction::ToggleParty);
+        s.menu.toggle_for(HotkeyAction::ToggleParty);
+        s.frame(next_tab);
+        s.check("party-settings");
+        s.party = None;
+        s.frame(|_| {});
+        s.check("party-none");
+    });
+}
+
+#[test]
+fn every_settings_page_fits_from_top_to_bottom() {
+    on_every_screen(|s| {
+        s.menu.open();
+        s.menu.set_screen(Screen::Settings);
+        s.frame(|_| {});
+        for page in 0..12 {
+            s.check(&format!("settings-{page}"));
+            // up from the first row wraps to the last: the page's other end
+            s.frame(|ui| ui.key_up = true);
+            s.check(&format!("settings-{page}-end"));
+            s.frame(next_tab);
+        }
+    });
+}

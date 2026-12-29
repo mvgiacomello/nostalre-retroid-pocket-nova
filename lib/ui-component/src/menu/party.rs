@@ -546,7 +546,12 @@ impl Party {
         let line = style::line(ui);
         let right = area.x + area.w;
         let mut y = area.y;
-        let name = style::fit(ui, &m.name, area.w);
+        let leader_w = if m.leader {
+            style::measure(ui, "Leader") + 12.0
+        } else {
+            0.0
+        };
+        let name = style::fit_bold(ui, &m.name, area.w - leader_w);
         style::text_bold(ui, area.x, style::baseline(ui, y), &name, style::TEXT);
         if m.leader {
             style::text_right(ui, right, style::baseline(ui, y), "Leader", style::ACCENT);
@@ -896,11 +901,13 @@ fn member_row(
     let note_w = style::measure(ui, &note);
     style::text_right(ui, right, baseline, &note, color);
     let name_x = x + DOT + 10.0;
-    let name = style::fit(ui, &m.name, right - note_w - 12.0 - name_x);
+    let name_w = right - note_w - 12.0 - name_x;
     let name_color = if m.online { style::TEXT } else { style::DIM };
     if m.leader {
+        let name = style::fit_bold(ui, &m.name, name_w);
         style::text_bold(ui, name_x, baseline, &name, name_color);
     } else {
+        let name = style::fit(ui, &m.name, name_w);
         style::text(ui, name_x, baseline, &name, name_color);
     }
     resp

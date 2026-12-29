@@ -149,6 +149,11 @@ pub fn fit(ui: &UiFrame, content: &str, max_w: f32) -> String {
     fit_by(ui, content, max_w, hud_char)
 }
 
+/// [`fit`] for [`text_bold`], whose letters are wider
+pub fn fit_bold(ui: &UiFrame, content: &str, max_w: f32) -> String {
+    fit_by(ui, content, max_w, hud_bold_char)
+}
+
 /// [`fit`] at the atlas's own size, as small text (the skill tree's nodes) is drawn
 pub fn fit_small(ui: &UiFrame, content: &str, max_w: f32) -> String {
     fit_by(ui, content, max_w, |c| c)
@@ -341,6 +346,11 @@ pub fn key_cap_width(ui: &UiFrame, label: &str) -> f32 {
 /// `content` broken into lines that fit `max_w` at the HUD's size
 pub fn wrap(ui: &UiFrame, content: &str, max_w: f32) -> Vec<String> {
     draw::word_wrap(content, max_w, |t| measure(ui, t), false)
+}
+
+/// [`wrap`] for [`text_bold`]
+pub fn wrap_bold(ui: &UiFrame, content: &str, max_w: f32) -> Vec<String> {
+    draw::word_wrap(content, max_w, |t| measure_bold(ui, t), false)
 }
 
 /// A round marker: open, or done in green

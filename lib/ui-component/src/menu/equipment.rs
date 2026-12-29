@@ -49,6 +49,11 @@ const MORE_HELP: [&str; 2] = [
 const MORE_W: f32 = 420.0;
 const SLOT_LABEL_W: f32 = 140.0;
 const SLOTS_SHARE: f32 = 0.48;
+/// On a compact screen the slots take more of it, their labels only the longest one's room, and the rows draw
+/// closer until all fit: what is worn is what the page is for
+const COMPACT_SLOTS_SHARE: f32 = 0.56;
+const COMPACT_COLUMN_GAP: f32 = 24.0;
+const MIN_ROW_H: f32 = 28.0;
 /// The replace view's bag list takes at most this much of the right column, the description the rest
 const BAG_SHARE: f32 = 0.5;
 /// The bag's rows start after the slots' ids
@@ -212,11 +217,26 @@ impl Equipment {
         }
 
         let top = area.y + TABS_H;
-        let left_w = ((area.w - COLUMN_GAP) * SLOTS_SHARE).floor();
+        let compact = frame::compact(ui);
+        let (gap, share) = if compact {
+            (COMPACT_COLUMN_GAP, COMPACT_SLOTS_SHARE)
+        } else {
+            (COLUMN_GAP, SLOTS_SHARE)
+        };
+        let left_w = ((area.w - gap) * share).floor();
+        let label_w = if compact {
+            let widths = table.iter().map(|(label, _)| style::measure(ui, label));
+            widths.fold(0.0, f32::max).ceil() + 10.0
+        } else {
+            SLOT_LABEL_W
+        };
+        let row_h = ((area.y + area.h - top) / rows as f32)
+            .floor()
+            .clamp(MIN_ROW_H, ROW_H);
         let worn_in = |loc| inv.equipped_in_slot(loc);
         let mut remove = None;
         for (i, &(label, loc)) in table.iter().enumerate() {
-            let rect = Rect::new(area.x, top + i as f32 * ROW_H, left_w, ROW_H);
+            let rect = Rect::new(area.x, top + i as f32 * row_h, left_w, row_h);
             let picked = i == self.slot;
             let resp = frame::row(ui, WidgetId(ROW_BASE_ID + i as u32), rect, picked);
             if resp.clicked() {
@@ -226,7 +246,7 @@ impl Equipment {
             let baseline = frame::row_baseline(ui, rect);
             let x = rect.x + frame::ROW_TEXT;
             style::text(ui, x, baseline, label, style::DIM);
-            let name_x = x + SLOT_LABEL_W;
+            let name_x = x + label_w;
             let max_w = rect.x + rect.w - name_x - 8.0;
             let worn = worn_in(loc);
             let weapon_mask = InventoryData::slot_mask(EquipmentLocation::HandRight);
@@ -238,7 +258,7 @@ impl Equipment {
                     style::text(ui, name_x, baseline, "two-handed", style::DIM_MORE)
                 }
                 Some(item) => {
-                    let icon_y = rect.y + ((ROW_H - ICON) / 2.0).floor();
+                    let icon_y = rect.y + ((row_h - ICON) / 2.0).floor();
                     icon(ui, item, Rect::new(name_x, icon_y, ICON, ICON));
                     let name = style::fit(ui, &names(item), max_w - ICON - 8.0);
                     style::text(ui, name_x + ICON + 8.0, baseline, &name, style::TEXT);
@@ -251,7 +271,7 @@ impl Equipment {
         }
         let mut remove_cart = false;
         if let Some(i) = cart {
-            let rect = Rect::new(area.x, top + i as f32 * ROW_H, left_w, ROW_H);
+            let rect = Rect::new(area.x, top + i as f32 * row_h, left_w, row_h);
             let resp = frame::row(ui, WidgetId(ROW_BASE_ID + i as u32), rect, on_cart);
             if resp.clicked() {
                 self.slot = i;
@@ -263,7 +283,7 @@ impl Equipment {
             style::text(ui, x, baseline, "Cart", style::DIM);
             let c = &ctx.character.cart;
             let count = format!("{}/{} items", c.count, c.max_count);
-            style::text(ui, x + SLOT_LABEL_W, baseline, &count, style::TEXT);
+            style::text(ui, x + label_w, baseline, &count, style::TEXT);
         }
         if keys.remove && self.focus == Focus::Slots {
             if on_cart {
@@ -279,7 +299,7 @@ impl Equipment {
             events.push(GameEvent::RequestRemoveOption);
         }
 
-        let x = area.x + left_w + COLUMN_GAP;
+        let x = area.x + left_w + gap;
         let w = area.x + area.w - x;
         let bottom = area.y + area.h;
         let line = style::line(ui);
@@ -307,7 +327,10 @@ impl Equipment {
             }
             None if on_cart => {
                 let note = "Removing the cart keeps what is in it for the next one.";
-                style::text(ui, x, style::baseline(ui, top), note, style::DIM);
+                for (i, row) in style::wrap(ui, note, w).iter().enumerate() {
+                    let baseline = style::baseline(ui, top + i as f32 * line);
+                    style::text(ui, x, baseline, row, style::DIM);
+                }
             }
             None => {
                 let note = format!("Nothing on {}.", table[self.slot].0.to_lowercase());

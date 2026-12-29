@@ -457,7 +457,7 @@ impl InGameWindow for Menu {
         ui.enter_window(MENU_WINDOW_ID, screen);
         ui.interact(MENU_BG_ID, screen);
 
-        let layout = frame::Layout::new(ui);
+        let layout = frame::Layout::new(ui, self.screen == Screen::Home);
         frame::veil(ui);
         let mut keys = Keys::read(ui);
 
@@ -638,6 +638,10 @@ impl Menu {
         (crumb, info)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/layouts.rs"]
+pub(crate) mod layouts;
 
 #[cfg(test)]
 mod tests {

@@ -16,6 +16,13 @@ const CMD_W: f32 = 300.0;
 const CMD_GAP: f32 = 48.0;
 const MAX_CMD_ROW: f32 = 34.0;
 const SECTION_GAP: f32 = 20.0;
+/// Under this width (a handheld at a readable scale) the menu lays out compactly: the commands on the first page
+/// only and without their keys, tighter edges, the help on a line of its own
+const COMPACT_W: f32 = 1000.0;
+const COMPACT_TOP: f32 = 16.0;
+const COMPACT_GAP: f32 = 14.0;
+const COMPACT_CMD_W: f32 = 190.0;
+const COMPACT_CMD_GAP: f32 = 28.0;
 /// The text of a row, from its left: room for the caret
 pub(super) const ROW_TEXT: f32 = 24.0;
 /// A list row's height, the tabs' strip, an icon in a row, the gap between a screen's columns
@@ -34,28 +41,52 @@ const TAB_GAP: f32 = 26.0;
 /// Where the frame's parts go on this screen
 pub(super) struct Layout {
     margin: f32,
+    top: f32,
+    gap: f32,
     rule_y: f32,
-    cmd: Rect,
+    /// The commands' column; `None` on a compact screen's pages, which take its room: Back leads to it
+    cmd: Option<Rect>,
     footer_y: f32,
+    compact: bool,
     /// What a screen may fill: left of the commands, between the top line and the footer
     pub content: Rect,
 }
 
+/// Whether the menu lays out compactly on this screen
+pub(super) fn compact(ui: &UiFrame) -> bool {
+    ui.ctx.screen_width < COMPACT_W
+}
+
 impl Layout {
-    pub fn new(ui: &UiFrame) -> Self {
+    /// `home`: the first page, which is made of the commands
+    pub fn new(ui: &UiFrame, home: bool) -> Self {
         let (w, h) = (ui.ctx.screen_width, ui.ctx.screen_height);
         let line = style::line(ui);
         let margin = (w * 0.05).clamp(16.0, 64.0).floor();
-        let rule_y = TOP + line + 6.0;
-        let footer_y = h - TOP - line - 14.0;
-        let top = rule_y + SECTION_GAP;
-        let cmd = Rect::new(w - margin - CMD_W, top, CMD_W, footer_y - SECTION_GAP - top);
-        let content = Rect::new(margin, top, (cmd.x - CMD_GAP - margin).max(0.0), cmd.h);
+        let compact = compact(ui);
+        let (top, gap, cmd_w, cmd_gap) = if compact {
+            (COMPACT_TOP, COMPACT_GAP, COMPACT_CMD_W, COMPACT_CMD_GAP)
+        } else {
+            (TOP, SECTION_GAP, CMD_W, CMD_GAP)
+        };
+        let help_line = if compact { line + 4.0 } else { 0.0 };
+        let rule_y = top + line + 6.0;
+        let footer_y = h - top - line - 14.0 - help_line;
+        let y = rule_y + gap;
+        let mut content = Rect::new(margin, y, w - 2.0 * margin, footer_y - gap - y);
+        let cmd = (home || !compact).then(|| {
+            let cmd = Rect::new(w - margin - cmd_w, y, cmd_w, content.h);
+            content.w = (cmd.x - cmd_gap - margin).max(0.0);
+            cmd
+        });
         Self {
             margin,
+            top,
+            gap,
             rule_y,
             cmd,
             footer_y,
+            compact,
             content,
         }
     }
@@ -68,12 +99,13 @@ pub(super) fn veil(ui: &mut UiFrame) {
 
 /// "MENU", the screen's name after it, `info` on the right; true when "MENU" was clicked to go back
 pub(super) fn top_line(ui: &mut UiFrame, l: &Layout, crumb: Option<&str>, info: &str) -> bool {
-    let baseline = style::baseline(ui, TOP);
+    let baseline = style::baseline(ui, l.top);
     let mut back = false;
+    let mut left = l.margin;
     match crumb {
         Some(name) => {
             let menu_w = style::heading_width(ui, "Menu");
-            let rect = Rect::new(l.margin, TOP, menu_w, style::line(ui));
+            let rect = Rect::new(l.margin, l.top, menu_w, style::line(ui));
             let resp = ui.interact(CRUMB_ID, rect);
             let color = if resp.hovered() {
                 style::TEXT
@@ -83,13 +115,19 @@ pub(super) fn top_line(ui: &mut UiFrame, l: &Layout, crumb: Option<&str>, info: 
             style::heading_in(ui, l.margin, baseline, "Menu", color);
             let sep_x = l.margin + menu_w + 10.0;
             style::text(ui, sep_x, baseline, "»", style::DIM);
-            style::heading(ui, sep_x + style::measure(ui, "»") + 10.0, baseline, name);
+            let name_x = sep_x + style::measure(ui, "»") + 10.0;
+            style::heading(ui, name_x, baseline, name);
+            left = name_x + style::heading_width(ui, name);
             back = resp.clicked();
         }
-        None => style::heading(ui, l.margin, baseline, "Menu"),
+        None => {
+            style::heading(ui, l.margin, baseline, "Menu");
+            left += style::heading_width(ui, "Menu");
+        }
     }
     let right = ui.ctx.screen_width - l.margin;
-    style::text_right(ui, right, baseline, info, style::DIM);
+    let info = style::fit(ui, info, (right - left - TAB_GAP).max(0.0));
+    style::text_right(ui, right, baseline, &info, style::DIM);
     style::rule(ui, l.margin, l.rule_y, right - l.margin);
     back
 }
@@ -104,19 +142,20 @@ pub(super) fn commands(
     picked: usize,
     screen_open: bool,
 ) -> Option<usize> {
+    let cmd = l.cmd?;
     let line = style::line(ui);
-    let gap = SECTION_GAP;
-    let row_h = ((l.cmd.h - gap) / labels.len() as f32)
+    let gap = l.gap;
+    let row_h = ((cmd.h - gap) / labels.len() as f32)
         .min(MAX_CMD_ROW)
         .floor();
-    let mut y = l.cmd.y;
+    let mut y = cmd.y;
     let mut clicked = None;
     for (i, (label, key)) in labels.iter().enumerate() {
         if i == first_system {
-            style::rule(ui, l.cmd.x, y + (gap * 0.5).floor(), l.cmd.w);
+            style::rule(ui, cmd.x, y + (gap * 0.5).floor(), cmd.w);
             y += gap;
         }
-        let rect = Rect::new(l.cmd.x, y, l.cmd.w, row_h);
+        let rect = Rect::new(cmd.x, y, cmd.w, row_h);
         let resp = ui.interact(WidgetId(CMD_BASE_ID + i as u32), rect);
         if i == picked {
             style::highlight(ui, rect);
@@ -133,7 +172,7 @@ pub(super) fn commands(
             };
             style::text(ui, x, baseline, label, color);
         }
-        if let Some(key) = key {
+        if let Some(key) = key.filter(|_| !l.compact) {
             let w = ui.atlas.measure_text(key);
             style::outlined(ui, rect.x + rect.w - 8.0 - w, baseline, key, style::DIM);
         }
@@ -290,7 +329,13 @@ fn back_key() -> &'static str {
 pub(super) fn footer(ui: &mut UiFrame, l: &Layout, help: &str, hints: &[Hint]) -> Option<Key> {
     let right = ui.ctx.screen_width - l.margin;
     style::rule(ui, l.margin, l.footer_y, right - l.margin);
-    let top = l.footer_y + 14.0;
+    let mut top = l.footer_y + if l.compact { 8.0 } else { 14.0 };
+    let help_baseline = style::baseline(ui, top);
+    if l.compact {
+        let help = style::fit(ui, help, right - l.margin);
+        style::text(ui, l.margin, help_baseline, &help, style::TEXT);
+        top += style::line(ui) + 8.0;
+    }
     let baseline = style::baseline(ui, top);
     let mut x = right;
     let mut tapped = None;
@@ -313,8 +358,10 @@ pub(super) fn footer(ui: &mut UiFrame, l: &Layout, help: &str, hints: &[Hint]) -
         }
         x -= HINT_GAP;
     }
-    let help = style::fit(ui, help, (x - l.margin - HINT_GAP).max(0.0));
-    style::text(ui, l.margin, baseline, &help, style::TEXT);
+    if !l.compact {
+        let help = style::fit(ui, help, (x - l.margin - HINT_GAP).max(0.0));
+        style::text(ui, l.margin, help_baseline, &help, style::TEXT);
+    }
     tapped
 }
 
@@ -463,7 +510,7 @@ impl ScrolledText {
         for (i, row) in self.rows.iter().skip(self.offset).take(visible).enumerate() {
             let baseline = style::baseline(ui, area.y + i as f32 * line);
             if more && i + 1 == visible {
-                let cut = format!("{}...", row.trim_end());
+                let cut = style::fit(ui, &format!("{}...", row.trim_end()), area.w);
                 style::text(ui, area.x, baseline, &cut, style::DIM);
             } else {
                 style::text(ui, area.x, baseline, row, style::DIM);

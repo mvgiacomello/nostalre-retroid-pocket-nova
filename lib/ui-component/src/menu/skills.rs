@@ -19,10 +19,11 @@ use nostalre_ui::rect::Rect;
 const DETAIL_H: f32 = 160.0;
 const MAX_PITCH: f32 = 190.0;
 const NODE_GAP: f32 = 26.0;
+/// On a compact screen the names take of the lines' room
+const COMPACT_NODE_GAP: f32 = 14.0;
 const NODE_H: f32 = 40.0;
 const ROW_PITCH: f32 = 48.0;
 const MIN_ROW_GAP: f32 = 4.0;
-const ELBOW: f32 = 12.0;
 const LOCKED_ALPHA: f32 = 0.45;
 /// The lines: faint, to the picked skill in the accent, from it in the picked row's blue
 const LINE_DIM: [f32; 4] = style::faded(style::ACCENT, 0.18);
@@ -280,7 +281,13 @@ impl Skills {
         let tree = Rect::new(area.x, area.y + TABS_H, area.w, area.h - TABS_H - DETAIL_H);
         let cols = self.nodes().iter().map(|n| n.col + 1).max().unwrap_or(1);
         let pitch = (tree.w / cols as f32).min(MAX_PITCH).floor();
-        let node_w = pitch - NODE_GAP;
+        let node_gap = if frame::compact(ui) {
+            COMPACT_NODE_GAP
+        } else {
+            NODE_GAP
+        };
+        let node_w = pitch - node_gap;
+        let elbow = node_gap * 0.5 - 1.0;
         let rows = self.nodes().iter().map(|n| n.row + 1).max().unwrap_or(0);
         // rows close up to fit the page, down to a small gap, then it scrolls
         let row_pitch = ((tree.h - NODE_H) / rows.saturating_sub(1).max(1) as f32)
@@ -315,7 +322,7 @@ impl Skills {
                 } else {
                     (LINE_DIM, 1.0)
                 };
-                link(ui, a, b, color, thick);
+                link(ui, a, b, elbow, color, thick);
             }
         }
 
@@ -437,8 +444,13 @@ impl Skills {
         );
         let tx = area.x + 48.0;
         let tw = col_w - 48.0 - 16.0;
-        let name = style::fit(ui, format_skill_display_name(n.skill, names), tw);
-        style::text_bold(ui, tx, style::baseline(ui, top), &name, style::TEXT);
+        let name = format_skill_display_name(n.skill, names);
+        let mut y = top;
+        for row in style::wrap_bold(ui, name, tw).iter().take(2) {
+            let row = style::fit_bold(ui, row, tw);
+            style::text_bold(ui, tx, style::baseline(ui, y), &row, style::TEXT);
+            y += line;
+        }
         let lv = level(&c.skills, n.skill);
         let state = if n.earlier {
             "Earlier job"
@@ -452,8 +464,8 @@ impl Skills {
             "Learnt"
         };
         let state = format!("{state} · {lv} / {}", n.max);
-        style::text(ui, tx, style::baseline(ui, top + line), &state, style::DIM);
-        let mut y = top + 2.0 * line;
+        style::text(ui, tx, style::baseline(ui, y), &state, style::DIM);
+        y += line;
         if let Some(cost) = cost(ctx, n.skill, lv) {
             style::text(ui, tx, style::baseline(ui, y), &cost, style::DIM);
             y += line;
@@ -595,12 +607,12 @@ fn node(
     }
 }
 
-/// A line from `a`'s right edge to `b`'s left, bent once just after `a`
-fn link(ui: &mut UiFrame, a: Rect, b: Rect, color: [f32; 4], thick: f32) {
+/// A line from `a`'s right edge to `b`'s left, bent once `elbow` after `a`
+fn link(ui: &mut UiFrame, a: Rect, b: Rect, elbow: f32, color: [f32; 4], thick: f32) {
     let y1 = (a.y + a.h / 2.0).floor();
     let y2 = (b.y + b.h / 2.0).floor();
     let x1 = a.x + a.w;
-    let xb = x1 + ELBOW;
+    let xb = x1 + elbow;
     let mut seg = |x: f32, y: f32, w: f32, h: f32| {
         style::push_quad(ui, draw::quad_vertices(x, y, w, h, color));
     };

@@ -186,7 +186,7 @@ impl Quests {
         let right = area.x + area.w;
         let mut y = area.y;
         let title = quest_title(data, quest.id);
-        for row in style::wrap(ui, &title, area.w).iter().take(2) {
+        for row in style::wrap_bold(ui, &title, area.w).iter().take(2) {
             style::text_bold(ui, area.x, style::baseline(ui, y), row, style::TEXT);
             y += line;
         }

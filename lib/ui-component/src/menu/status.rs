@@ -26,13 +26,21 @@ const ABOUT: [&str; 12] = [
     "CRT: C.RATE, harder critical hits.",
 ];
 const COMBAT: [&str; 8] = ["ATK", "MATK", "HIT", "CRIT", "DEF", "MDEF", "FLEE", "ASPD"];
-/// Twelve rows and two headings fit a 720-high screen
-const ROW_H: f32 = 34.0;
+/// Twelve rows and two headings fit a 720-high screen; on a lower one the rows draw closer (`row_height`)
+const MAX_ROW_H: f32 = 34.0;
+const MIN_ROW_H: f32 = 28.0;
+const SECTION_GAP: f32 = 18.0;
 const LEFT_W: f32 = 380.0;
 const NAME_W: f32 = 64.0;
 const VALUE_W: f32 = 46.0;
 const BONUS_W: f32 = 56.0;
 const PLUS: f32 = 26.0;
+
+/// The rows' height that fits both blocks of six and their headings in `h`
+fn row_height(ui: &UiFrame, h: f32) -> f32 {
+    let headings = 2.0 * (style::line(ui) + 8.0) + SECTION_GAP;
+    ((h - headings) / 12.0).floor().clamp(MIN_ROW_H, MAX_ROW_H)
+}
 
 #[derive(Default)]
 pub(super) struct Status {
@@ -65,19 +73,35 @@ impl Status {
         let rows = if has_traits { 12 } else { 6 };
         self.picked = frame::step(keys, self.picked, rows);
         let left_w = LEFT_W.min(area.w * 0.5);
+        let row_h = row_height(ui, area.h);
         let mut raised = None;
 
         let y = frame::section(ui, area.x, area.y, left_w, "Stats");
         let stats = stat_rows(c);
-        if let Some(i) = self.rows(ui, area.x, y, left_w, &stats, &STATS, 0, c.status_point) {
+        if let Some(i) = self.rows(
+            ui,
+            (area.x, y),
+            (left_w, row_h),
+            &stats,
+            &STATS,
+            0,
+            c.status_point,
+        ) {
             raised = Some(i);
         }
-        let mut y = y + 6.0 * ROW_H + 18.0;
+        let mut y = y + 6.0 * row_h + SECTION_GAP;
         y = frame::section(ui, area.x, y, left_w, "Traits");
         let traits = trait_rows(c);
         if has_traits {
-            if let Some(i) = self.rows(ui, area.x, y, left_w, &traits, &TRAITS, 6, c.traits.points)
-            {
+            if let Some(i) = self.rows(
+                ui,
+                (area.x, y),
+                (left_w, row_h),
+                &traits,
+                &TRAITS,
+                6,
+                c.traits.points,
+            ) {
                 raised = Some(i);
             }
         } else {
@@ -103,10 +127,10 @@ impl Status {
         let w = area.w - left_w - COLUMN_GAP;
         let y = frame::section(ui, x, area.y, w, "Combat");
         let values = combat(c);
-        grid(ui, x, y, w, &COMBAT, &values);
+        grid(ui, (x, y), (w, row_h), &COMBAT, &values);
         if has_traits {
             let t = &c.traits;
-            let y = frame::section(ui, x, y + 4.0 * ROW_H + 18.0, w, "Trait combat");
+            let y = frame::section(ui, x, y + 4.0 * row_h + SECTION_GAP, w, "Trait combat");
             let labels = [
                 "P.ATK",
                 "S.MATK",
@@ -126,7 +150,7 @@ impl Status {
                 t.points as i32,
             ]
             .map(|v| v.to_string());
-            grid(ui, x, y, w, &labels, &values);
+            grid(ui, (x, y), (w, row_h), &labels, &values);
         }
     }
 
@@ -135,9 +159,8 @@ impl Status {
     fn rows(
         &mut self,
         ui: &mut UiFrame,
-        x: f32,
-        top: f32,
-        w: f32,
+        (x, top): (f32, f32),
+        (w, row_h): (f32, f32),
         rows: &[StatRow; 6],
         names: &[&str; 6],
         first: usize,
@@ -147,7 +170,7 @@ impl Status {
         let mut raised = None;
         for (i, (row, name)) in rows.iter().zip(names).enumerate() {
             let index = first + i;
-            let rect = Rect::new(x, top + i as f32 * ROW_H, w, ROW_H);
+            let rect = Rect::new(x, top + i as f32 * row_h, w, row_h);
             let id = WidgetId(ROW_BASE_ID + index as u32);
             if frame::row(ui, id, rect, index == self.picked).clicked() {
                 self.picked = index;
@@ -175,7 +198,7 @@ impl Status {
             if row.affordable(points) {
                 let plus = Rect::new(
                     x + w - PLUS - 6.0,
-                    rect.y + ((ROW_H - PLUS) / 2.0).floor(),
+                    rect.y + ((row_h - PLUS) / 2.0).floor(),
                     PLUS,
                     PLUS,
                 );
@@ -201,7 +224,13 @@ impl Status {
 }
 
 /// Labels and values in two columns
-fn grid(ui: &mut UiFrame, x: f32, top: f32, w: f32, labels: &[&str], values: &[String]) {
+fn grid(
+    ui: &mut UiFrame,
+    (x, top): (f32, f32),
+    (w, row_h): (f32, f32),
+    labels: &[&str],
+    values: &[String],
+) {
     let line = style::line(ui);
     let col_w = ((w - COLUMN_GAP) / 2.0).floor();
     let rows = labels.len().div_ceil(2);
@@ -210,7 +239,7 @@ fn grid(ui: &mut UiFrame, x: f32, top: f32, w: f32, labels: &[&str], values: &[S
         let cx = x + col as f32 * (col_w + COLUMN_GAP);
         let baseline = style::baseline(
             ui,
-            top + row as f32 * ROW_H + ((ROW_H - line) / 2.0).floor(),
+            top + row as f32 * row_h + ((row_h - line) / 2.0).floor(),
         );
         style::text(ui, cx, baseline, label, style::DIM);
         style::text_right(ui, cx + col_w, baseline, value, style::TEXT);

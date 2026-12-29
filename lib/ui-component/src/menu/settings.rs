@@ -17,6 +17,7 @@ use nostalre_ui::rect::Rect;
 use nostalre_ui::text_input::TextInput;
 
 const PAGES_W: f32 = 200.0;
+const PRESS_A_KEY: &str = "press a key";
 const CHOICE_W: f32 = 110.0;
 const SLIDER_W: f32 = 160.0;
 const SECTION_GAP: f32 = 12.0;
@@ -1094,7 +1095,10 @@ impl Settings {
         }
         self.scroll += frame::wheel_step(ui, area) as f32 * ROW_H * 2.0;
         if self.picked != before {
-            if picked_top < self.scroll {
+            if self.picked == 0 {
+                // with its heading
+                self.scroll = 0.0;
+            } else if picked_top < self.scroll {
                 self.scroll = picked_top;
             } else if picked_top + ROW_H > self.scroll + area.h {
                 self.scroll = picked_top + ROW_H - area.h;
@@ -1206,31 +1210,42 @@ impl Settings {
             loaded.label_keys();
         }
 
+        // under the heading the rows scroll as the options do: only the ones wholly in sight are drawn
         let y = frame::section(ui, area.x, area.y, area.w, "Keyboard");
+        let rows_h = area.y + area.h - y;
+        self.scroll += frame::wheel_step(ui, area) as f32 * ROW_H * 2.0;
+        if self.picked != before {
+            let top = (self.picked % per_column) as f32 * ROW_H;
+            self.scroll = self.scroll.min(top).max(top + ROW_H - rows_h);
+        }
+        let most = (per_column as f32 * ROW_H - rows_h).max(0.0);
+        self.scroll = self.scroll.clamp(0.0, most);
         let col_w = ((area.w - COLUMN_GAP) / 2.0).floor();
         for (i, action) in all.iter().enumerate() {
             let (col, row) = (i / per_column, i % per_column);
             let x = area.x + col as f32 * (col_w + COLUMN_GAP);
-            let rect = Rect::new(x, y + row as f32 * ROW_H, col_w, ROW_H);
+            let top = row as f32 * ROW_H - self.scroll;
+            if top < -0.5 || top + ROW_H > rows_h + 0.5 {
+                continue;
+            }
+            let rect = Rect::new(x, y + top, col_w, ROW_H);
             let id = WidgetId(SETTINGS_KEY_BASE_ID + i as u32);
             let resp = frame::row(ui, id, rect, i == self.picked);
             let baseline = frame::row_baseline(ui, rect);
-            style::text(
-                ui,
-                rect.x + ROW_TEXT,
-                baseline,
-                key_name(*action),
-                style::TEXT,
-            );
             let right = rect.x + rect.w - 8.0;
-            if self.capturing == Some(*action) {
-                style::text_right(ui, right, baseline, "press a key", style::ACCENT);
+            let w = if self.capturing == Some(*action) {
+                style::text_right(ui, right, baseline, PRESS_A_KEY, style::ACCENT);
+                style::measure(ui, PRESS_A_KEY)
             } else {
                 let label = &loaded.key_labels[i];
                 let w = style::key_cap_width(ui, label);
                 let top = rect.y + ((ROW_H - style::line(ui)) / 2.0).floor();
                 style::key_cap(ui, right - w, top, label);
-            }
+                w
+            };
+            let name_x = rect.x + ROW_TEXT;
+            let name = style::fit(ui, key_name(*action), right - w - 8.0 - name_x);
+            style::text(ui, name_x, baseline, &name, style::TEXT);
             if resp.clicked() {
                 self.picked = i;
                 self.capturing = Some(*action);
@@ -1382,7 +1397,9 @@ impl Settings {
         self.scroll += frame::wheel_step(ui, area) as f32 * ROW_H * 2.0;
         if self.picked != before {
             let top = row_rect(self.picked, 0.0).y - area.y;
-            if top < self.scroll {
+            if self.picked == 0 {
+                self.scroll = 0.0;
+            } else if top < self.scroll {
                 self.scroll = top;
             } else if top + ROW_H > self.scroll + area.h {
                 self.scroll = top + ROW_H - area.h;
