@@ -248,7 +248,8 @@ pub fn route_escape(
         }
     }
 
-    if game.combat.attack_target_id.take().is_some() {
+    let lock = game.combat.locked_target.take().is_some();
+    if game.combat.attack_target_id.take().is_some() || lock {
         game.combat.attack_is_locked = false;
         return events;
     }
@@ -265,7 +266,7 @@ pub fn route_escape(
 }
 
 /// Whether an Escape now would close or cancel something: the chain [`route_escape`] walks, short of its
-/// fallbacks (dropping the attack target, opening the menu). The pad's B asks first, so it backs out of a
+/// fallbacks (dropping the attack target and the lock, opening the menu). The pad's B asks first, so it backs out of a
 /// window like Escape and is still the right-click with nothing open. Keep in step with [`route_escape`].
 pub fn escape_would_close(windows: &mut Windows, game: &mut GameState) -> bool {
     if windows.chat_window.is_active() {
@@ -296,12 +297,30 @@ pub fn escape_would_close(windows: &mut Windows, game: &mut GameState) -> bool {
     {
         return true;
     }
+    let ctx = build_ctx(game);
+    if windows.item_info_window.wants_escape(&ctx)
+        || windows.menu.wants_escape(&ctx)
+        || windows.system_menu.wants_escape(&ctx)
+        || windows.npc_shop.wants_escape(&ctx)
+        || windows.npc_dialog.wants_escape(&ctx)
+    {
+        return true;
+    }
+    REGISTRY.iter().any(|(id, dispatch)| match dispatch {
+        Dispatch::Trait(accessor) => {
+            !windows.escape.excluded.contains(id) && accessor(windows).wants_escape(&ctx)
+        }
+        Dispatch::VendingAvailable => false,
+    })
+}
+
+fn build_ctx(game: &mut GameState) -> BuildCtx<'_> {
     let local_aid = game
         .session
         .login_session
         .as_ref()
         .map_or(0, |s| s.account_id);
-    let ctx = BuildCtx {
+    BuildCtx {
         character: &mut game.character,
         data: &game.data_table,
         party: game.party.as_ref(),
@@ -315,19 +334,29 @@ pub fn escape_would_close(windows: &mut Windows, game: &mut GameState) -> bool {
         job_class: game.world.entities.player_job(),
         local_aid,
         local_gid: local_aid,
-    };
-    if windows.item_info_window.wants_escape(&ctx)
-        || windows.menu.wants_escape(&ctx)
-        || windows.system_menu.wants_escape(&ctx)
-        || windows.npc_shop.wants_escape(&ctx)
-        || windows.npc_dialog.wants_escape(&ctx)
+    }
+}
+
+/// Whether a popup, or a window the arrows and Enter drive, is up over the game: the pad's A is its Enter and B
+/// its Escape, not a click at the cursor. Every window here must answer Enter
+pub fn popup_takes_keys(windows: &mut Windows, game: &mut GameState) -> bool {
+    if windows
+        .confirm_dialog
+        .state
+        .as_ref()
+        .is_some_and(|s| !s.no_buttons)
+        || windows.warp_list_window.is_open()
+        || windows.item_list_selection_window.is_open()
+        || windows.select_package_window.is_open()
+        || windows.drop_quantity_dialog.is_some()
+        || windows.guild_expel_dialog.is_some()
+        || windows.skill_talkbox_dialog.is_some()
     {
         return true;
     }
-    REGISTRY.iter().any(|(id, dispatch)| match dispatch {
-        Dispatch::Trait(accessor) => {
-            !windows.escape.excluded.contains(id) && accessor(windows).wants_escape(&ctx)
-        }
+    let ctx = build_ctx(game);
+    REGISTRY.iter().any(|(_, dispatch)| match dispatch {
+        Dispatch::Trait(accessor) => accessor(windows).owns_keyboard(&ctx),
         Dispatch::VendingAvailable => false,
     })
 }
@@ -670,6 +699,45 @@ mod tests {
         harness.press_escape(&mut windows, &mut state);
         assert!(!windows.menu.is_open());
         assert!(windows.system_menu.open && windows.system_menu.dead);
+    }
+
+    #[test]
+    fn escape_lets_the_locked_target_go_with_the_attack() {
+        let mut windows = Windows::new();
+        let mut state = StateCache::new();
+        let mut harness = Harness::new();
+        harness.combat.locked_target = Some(7);
+        harness.press_escape(&mut windows, &mut state);
+        assert_eq!(harness.combat.locked_target, None);
+        assert!(!windows.menu.is_open());
+
+        // both at once, in one press
+        harness.combat.locked_target = Some(7);
+        harness.combat.attack_target_id = Some(7);
+        harness.press_escape(&mut windows, &mut state);
+        assert_eq!(harness.combat.locked_target, None);
+        assert_eq!(harness.combat.attack_target_id, None);
+        assert!(!windows.menu.is_open());
+        harness.press_escape(&mut windows, &mut state);
+        assert!(windows.menu.is_open());
+    }
+
+    /// The pad's A is Enter over a popup, a click at the cursor over a window that only shows something
+    #[test]
+    fn a_popup_takes_the_pads_keys_a_plain_window_does_not() {
+        let mut game = GameState::new();
+        let mut windows = Windows::new();
+        assert!(!popup_takes_keys(&mut windows, &mut game));
+        windows.status_window.open();
+        assert!(!popup_takes_keys(&mut windows, &mut game));
+
+        windows.confirm_dialog.show_confirm("Accept party invite?");
+        assert!(popup_takes_keys(&mut windows, &mut game));
+        windows.confirm_dialog.dismiss();
+        windows
+            .warp_list_window
+            .open(SkillEnum::AlWarp, vec!["Random".into()]);
+        assert!(popup_takes_keys(&mut windows, &mut game));
     }
 
     /// The pad's B asks before it acts: Escape only with something to close, the right-click otherwise

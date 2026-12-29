@@ -458,6 +458,28 @@ fn quests_and_party_fit() {
     });
 }
 
+/// A handheld's page: a desktop's list leaves it out
+#[test]
+fn the_controller_page_fits_from_top_to_bottom() {
+    on_every_screen(|s| {
+        s.menu.open();
+        s.menu.set_screen(Screen::Settings);
+        s.frame(|_| {});
+        for row in [0, 5, 11, 17, 23, 29] {
+            s.menu.settings.show_controller(row);
+            // the page scrolls to the row the arrows go to
+            s.frame(|ui| ui.key_down = true);
+            s.check(&format!("controller-{row}"));
+        }
+        // what M1 can do
+        s.menu.settings.show_controller(16);
+        s.frame(|ui| ui.key_enter = true);
+        s.check("controller-actions");
+        s.frame(|ui| ui.key_up = true);
+        s.check("controller-actions-up");
+    });
+}
+
 #[test]
 fn every_settings_page_fits_from_top_to_bottom() {
     on_every_screen(|s| {

@@ -135,6 +135,11 @@ impl App {
     ) -> Vec<ClipQuad> {
         let armed = self.game.companions.companion_attack_target;
         let attack_target = self.game.combat.attack_target_id;
+        let locked = self
+            .game
+            .combat
+            .locked_target
+            .filter(|&id| Some(id) != attack_target);
         let assets = &mut self.game.assets;
         let (Some(cursor_act), Some(cursor_tex)) = (&assets.cursor_act, &assets.cursor_textures)
         else {
@@ -148,6 +153,16 @@ impl App {
                 cursor_tex,
                 &mut assets.lock_cursor_animation,
                 CursorType::SemiLock,
+                dt,
+                entry.screen_anchor,
+            ));
+        }
+        if let Some(entry) = locked.and_then(|id| render_list.iter().find(|e| e.id == id)) {
+            clips.extend(target_cursor_clips(
+                cursor_act,
+                cursor_tex,
+                &mut assets.pad_lock_animation,
+                CursorType::Lock,
                 dt,
                 entry.screen_anchor,
             ));

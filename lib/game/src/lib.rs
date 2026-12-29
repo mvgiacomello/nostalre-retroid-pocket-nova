@@ -101,6 +101,7 @@ pub mod star_gladiator;
 pub mod status_icon;
 pub mod stylist;
 pub mod title;
+pub mod target_lock;
 pub mod targeting;
 pub mod trade;
 

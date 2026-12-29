@@ -1,15 +1,19 @@
 //! Game controllers, after roBrowser's JoystickUI: left stick walks, right stick moves the cursor, A/B are the
-//! mouse buttons, X attacks the closest monster, Y picks up the closest item or else talks to the nearest NPC (in
+//! mouse buttons, X attacks the locked target or else the closest monster, Y picks up the closest item or else
+//! talks to the nearest NPC (in
 //! a dialog A goes on and B cancels; in a shop A moves a line across, Start buys). L1, R1 or both held with a face
 //! button use a hotbar slot, in one of three sets (Select+L1/R1). The camera is ours (the design canvas,
 //! "Camera on controller and touch"): L2/R2 turn it, with Select held they tilt it, Select+Up/Down zooms, R3
 //! puts the starting view back. L3 sits down or stands up. Start opens and closes the menu, or is Enter where
-//! something waits for one, Select+Start opens the chat line (`start_key`), the D-pad alone is the arrow keys. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`). Select held
+//! something waits for one, Select+Start opens the chat line (`start_key`). The D-pad alone is the arrow keys while
+//! a window can use them, repeating while held; in the field each direction does what the Controller page puts on
+//! it (`PadKeys`), as the back buttons M1 and M2 do: left and right step the target lock (`pad_target`), which B
+//! lets go. Select+Left/Right steps it across the players. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`). Select held
 //! alone opens the wheel: the right stick picks one of eight entries, letting Select go opens it
 //! (`gamepad_wheel`).
 //!
 //! Those are the in-game buttons: the Controller page can move them to other physical buttons
-//! (`nostalre_game::pad::PadButtons`), the D-pad and the sticks excepted.
+//! (`nostalre_game::pad::PadButtons`), the D-pad, the back buttons and the sticks excepted.
 //!
 //! Buttons arrive as key events carrying the Android keycode; sticks, the D-pad hat and the triggers as
 //! DeviceEvent::Motion (vendor/winit). Android only for now.
@@ -23,9 +27,10 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, KeyCode, NativeKey, PhysicalKey};
 use winit::window::WindowId;
 
+use super::pad_target::{Quick, QuickPress};
 use crate::App;
 use crate::ui::Windows;
-use crate::ui::escape::escape_would_close;
+use crate::ui::escape::{escape_would_close, popup_takes_keys};
 use models::enums::skill_enums::SkillEnum;
 use nostalre_game::aim::{
     AimInput, AimTarget, aim_candidate, aim_dir, aim_target, buff_candidate, buff_target,
@@ -36,7 +41,8 @@ use nostalre_game::entity::{EntityState, EntityType};
 use nostalre_game::entity_collection::TALK_RANGE;
 use nostalre_game::hotkey::{PAD_SETS, pad_slot};
 use nostalre_game::keybinding::HotkeyAction;
-use nostalre_game::pad::{PadButton, PadButtons, WHEEL_SLOTS, wheel_slot};
+use nostalre_game::pad::{PadButton, PadButtons, PadKey, WHEEL_SLOTS, wheel_slot};
+use nostalre_game::target_lock::LockKind;
 use nostalre_game::targeting::{TargetClass, revives_corpse, skill_target_class};
 use nostalre_renderer::camera::CameraControl;
 use nostalre_ui_component::game::hotkey_bar::PadBarView;
@@ -66,6 +72,9 @@ const TRIGGER_REST: f32 = 0.05;
 const READOUT_LINGER: f32 = 1.0;
 /// Select held alone this long opens the wheel; a quicker press with another button stays a chord
 const WHEEL_DELAY: Duration = Duration::from_millis(250);
+/// A direction of the D-pad held in a window repeats after this long, then each `ARROW_REPEAT`
+const ARROW_DELAY: Duration = Duration::from_millis(350);
+const ARROW_REPEAT: Duration = Duration::from_millis(80);
 
 /// Android axis ids (MotionEvent.AXIS_*), as vendor/winit reports them.
 mod axis {
@@ -99,6 +108,46 @@ pub(crate) enum Button {
     Down,
     Left,
     Right,
+    M1,
+    M2,
+}
+
+impl Button {
+    /// The buttons whose job the player picks: always the back ones, the D-pad where nothing takes its arrows
+    fn assignable(self) -> Option<PadKey> {
+        Some(match self {
+            Self::M1 => PadKey::M1,
+            Self::M2 => PadKey::M2,
+            Self::Up => PadKey::Up,
+            Self::Down => PadKey::Down,
+            Self::Left => PadKey::Left,
+            Self::Right => PadKey::Right,
+            _ => return None,
+        })
+    }
+
+    fn is_dpad(self) -> bool {
+        matches!(self, Self::Up | Self::Down | Self::Left | Self::Right)
+    }
+}
+
+/// The back button an Android keycode is. The Retroid's firmware sends BUTTON_C and BUTTON_Z; other handhelds'
+/// send BUTTON_1 and BUTTON_2
+fn back_button(code: u32) -> Option<Button> {
+    match code {
+        98 | 188 => Some(Button::M1),
+        101 | 189 => Some(Button::M2),
+        _ => None,
+    }
+}
+
+/// KEYCODE_F1 to F12, which some handhelds send for their back buttons
+fn is_function_key(code: KeyCode) -> bool {
+    use KeyCode as K;
+    matches!(
+        code,
+        K::F1 | K::F2 | K::F3 | K::F4 | K::F5 | K::F6 | K::F7 | K::F8 | K::F9 | K::F10 | K::F11 | K::F12
+    )
 }
 
 /// The physical button an Android KeyEvent.KEYCODE_BUTTON_* is
@@ -295,6 +344,16 @@ pub(crate) struct Gamepad {
     aim_candidates: Vec<(u32, (f32, f32))>,
     /// The party member (or the player) buffs aimed from the pad go to; kept across casts, cleared on a map change
     buff_lock: Option<u32>,
+    /// The waiting skill aims at the lock: until the stick or Y takes the aim
+    aim_lock: bool,
+    /// The press that armed the waiting skill, while it may still be a quick cast
+    quick: Option<QuickPress>,
+    /// The D-pad's directions do what the player put on them: no window, menu or typing takes the arrows
+    field_dpad: bool,
+    /// The direction held in a window, and when it next repeats
+    arrow_repeat: Option<(Button, Instant)>,
+    /// Keys the client knows no button for, each logged once
+    unknown_keys: HashSet<String>,
 }
 
 impl Gamepad {
@@ -318,7 +377,13 @@ impl Gamepad {
     pub(crate) fn key(&mut self, event: &KeyEvent) -> bool {
         let button = match (&event.logical_key, event.physical_key) {
             (Key::Unidentified(NativeKey::Android(code)), _) => {
+                if let Some(button) = back_button(*code) {
+                    // while the Controller page waits for a button these are not ones it can take
+                    self.set_held(button, event.state == ElementState::Pressed && !self.capturing);
+                    return true;
+                }
                 let Some(physical) = from_android(*code) else {
+                    self.note_unknown_key(format!("Android keycode {code}"));
                     return false;
                 };
                 match event.state {
@@ -328,7 +393,12 @@ impl Gamepad {
                 }
                 return true;
             }
-            (_, PhysicalKey::Code(code)) => self.arrow(code, event.state),
+            (_, PhysicalKey::Code(code)) => {
+                if cfg!(target_os = "android") && is_function_key(code) {
+                    self.note_unknown_key(format!("{code:?}"));
+                }
+                self.arrow(code, event.state)
+            }
             _ => None,
         };
         let Some(button) = button else {
@@ -342,8 +412,18 @@ impl Gamepad {
         true
     }
 
-    /// Controllers that send their D-pad as arrow keys: the pad's own with Select held (zoom), plain
-    /// arrow keys otherwise. A release is the pad's while its button is held, also when Select was let go first.
+    /// Says once in the log which key a button sent that is none of the controller's: how to learn what a
+    /// handheld's extra buttons are
+    fn note_unknown_key(&mut self, key: String) -> bool {
+        if self.unknown_keys.contains(&key) {
+            return false;
+        }
+        tracing::info!("gamepad: no button for {key}");
+        self.unknown_keys.insert(key)
+    }
+
+    /// Controllers that send their D-pad as arrow keys: the pad's own with Select held (zoom) and, on a
+    /// handheld, out in the field; plain arrow keys otherwise. A release is the pad's while its button is held, also when Select was let go first.
     fn arrow(&self, code: KeyCode, state: ElementState) -> Option<Button> {
         let button = match code {
             KeyCode::ArrowUp => Button::Up,
@@ -353,7 +433,8 @@ impl Gamepad {
             _ => return None,
         };
         let held = |b| self.held.contains(&b);
-        (held(Button::Select) || (state == ElementState::Released && held(button)))
+        let field = cfg!(target_os = "android") && self.field_dpad;
+        (held(Button::Select) || field || (state == ElementState::Released && held(button)))
             .then_some(button)
     }
 
@@ -496,7 +577,30 @@ impl Gamepad {
         self.walk = None;
         self.wheel = None;
         self.select_alone = None;
+        self.quick = None;
+        self.arrow_repeat = None;
         self.menu_presses.extend(self.fresh.drain(..));
+    }
+
+    /// The direction held in a window, when it is due again; `windowed`: the arrows go to one. Out in the field
+    /// a direction acts once a press
+    fn arrow_due(&mut self, now: Instant, windowed: bool) -> Option<Button> {
+        let pressed = self.fresh.iter().rev().find(|b| b.is_dpad()).copied();
+        if !windowed || self.select_down() {
+            self.arrow_repeat = None;
+        } else if let Some(button) = pressed {
+            self.arrow_repeat = Some((button, now + ARROW_DELAY));
+        }
+        let (button, due) = self.arrow_repeat?;
+        if !self.held.contains(&button) {
+            self.arrow_repeat = None;
+            return None;
+        }
+        if now < due {
+            return None;
+        }
+        self.arrow_repeat = Some((button, now + ARROW_REPEAT));
+        Some(button)
     }
 
     /// The buttons let go since the last frame whose release is a click's: not the menu's keys
@@ -592,7 +696,8 @@ impl App {
         }
 
         self.gamepad_capture();
-        self.gamepad_aim();
+        self.check_lock();
+        self.gamepad_aim(now);
         self.gamepad.wheel_was_open = self.gamepad.wheel.is_some();
         self.gamepad_wheel(now);
         self.gamepad_cursor(event_loop, window, dt);
@@ -602,6 +707,11 @@ impl App {
         self.touch_actions();
 
         let select = self.gamepad.select_down();
+        let field = self.dpad_in_field();
+        self.gamepad.field_dpad = field;
+        if let Some(button) = self.gamepad.arrow_due(now, !field) {
+            self.press_arrow(button);
+        }
         let fresh = std::mem::take(&mut self.gamepad.fresh);
         let group = self.gamepad.group();
         for &button in &fresh {
@@ -655,6 +765,8 @@ impl App {
                     self.gamepad.set = (self.gamepad.set + PAD_SETS - 1) % PAD_SETS;
                 }
                 Button::R1 if playing => self.gamepad.set = (self.gamepad.set + 1) % PAD_SETS,
+                Button::Left if playing => self.step_target(LockKind::Players, false),
+                Button::Right if playing => self.step_target(LockKind::Players, true),
                 // B's right-click while B itself backs out of a window: item info over a window's item
                 Button::B if in_game && !self.gamepad.wheel_was_open => self.gamepad_click(
                     event_loop,
@@ -688,15 +800,25 @@ impl App {
         }
         match button {
             Button::Start => self.with_ui(|ui| ui.key_enter = true),
-            Button::Up => self.with_ui(|ui| ui.key_up = true),
-            Button::Down => self.with_ui(|ui| ui.key_down = true),
-            Button::Left => self.with_ui(|ui| ui.key_left = true),
-            Button::Right => self.with_ui(|ui| ui.key_right = true),
+            Button::Up | Button::Down | Button::Left | Button::Right
+                if !self.gamepad.field_dpad =>
+            {
+                self.press_arrow(button)
+            }
+            _ if button.assignable().is_some() => {
+                // the back buttons wait too while a window has the pad's
+                if let Some(key) = button.assignable()
+                    && playing
+                    && !self.keys_window_open()
+                    && !self.windows.npc_shop.shop.is_open()
+                    && !self.typing()
+                {
+                    self.run_pad_action(self.config.pad_keys.get(key), button);
+                }
+            }
             Button::A | Button::B | Button::X | Button::Y if group.is_some() => {
                 if let Some(slot) = group.and_then(|g| hotbar_slot(g, button, self.gamepad.set)) {
-                    self.gamepad.aim_armed = true;
-                    self.use_hotbar_slot(slot);
-                    self.windows.hotkey_bar.pad_pressed(slot);
+                    self.press_hotbar_slot(slot, button);
                 }
             }
             // aiming: A casts at the aimed target, whatever the frozen cursor is over; with none the skill
@@ -716,22 +838,69 @@ impl App {
                 self.gamepad.menu_presses.insert(button);
                 self.with_ui(|ui| ui.key_escape = true);
             }
+            Button::B if in_game && self.game.combat.locked_target.is_some() => {
+                self.gamepad.menu_presses.insert(button);
+                self.clear_lock();
+            }
             Button::B => self.gamepad_click(
                 event_loop,
                 window,
                 MouseButton::Right,
                 ElementState::Pressed,
             ),
-            Button::X if in_game => self.attack_closest_monster(),
-            Button::Y if in_game => {
-                if !self.pick_up_closest_item() {
-                    self.talk_to_nearest_npc();
-                }
-            }
+            Button::X if in_game => self.pad_attack(),
+            Button::Y if in_game => self.pick_up_or_talk(),
             Button::L3 if in_game => self.run_action(HotkeyAction::SitStand),
             Button::R3 if in_game => self.gamepad.reset = true,
             _ => {}
         }
+    }
+
+    fn press_arrow(&mut self, button: Button) {
+        self.with_ui(|ui| match button {
+            Button::Up => ui.key_up = true,
+            Button::Down => ui.key_down = true,
+            Button::Left => ui.key_left = true,
+            Button::Right => ui.key_right = true,
+            _ => {}
+        });
+    }
+
+    /// A line is being typed: in the chat, the menu, a window
+    fn typing(&self) -> bool {
+        self.soft_keyboard.is_typing()
+            || self.windows.chat_window.is_active()
+            || self.windows.menu.is_editing_text()
+    }
+
+    /// The D-pad does what the player put on it: in the game with nothing open that could take its arrows, or
+    /// that B would close
+    fn dpad_in_field(&mut self) -> bool {
+        self.game.session.app_state == AppState::InGame
+            && !self.windows.menu.is_open()
+            && !self.windows.npc_shop.shop.is_open()
+            && !self.typing()
+            && !self.keys_window_open()
+            && !escape_would_close(&mut self.windows, &mut self.game)
+    }
+
+    pub(super) fn pick_up_or_talk(&mut self) {
+        if !self.pick_up_closest_item() {
+            self.talk_to_nearest_npc();
+        }
+    }
+
+    /// A hotbar slot from the pad: a skill it arms is aimed with the right stick, or with quick cast on goes at
+    /// the lock when `button` is let go at once
+    pub(super) fn press_hotbar_slot(&mut self, slot: usize, button: Button) {
+        self.gamepad.aim_armed = true;
+        self.gamepad.quick = self
+            .config
+            .pad_combat
+            .quick_cast
+            .then(|| QuickPress::new(button, Instant::now()));
+        self.use_hotbar_slot(slot);
+        self.windows.hotkey_bar.pad_pressed(slot);
     }
 
     fn start_pressed(&mut self, select: bool) {
@@ -769,12 +938,12 @@ impl App {
     }
 
     /// A window the keys answer, over the game: an NPC's dialog, the Escape menu and the one the player dies
-    /// into (return to the save point...), a teleport's destinations
-    fn keys_window_open(&self) -> bool {
+    /// into (return to the save point...), a popup (`popup_takes_keys`), a panel
+    fn keys_window_open(&mut self) -> bool {
         self.windows.npc_dialog.dialog.is_open()
             || self.windows.system_menu.open
-            || self.windows.warp_list_window.is_open()
             || self.panel_up()
+            || popup_takes_keys(&mut self.windows, &mut self.game)
     }
 
     /// One of the frameless HUD's dialogs (a talk, a shop, the storage, an amount) was on the last frame
@@ -929,7 +1098,7 @@ impl App {
         self.windows.hud.input.touch_slots.sit = self.sit_state();
         let touch = self.windows.hud.touch_input();
         if touch.attack {
-            self.attack_closest_monster();
+            self.pad_attack();
         }
         if touch.talk {
             self.talk_to_nearest_npc();
@@ -969,13 +1138,18 @@ impl App {
     /// Aim mode (`nostalre_game::aim`): while an offensive or ground skill armed from the pad waits for its
     /// target, the right stick aims a cone from the player instead of moving the cursor (the enemy most on aim,
     /// held until clearly off), and Y steps a melee
-    /// skill to the next enemy. A buff goes to the locked party member, Y steps the lock. A casts
-    /// (`gamepad_press`), B cancels as a right click does.
-    fn gamepad_aim(&mut self) {
+    /// skill to the next enemy. With a target locked the aim starts on it, out of reach too (the cast walks
+    /// there), and the D-pad's left and right move the lock. A buff goes to the locked party member, Y steps the
+    /// lock. A casts (`gamepad_press`), B cancels as a right click does.
+    fn gamepad_aim(&mut self, now: Instant) {
         let pending = self.game.pending_casts.pending_skill_target;
         // the press was last frame; the skill it armed waits now
-        if std::mem::take(&mut self.gamepad.aim_armed) {
+        let armed = std::mem::take(&mut self.gamepad.aim_armed);
+        if armed {
             self.gamepad.aim_for = pending;
+            self.gamepad.aim = None;
+            self.gamepad.aim_dir = None;
+            self.gamepad.aim_lock = true;
         }
         let class = match pending {
             Some(PendingSkillTarget::Ground { .. }) => Some(TargetClass::Ground),
@@ -992,8 +1166,31 @@ impl App {
             self.gamepad.aim_for = None;
             self.gamepad.aim = None;
             self.gamepad.aim_dir = None;
+            self.gamepad.quick = None;
             return;
         };
+        if class != TargetClass::Supportive {
+            // a caster's own swings would hold the cast up
+            if armed {
+                self.stop_attacking();
+            }
+            self.aim_steps_lock();
+        }
+        let lock = self.locked_enemy();
+        if let Some(quick) = &mut self.gamepad.quick {
+            let quick = quick.frame(now, &self.gamepad.released);
+            match (quick, lock.filter(|_| class == TargetClass::Offensive)) {
+                (Quick::Cast, Some(target)) => {
+                    self.gamepad.quick = None;
+                    self.gamepad.aim = None;
+                    self.gamepad.aim_for = None;
+                    self.quick_cast(target);
+                    return;
+                }
+                (Quick::Wait, Some(_)) => {}
+                _ => self.gamepad.quick = None,
+            }
+        }
         let entities = &self.game.world.entities;
         let Some(player) = entities.player() else {
             return;
@@ -1045,6 +1242,20 @@ impl App {
             return;
         }
 
+        if stick_tilted || cycle {
+            self.gamepad.aim_lock = false;
+        }
+        if self.gamepad.aim_lock
+            && let Some(target) = lock.and_then(|id| entities.get(id))
+        {
+            let (x, y) = target.movement.cell_position();
+            self.gamepad.aim = Some(match class {
+                TargetClass::Ground => AimTarget::Cell((i32::from(x), i32::from(y))),
+                _ => AimTarget::Entity(target.id),
+            });
+            return;
+        }
+
         let map = &self.game.session.map_properties;
         let mut candidates = std::mem::take(&mut self.gamepad.aim_candidates);
         candidates.clear();
@@ -1071,6 +1282,22 @@ impl App {
         let blocked = |x, y| gat.is_some_and(|g| !g.is_shootable(x, y));
         self.gamepad.aim = Some(aim_target(class, &input, blocked));
         self.gamepad.aim_candidates = candidates;
+    }
+
+    /// While a skill is aimed the D-pad's left and right move the lock and the aim with it, whatever the player
+    /// put on them
+    fn aim_steps_lock(&mut self) {
+        if self.gamepad.select_down() || self.windows.menu.is_open() {
+            return;
+        }
+        for (button, forward) in [(Button::Left, false), (Button::Right, true)] {
+            if self.gamepad.fresh.contains(&button) {
+                self.gamepad.fresh.retain(|&b| b != button);
+                self.step_target(LockKind::Enemies, forward);
+                self.gamepad.aim_lock = true;
+                self.gamepad.aim_dir = None;
+            }
+        }
     }
 
     /// The Controller page waits for a button: the press it gets is the physical button, not the game's
@@ -1291,13 +1518,10 @@ impl App {
         }
     }
 
-    fn attack_closest_monster(&mut self) {
-        let Some(player) = self.game.world.entities.player() else {
-            return;
-        };
+    pub(super) fn closest_monster(&self) -> Option<u32> {
+        let player = self.game.world.entities.player()?;
         let (px, py) = player.movement.cell_position();
-        let closest = self
-            .game
+        self.game
             .world
             .entities
             .iter()
@@ -1305,10 +1529,7 @@ impl App {
             .map(|e| (e.id, cell_distance((px, py), e.movement.cell_position())))
             .filter(|&(_, d)| d <= REACH_CELLS)
             .min_by_key(|&(_, d)| d)
-            .map(|(id, _)| id);
-        if let Some(id) = closest {
-            self.initiate_attack(id);
-        }
+            .map(|(id, _)| id)
     }
 
     /// False when no item lies within reach
@@ -1372,7 +1593,7 @@ impl App {
 }
 
 /// Chebyshev distance in cells, how RO measures range.
-fn cell_distance(a: (u16, u16), b: (u16, u16)) -> i32 {
+pub(super) fn cell_distance(a: (u16, u16), b: (u16, u16)) -> i32 {
     (a.0 as i32 - b.0 as i32)
         .abs()
         .max((a.1 as i32 - b.1 as i32).abs())
@@ -1725,6 +1946,77 @@ mod tests {
         pad.fresh.clear();
         pad.release(Button::A);
         assert_eq!(pad.take_releases(), [Button::A]);
+    }
+
+    #[test]
+    fn the_back_buttons_are_the_codes_the_handhelds_send() {
+        assert_eq!(back_button(98), Some(Button::M1));
+        assert_eq!(back_button(101), Some(Button::M2));
+        assert_eq!(back_button(188), Some(Button::M1));
+        assert_eq!(back_button(189), Some(Button::M2));
+        // no code is both a back button and one of the twelve
+        for code in 0..400 {
+            assert!(back_button(code).is_none() || from_android(code).is_none());
+        }
+    }
+
+    #[test]
+    fn an_unknown_key_is_noted_once() {
+        let mut pad = Gamepad::default();
+        assert!(pad.note_unknown_key("Android keycode 190".into()));
+        assert!(!pad.note_unknown_key("Android keycode 190".into()));
+        assert!(pad.note_unknown_key("F5".into()));
+    }
+
+    /// One frame of the D-pad's repeat, the presses spent as `gamepad_frame` spends them
+    fn arrow_frame(pad: &mut Gamepad, at: Instant, windowed: bool) -> Option<Button> {
+        let due = pad.arrow_due(at, windowed);
+        pad.fresh.clear();
+        pad.released.clear();
+        due
+    }
+
+    #[test]
+    fn a_direction_held_in_a_window_repeats_until_it_is_let_go() {
+        let t = Instant::now();
+        let at = |ms| t + Duration::from_millis(ms);
+        let mut pad = Gamepad::default();
+        pad.press(Button::Down);
+        assert_eq!(arrow_frame(&mut pad, t, true), None);
+        assert_eq!(arrow_frame(&mut pad, at(349), true), None);
+        assert_eq!(arrow_frame(&mut pad, at(350), true), Some(Button::Down));
+        assert_eq!(arrow_frame(&mut pad, at(400), true), None);
+        assert_eq!(arrow_frame(&mut pad, at(430), true), Some(Button::Down));
+        pad.release(Button::Down);
+        assert_eq!(arrow_frame(&mut pad, at(600), true), None);
+    }
+
+    #[test]
+    fn a_direction_does_not_repeat_in_the_field_nor_with_select() {
+        let t = Instant::now();
+        let mut pad = Gamepad::default();
+        pad.press(Button::Right);
+        arrow_frame(&mut pad, t, false);
+        // a window opens under the held direction: its first press was not the window's
+        assert_eq!(arrow_frame(&mut pad, t + ARROW_DELAY * 2, true), None);
+
+        let mut pad = Gamepad::default();
+        pad.press(Button::Select);
+        pad.press(Button::Up);
+        arrow_frame(&mut pad, t, true);
+        assert_eq!(arrow_frame(&mut pad, t + ARROW_DELAY * 2, true), None);
+    }
+
+    #[test]
+    fn the_loading_screen_drops_a_quick_press_and_a_repeat() {
+        let t = Instant::now();
+        let mut pad = Gamepad::default();
+        pad.quick = Some(QuickPress::new(Button::A, t));
+        pad.press(Button::Down);
+        arrow_frame(&mut pad, t, true);
+        pad.cover();
+        assert!(pad.quick.is_none());
+        assert_eq!(arrow_frame(&mut pad, t + ARROW_DELAY * 2, true), None);
     }
 
     #[test]

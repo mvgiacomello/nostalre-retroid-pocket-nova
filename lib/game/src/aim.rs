@@ -139,7 +139,7 @@ fn cone_pick(input: &AimInput, blocked: &impl Fn(i32, i32) -> bool) -> Option<(u
 }
 
 /// No blocked cell on the straight line between `from` and `to` (both ends left out).
-fn in_sight(from: (f32, f32), to: (f32, f32), blocked: &impl Fn(i32, i32) -> bool) -> bool {
+pub fn in_sight(from: (f32, f32), to: (f32, f32), blocked: &impl Fn(i32, i32) -> bool) -> bool {
     let cell = |p: (f32, f32)| (p.0.round() as i32, p.1.round() as i32);
     let (start, end) = (cell(from), cell(to));
     let (dx, dy) = (to.0 - from.0, to.1 - from.1);

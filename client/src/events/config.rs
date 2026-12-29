@@ -35,6 +35,8 @@ fn settings_values(config: &Config) -> SettingsValues {
         pad: config.pad_buttons,
         wheel: config.pad_wheel,
         hotbar: config.pad_hotbar,
+        pad_keys: config.pad_keys,
+        combat: config.pad_combat,
     }
 }
 

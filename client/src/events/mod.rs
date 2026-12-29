@@ -3232,6 +3232,14 @@ impl App {
                     self.config.pad_hotbar = hotbar;
                     self.save_config_soon();
                 }
+                GameEvent::PadKeysChanged(keys) => {
+                    self.config.pad_keys = keys;
+                    self.save_config_soon();
+                }
+                GameEvent::PadCombatChanged(combat) => {
+                    self.config.pad_combat = combat;
+                    self.save_config_soon();
+                }
                 GameEvent::ToggleHotkeyConfig => {
                     if !self.windows.hotkey_config_window.is_open() {
                         self.windows

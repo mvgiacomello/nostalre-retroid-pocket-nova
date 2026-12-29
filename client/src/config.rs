@@ -26,7 +26,7 @@ impl Default for WindowStateEntry {
 pub use nostalre_game::cursor::MouseSnapPrefs;
 pub use nostalre_game::display::{DisplayOptions, HudLayout};
 pub use nostalre_game::keybinding::{EmotionKeys, KeyBindings};
-pub use nostalre_game::pad::{PadButtons, PadHotbar, PadWheel};
+pub use nostalre_game::pad::{PadButtons, PadCombat, PadHotbar, PadKeys, PadWheel};
 pub use nostalre_profiling::debug::PacketTrace;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -559,6 +559,12 @@ pub struct Config {
     /// How the controller's hotbar row shows while no shoulder is held
     #[serde(default)]
     pub pad_hotbar: PadHotbar,
+    /// What the back buttons (M1, M2) and the D-pad in the field do
+    #[serde(default)]
+    pub pad_keys: PadKeys,
+    /// What X does without a locked target, and whether a quick press casts at the lock
+    #[serde(default)]
+    pub pad_combat: PadCombat,
     /// GRF texture paths for the account-screen background. One is picked (at
     /// random) per session and stretched behind the login/server/character
     /// screens. Empty or all-missing falls back to the solid clear color.
@@ -694,6 +700,8 @@ impl Default for Config {
             pad_buttons: PadButtons::default(),
             pad_wheel: PadWheel::default(),
             pad_hotbar: PadHotbar::default(),
+            pad_keys: PadKeys::default(),
+            pad_combat: PadCombat::default(),
             account_backgrounds: default_account_backgrounds(),
             admin_account_ids: Vec::new(),
             see_self_as_gm_when_gm: false,
@@ -1077,6 +1085,22 @@ mod tests {
     fn load_nonexistent_returns_default() {
         let config = Config::load_or_default("/tmp/nonexistent_nostalre_config.json");
         assert_eq!(config.login_servers[0].port, 6900);
+    }
+
+    /// A config of before the pad's back buttons and combat settings, and one that sets them
+    #[test]
+    fn pad_settings_are_optional() {
+        use nostalre_game::pad::{PadAction, PadAttack, PadKey};
+        let old: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.pad_keys, PadKeys::default());
+        assert_eq!(old.pad_combat, PadCombat::default());
+        let set: Config = serde_json::from_str(
+            r#"{"pad_keys": {"M1": {"Hotbar": 4}}, "pad_combat": {"x": "LockFirst"}}"#,
+        )
+        .unwrap();
+        assert_eq!(set.pad_keys.get(PadKey::M1), PadAction::Hotbar(4));
+        assert_eq!(set.pad_combat.x, PadAttack::LockFirst);
+        assert!(!set.pad_combat.quick_cast);
     }
 
     #[test]

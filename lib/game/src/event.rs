@@ -1335,6 +1335,10 @@ pub enum GameEvent {
     PadWheelChanged(crate::pad::PadWheel),
     /// The Controller page: how the hotbar row shows
     PadHotbarChanged(crate::pad::PadHotbar),
+    /// The Controller page: what the back buttons and the D-pad do, after one changed
+    PadKeysChanged(crate::pad::PadKeys),
+    /// The Controller page: X without a target, quick casts
+    PadCombatChanged(crate::pad::PadCombat),
     /// Graphic Options' "Frameless HUD" box (`docs/nostalre-hud.md`)
     HudLayoutChanged {
         layout: crate::display::HudLayout,

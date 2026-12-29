@@ -874,11 +874,12 @@ fn is_combatant(entity: &Entity) -> bool {
         )
 }
 
-/// What is being attacked, else the last enemy attacked while it is still in sight
+/// What the controller locked, else what is being attacked, else the last enemy attacked while it is still in sight
 /// (`docs/nostalre-hud.md`, "The target")
 fn hud_target(game: &GameState) -> Option<TargetInfo> {
     let entities = &game.world.entities;
     let entity = [
+        game.combat.locked_target,
         game.combat.attack_target_id,
         game.combat.last_attacked_enemy,
     ]

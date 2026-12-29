@@ -1,0 +1,208 @@
+//! The controller's target lock (`nostalre_game::target_lock`) and what fights by it: the D-pad steps it across
+//! the enemies in sight, X attacks it, an armed skill starts its aim on it, a quick press casts at it.
+
+use std::time::{Duration, Instant};
+
+use super::gamepad::Button;
+use crate::App;
+use nostalre_game::aim::in_sight;
+use nostalre_game::keybinding::HotkeyAction;
+use nostalre_game::pad::{PadAction, PadAttack};
+use nostalre_game::target_lock::{LockKind, holds_lock, lock_candidate, step_lock};
+use nostalre_game::targeting::can_attack;
+
+/// A skill's button let go within this casts at the lock; held longer it is aimed by hand
+const QUICK_PRESS: Duration = Duration::from_millis(250);
+
+/// What a press of X does
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum XPress {
+    Attack(u32),
+    Lock(u32),
+}
+
+/// `locked`: the lock, while it can be attacked; `nearest`: the enemy X takes without one
+fn x_press(locked: Option<u32>, nearest: Option<u32>, x: PadAttack) -> Option<XPress> {
+    match (locked, x) {
+        (Some(id), _) => Some(XPress::Attack(id)),
+        (None, PadAttack::Attack) => nearest.map(XPress::Attack),
+        (None, PadAttack::LockFirst) => nearest.map(XPress::Lock),
+    }
+}
+
+/// A hotbar press that may turn out a quick cast: the skill it arms waits only next frame
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct QuickPress {
+    button: Button,
+    at: Instant,
+    released: bool,
+}
+
+/// What becomes of a [`QuickPress`] this frame
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Quick {
+    Wait,
+    Cast,
+    /// Held too long: aimed by hand
+    Aim,
+}
+
+impl QuickPress {
+    pub fn new(button: Button, at: Instant) -> Self {
+        Self {
+            button,
+            at,
+            released: false,
+        }
+    }
+
+    pub fn frame(&mut self, now: Instant, released: &[Button]) -> Quick {
+        let quick = now.duration_since(self.at) < QUICK_PRESS;
+        // let go counts from the frame it is seen in, not from when the skill was armed
+        self.released |= quick && released.contains(&self.button);
+        match (self.released, quick) {
+            (true, _) => Quick::Cast,
+            (false, true) => Quick::Wait,
+            (false, false) => Quick::Aim,
+        }
+    }
+}
+
+impl App {
+    /// The lock goes when its target dies, leaves or fades
+    pub(super) fn check_lock(&mut self) {
+        let entities = &self.game.world.entities;
+        let held = self
+            .game
+            .combat
+            .locked_target
+            .and_then(|id| entities.get(id))
+            .is_some_and(|e| holds_lock(e, entities.player_id()));
+        if !held {
+            self.game.combat.locked_target = None;
+        }
+    }
+
+    /// The lock, while an attack or an offensive skill may go at it
+    pub(super) fn locked_enemy(&self) -> Option<u32> {
+        let entities = &self.game.world.entities;
+        self.game.combat.locked_target.filter(|&id| {
+            entities.get(id).is_some_and(|e| {
+                can_attack(e, &self.game.session.map_properties, entities.player_id())
+            })
+        })
+    }
+
+    /// The lock to the next target on the right (`forward`) or the left: the enemies in sight, or where there is
+    /// none (a town) the players
+    pub(super) fn step_target(&mut self, kind: LockKind, forward: bool) {
+        let entities = &self.game.world.entities;
+        let Some(player) = entities.player() else {
+            return;
+        };
+        let origin = player.movement.position();
+        let yaw = self.renderer.as_ref().map_or(0.0, |r| r.camera.yaw);
+        let map = &self.game.session.map_properties;
+        let gat = self.game.session.gat.as_ref();
+        let blocked = |x, y| gat.is_some_and(|g| !g.is_shootable(x, y));
+        let offered = |kind: LockKind| -> Vec<(u32, (f32, f32))> {
+            entities
+                .iter()
+                .filter(|e| lock_candidate(e, kind, map, entities.player_id()))
+                .map(|e| (e.id, e.movement.position()))
+                .filter(|&(_, at)| kind == LockKind::Players || in_sight(origin, at, &blocked))
+                .collect()
+        };
+        let current = self.game.combat.locked_target;
+        let step = |kind| step_lock(origin, yaw, current, forward, &offered(kind));
+        let next = match kind {
+            LockKind::Enemies => step(LockKind::Enemies).or_else(|| step(LockKind::Players)),
+            LockKind::Players => step(LockKind::Players),
+        };
+        if next.is_some() {
+            self.game.combat.locked_target = next;
+        }
+    }
+
+    /// Lets the lock go, and the attack on it
+    pub(super) fn clear_lock(&mut self) {
+        if self.game.combat.locked_target.take().is_some() {
+            self.stop_attacking();
+        }
+    }
+
+    /// X, and the on-screen Attack: the lock, else the closest monster
+    pub(super) fn pad_attack(&mut self) {
+        match x_press(
+            self.locked_enemy(),
+            self.closest_monster(),
+            self.config.pad_combat.x,
+        ) {
+            Some(XPress::Attack(id)) => self.initiate_attack(id),
+            Some(XPress::Lock(id)) => self.game.combat.locked_target = Some(id),
+            None => {}
+        }
+    }
+
+    /// Casts the skill waiting for its target at the lock, as a click on it does. One that cannot go out now (a
+    /// cooldown) is dropped, not left waiting: the button is up
+    pub(super) fn quick_cast(&mut self, target: u32) {
+        self.game.hover.hovered_entity_id = Some(target);
+        self.handle_left_click();
+        self.game.pending_casts.pending_skill_target = None;
+    }
+
+    /// What the player put on a back button or a direction of the D-pad
+    pub(super) fn run_pad_action(&mut self, action: PadAction, button: Button) {
+        match action {
+            PadAction::Nothing => {}
+            PadAction::NextTarget => self.step_target(LockKind::Enemies, true),
+            PadAction::PreviousTarget => self.step_target(LockKind::Enemies, false),
+            PadAction::ClearTarget => self.clear_lock(),
+            PadAction::Attack => self.pad_attack(),
+            PadAction::PickUp => self.pick_up_or_talk(),
+            PadAction::ChatLine => self.windows.chat_window.open(),
+            PadAction::Menu if self.windows.hud.is_modern() => self.windows.menu.open(),
+            PadAction::Menu => self.windows.system_menu.open = true,
+            PadAction::Hotbar(slot) => self.press_hotbar_slot(usize::from(slot), button),
+            PadAction::Say(line) => self.trigger_shortcut(usize::from(line)),
+            // sitting down is no window: it leaves an open one alone
+            PadAction::Open(HotkeyAction::SitStand) => self.run_action(HotkeyAction::SitStand),
+            PadAction::Open(action) => self.dispatch_action(action),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn x_attacks_the_lock_before_the_nearest() {
+        for x in [PadAttack::Attack, PadAttack::LockFirst] {
+            assert_eq!(x_press(Some(7), Some(1), x), Some(XPress::Attack(7)));
+            assert_eq!(x_press(None, None, x), None);
+        }
+        let nearest = |x| x_press(None, Some(1), x);
+        assert_eq!(nearest(PadAttack::Attack), Some(XPress::Attack(1)));
+        assert_eq!(nearest(PadAttack::LockFirst), Some(XPress::Lock(1)));
+    }
+
+    #[test]
+    fn a_quick_press_casts_and_a_held_one_aims() {
+        let t = Instant::now();
+        let at = |ms| t + Duration::from_millis(ms);
+        let mut quick = QuickPress::new(Button::A, t);
+        assert_eq!(quick.frame(at(16), &[]), Quick::Wait);
+        // another button let go is not this one's
+        assert_eq!(quick.frame(at(100), &[Button::B]), Quick::Wait);
+        assert_eq!(quick.frame(at(200), &[Button::A]), Quick::Cast);
+        // let go before the skill was armed: still a quick press on the next frame, however late it comes
+        assert_eq!(quick.frame(at(400), &[]), Quick::Cast);
+
+        let mut held = QuickPress::new(Button::A, t);
+        assert_eq!(held.frame(at(249), &[]), Quick::Wait);
+        assert_eq!(held.frame(at(250), &[]), Quick::Aim);
+        assert_eq!(held.frame(at(260), &[Button::A]), Quick::Aim);
+    }
+}

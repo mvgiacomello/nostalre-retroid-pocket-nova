@@ -1,6 +1,7 @@
 //! A controller as the player set it up (`client/src/input/gamepad.rs`): which in-game button each physical
-//! button is, the eight entries of the wheel that holding Select opens, how the hotbar row shows. The D-pad and
-//! the sticks are not remapped.
+//! button is, the eight entries of the wheel that holding Select opens, how the hotbar row shows, what the back
+//! buttons and the D-pad do out in the field. The sticks are not remapped.
+use crate::hotkey::{HOTKEY_TOTAL, PAD_SET_SLOTS};
 use crate::keybinding::HotkeyAction;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -65,7 +66,7 @@ impl PadButton {
         match self {
             Self::A => "Click / OK",
             Self::B => "Right-click / Back",
-            Self::X => "Attack nearest",
+            Self::X => "Attack",
             Self::Y => "Pick up / Talk",
             Self::L1 => "Hotbar left",
             Self::R1 => "Hotbar right",
@@ -251,6 +252,215 @@ impl PadWheel {
     }
 }
 
+/// The buttons with no job of their own: the two on the back of a handheld, and the D-pad while no window takes
+/// its arrows
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+pub enum PadKey {
+    M1,
+    M2,
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl PadKey {
+    pub const ALL: [PadKey; 6] = [
+        PadKey::M1,
+        PadKey::M2,
+        PadKey::Up,
+        PadKey::Down,
+        PadKey::Left,
+        PadKey::Right,
+    ];
+
+    /// As the Controller page names it
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::M1 => "M1",
+            Self::M2 => "M2",
+            Self::Up => "D-pad up",
+            Self::Down => "D-pad down",
+            Self::Left => "D-pad left",
+            Self::Right => "D-pad right",
+        }
+    }
+}
+
+/// The chat lines a button can send (`Config::shortcut_commands`)
+pub const PAD_CHAT_LINES: u8 = 10;
+
+/// What a [`PadKey`] does
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum PadAction {
+    Nothing,
+    NextTarget,
+    PreviousTarget,
+    ClearTarget,
+    /// As X
+    Attack,
+    /// As Y
+    PickUp,
+    ChatLine,
+    Menu,
+    /// A slot of the hotbar, from 0
+    Hotbar(u8),
+    /// One of the player's chat lines, from 0
+    Say(u8),
+    Open(HotkeyAction),
+}
+
+impl PadAction {
+    /// Every choice, in the picker's order
+    pub fn all() -> impl Iterator<Item = PadAction> {
+        [
+            Self::Nothing,
+            Self::NextTarget,
+            Self::PreviousTarget,
+            Self::ClearTarget,
+            Self::Attack,
+            Self::PickUp,
+            Self::ChatLine,
+            Self::Menu,
+        ]
+        .into_iter()
+        .chain((0..HOTKEY_TOTAL as u8).map(Self::Hotbar))
+        .chain((0..PAD_CHAT_LINES).map(Self::Say))
+        .chain(HotkeyAction::ALL.into_iter().map(Self::Open))
+    }
+
+    /// Where the picker's page keys stop: the first choice of each kind
+    pub fn starts_group(self) -> bool {
+        matches!(self, Self::Nothing | Self::Hotbar(0) | Self::Say(0))
+            || self == Self::Open(HotkeyAction::ALL[0])
+    }
+
+    pub fn label(self) -> String {
+        match self {
+            Self::Nothing => "Nothing".into(),
+            Self::NextTarget => "Next target".into(),
+            Self::PreviousTarget => "Previous target".into(),
+            Self::ClearTarget => "Clear target".into(),
+            Self::Attack => "Attack".into(),
+            Self::PickUp => "Pick up / Talk".into(),
+            Self::ChatLine => "Type in chat".into(),
+            Self::Menu => "Menu".into(),
+            Self::Hotbar(slot) => {
+                let slot = usize::from(slot);
+                let at = slot % PAD_SET_SLOTS;
+                let group = ["L1", "L1 R1", "R1"][at / 4];
+                let face = ["Y", "X", "B", "A"][at % 4];
+                match slot / PAD_SET_SLOTS {
+                    0 => format!("Hotbar {} ({group} {face})", slot + 1),
+                    set => format!("Hotbar {} (set {}: {group} {face})", slot + 1, set + 1),
+                }
+            }
+            Self::Say(line) => format!("Chat line {}", line + 1),
+            Self::Open(action) => action.menu_name().into(),
+        }
+    }
+
+    /// The choice after (`forward`) or before this one, wrapping round
+    pub fn step(self, forward: bool) -> Self {
+        let choices: Vec<Self> = Self::all().collect();
+        let n = choices.len();
+        let at = choices.iter().position(|&a| a == self).unwrap_or(0);
+        choices[if forward { at + 1 } else { at + n - 1 } % n]
+    }
+}
+
+/// What each [`PadKey`] does. Saved as `{"M1": {"Hotbar": 4}}`, only the ones changed
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(
+    from = "BTreeMap<PadKey, PadAction>",
+    into = "BTreeMap<PadKey, PadAction>"
+)]
+pub struct PadKeys {
+    map: [PadAction; PadKey::ALL.len()],
+}
+
+impl Default for PadKeys {
+    /// The first hotbar slot under a finger that never leaves the back, the D-pad on the enemies
+    fn default() -> Self {
+        Self {
+            map: [
+                PadAction::Hotbar(0),
+                PadAction::Open(HotkeyAction::SitStand),
+                PadAction::Open(HotkeyAction::ToggleWorldMap),
+                PadAction::Hotbar(1),
+                PadAction::PreviousTarget,
+                PadAction::NextTarget,
+            ],
+        }
+    }
+}
+
+impl PadKeys {
+    pub fn get(&self, key: PadKey) -> PadAction {
+        self.map[key as usize]
+    }
+
+    pub fn set(&mut self, key: PadKey, action: PadAction) {
+        self.map[key as usize] = action;
+    }
+}
+
+impl From<BTreeMap<PadKey, PadAction>> for PadKeys {
+    fn from(saved: BTreeMap<PadKey, PadAction>) -> Self {
+        let mut keys = Self::default();
+        for (key, action) in saved {
+            keys.set(key, action);
+        }
+        keys
+    }
+}
+
+impl From<PadKeys> for BTreeMap<PadKey, PadAction> {
+    fn from(keys: PadKeys) -> Self {
+        let default = PadKeys::default();
+        PadKey::ALL
+            .into_iter()
+            .filter(|&k| keys.get(k) != default.get(k))
+            .map(|k| (k, keys.get(k)))
+            .collect()
+    }
+}
+
+/// What X does while no target is locked
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum PadAttack {
+    /// Attacks the nearest enemy
+    #[default]
+    Attack,
+    /// Locks the nearest enemy; the next press attacks it
+    LockFirst,
+}
+
+impl PadAttack {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Attack => "Attack",
+            Self::LockFirst => "Lock first",
+        }
+    }
+
+    pub fn other(self) -> Self {
+        match self {
+            Self::Attack => Self::LockFirst,
+            Self::LockFirst => Self::Attack,
+        }
+    }
+}
+
+/// How the controller fights
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PadCombat {
+    pub x: PadAttack,
+    /// A quick press of an offensive skill casts it on the locked target; held, it is aimed as without
+    pub quick_cast: bool,
+}
+
 /// How the controller's hotbar row shows while no shoulder is held: the diamond a shoulder lifts always shows
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum PadHotbar {
@@ -353,6 +563,50 @@ mod tests {
         assert_eq!(PadHotbar::Always.step(true), PadHotbar::Fade);
         assert_eq!(PadHotbar::OnHold.step(true), PadHotbar::Always);
         assert_eq!(PadHotbar::Always.step(false), PadHotbar::OnHold);
+    }
+
+    #[test]
+    fn only_the_changed_keys_are_saved_and_the_rest_keep_their_default() {
+        let mut keys = PadKeys::default();
+        assert_eq!(serde_json::to_string(&keys).unwrap(), "{}");
+        keys.set(PadKey::M1, PadAction::Hotbar(4));
+        keys.set(PadKey::Up, PadAction::Nothing);
+        keys.set(PadKey::Down, PadAction::Open(HotkeyAction::ToggleParty));
+        let json = serde_json::to_string(&keys).unwrap();
+        assert_eq!(
+            json,
+            r#"{"M1":{"Hotbar":4},"Up":"Nothing","Down":{"Open":"ToggleParty"}}"#
+        );
+        assert_eq!(serde_json::from_str::<PadKeys>(&json).unwrap(), keys);
+        let one: PadKeys = serde_json::from_str(r#"{"M2":"Attack"}"#).unwrap();
+        assert_eq!(one.get(PadKey::M2), PadAction::Attack);
+        assert_eq!(one.get(PadKey::Left), PadAction::PreviousTarget);
+    }
+
+    #[test]
+    fn a_keys_action_steps_through_every_choice_and_back() {
+        let n = PadAction::all().count();
+        let mut action = PadAction::Nothing;
+        for _ in 0..n {
+            assert_eq!(action.step(true).step(false), action);
+            action = action.step(true);
+        }
+        assert_eq!(action, PadAction::Nothing);
+        assert_eq!(PadAction::all().filter(|a| a.starts_group()).count(), 4);
+    }
+
+    #[test]
+    fn a_hotbar_slot_is_named_by_the_buttons_that_reach_it() {
+        assert_eq!(PadAction::Hotbar(0).label(), "Hotbar 1 (L1 Y)");
+        assert_eq!(PadAction::Hotbar(7).label(), "Hotbar 8 (L1 R1 A)");
+        assert_eq!(PadAction::Hotbar(35).label(), "Hotbar 36 (set 3: R1 A)");
+    }
+
+    #[test]
+    fn combat_settings_missing_from_a_file_are_the_defaults() {
+        let combat: PadCombat = serde_json::from_str(r#"{"quick_cast":true}"#).unwrap();
+        assert_eq!(combat.x, PadAttack::Attack);
+        assert!(combat.quick_cast);
     }
 
     #[test]

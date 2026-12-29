@@ -56,6 +56,11 @@ are lost on the next save.
 | `shortcut_commands` | Chat commands bound to Alt+1 through Alt+0 by the Shortcut List window. Ten slots. | `["/!", "/?", "/ho", "/lv", "/swt", "/ic", "/an", "/ag", "/$", "/..."]` | No |
 | `keybindings` | Key chord per hotkey action. Missing actions are filled from the defaults at load time. See [Keybindings](#keybindings). | all 22 actions bound, listed in [Keybindings](#keybindings) | No |
 | `emotion_keys` | Trigger key per emote, keyed by emote type. See [Emotion keys](#emotion-keys). | `{}` | No |
+| `pad_buttons` | The controller's twelve buttons that were moved, physical to in-game. See [Controller](#controller). | `{}` | No |
+| `pad_wheel` | What each of the eight sections of the wheel (Select held alone) opens, clockwise from the top: a hotkey action or `null`. | see [Controller](#controller) | No |
+| `pad_hotbar` | How the controller's hotbar row shows while no shoulder is held: `"Always"`, `"Fade"` or `"OnHold"`. | `"Always"` | No |
+| `pad_keys` | What the back buttons and the D-pad in the field do. See [Controller](#controller). | `{}` | No |
+| `pad_combat` | What X does without a target, and quick casts. See [Controller](#controller). | `{"x": "Attack", "quick_cast": false}` | No |
 | `window_state` | Saved position, open and collapsed state per UI window. See [Window state](#window-state). | `{}` | No |
 | `display` | Name plate, damage and cast bar visibility. See [display](#display). | `{"show_other_damage": true, "show_other_cast_bars": true, "hide_name_player": false, "hide_name_monster": false, "hide_name_npc": false, "show_level_aura": true}` | No |
 | `snap` | Mouse snapping targets. See [snap](#snap). | `{"monster_no_skill": false, "monster_skill": true, "item": false}` | No |
@@ -544,6 +549,41 @@ action names are the `HotkeyAction` variants in
 | `CycleMinimap` | Ctrl + Tab |
 | `MercenaryFollow` | Ctrl + T |
 | `ToggleWorldMap` | Ctrl + Backquote |
+
+## Controller
+
+Every key here is written by the menu's Settings, Controller page.
+
+The D-pad's left and right lock the next enemy on that side of the screen, which
+attacks nothing: X attacks the locked one (without a lock, the nearest), an
+offensive or ground skill starts its aim on it, and B lets it go. Select with
+left or right goes through the players instead.
+
+`pad_keys` holds only what differs from the default:
+
+| Key | Button | Default |
+| --- | --- | --- |
+| `M1` | First back button (Android `BUTTON_C` or `BUTTON_1`) | `{"Hotbar": 0}` |
+| `M2` | Second back button (Android `BUTTON_Z` or `BUTTON_2`) | `{"Open": "SitStand"}` |
+| `Up` | D-pad up, while no window is open | `{"Open": "ToggleWorldMap"}` |
+| `Down` | D-pad down | `{"Hotbar": 1}` |
+| `Left` | D-pad left | `"PreviousTarget"` |
+| `Right` | D-pad right | `"NextTarget"` |
+
+A value is `"Nothing"`, `"NextTarget"`, `"PreviousTarget"`, `"ClearTarget"`,
+`"Attack"`, `"PickUp"`, `"ChatLine"` (opens the chat line), `"Menu"`,
+`{"Hotbar": 0}` to `{"Hotbar": 35}`, `{"Say": 0}` to `{"Say": 9}` (a line of
+`shortcut_commands`) or `{"Open": <hotkey action>}`.
+
+A button the client has no name for is written to the log once, as
+`gamepad: no button for Android keycode ...`.
+
+`pad_combat`:
+
+| Key | What it does | Default |
+| --- | --- | --- |
+| `x` | X without a locked target: `"Attack"` attacks the nearest enemy, `"LockFirst"` locks it and attacks on the next press | `"Attack"` |
+| `quick_cast` | A quick press of an offensive skill casts it on the locked target. Held for a quarter of a second it is aimed by hand. Ground skills are always aimed | `false` |
 
 ## Emotion keys
 

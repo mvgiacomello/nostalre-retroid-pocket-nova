@@ -500,7 +500,7 @@ impl App {
             && !self.game.character.skills.knows(SkillEnum::SgDevil)
     }
 
-    fn trigger_shortcut(&mut self, slot: usize) {
+    pub(super) fn trigger_shortcut(&mut self, slot: usize) {
         if let Some(cmd) = self.config.shortcut_commands.get(slot).cloned()
             && !cmd.is_empty()
         {

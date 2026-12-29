@@ -100,6 +100,9 @@ impl PendingConfirms {
 pub struct CombatState {
     pub attack_target_id: Option<u32>,
     pub last_attacked_enemy: Option<u32>,
+    /// The enemy or player the controller's D-pad picked (`input/pad_target.rs`): shown and aimed at, attacked
+    /// only when X says so
+    pub locked_target: Option<u32>,
     pub attack_request_cooldown: f32,
     pub attack_range: i16,
     pub attack_is_locked: bool,
@@ -127,6 +130,7 @@ impl CombatState {
         Self {
             attack_target_id: None,
             last_attacked_enemy: None,
+            locked_target: None,
             attack_request_cooldown: 0.0,
             attack_range: 1,
             attack_is_locked: false,
@@ -579,6 +583,8 @@ pub struct AssetHandles {
     pub cursor_act: Option<ActFile>,
     pub cursor_animation: CursorAnimationState,
     pub lock_cursor_animation: CursorAnimationState,
+    /// Marker on the controller's locked target while it is not the one attacked
+    pub pad_lock_animation: CursorAnimationState,
     /// Marker on a homunculus or mercenary target armed by the first Alt-click.
     pub companion_lock_animation: CursorAnimationState,
     pub emotion_textures: Option<SpriteTextures>,

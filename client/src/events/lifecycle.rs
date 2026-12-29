@@ -56,6 +56,7 @@ impl App {
                 }
                 self.game.pending_casts.marriage_targeting = false;
                 self.game.combat.attack_target_id = None;
+                self.game.combat.locked_target = None;
                 self.game.combat.attack_request_sent = false;
                 self.game.combat.queued_move = None;
                 self.game.combat.queued_move_state = None;
@@ -96,6 +97,7 @@ impl App {
                 self.game.pending_casts.pending_card_composition_index = None;
                 self.game.pending_casts.pending_pickup_item_id = None;
                 self.game.combat.attack_target_id = None;
+                self.game.combat.locked_target = None;
                 self.game.combat.attack_request_sent = false;
                 self.game.combat.queued_move = None;
                 self.game.combat.queued_move_state = None;

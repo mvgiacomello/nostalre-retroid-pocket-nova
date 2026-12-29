@@ -10,7 +10,8 @@ use nostalre_game::event::GameEvent;
 use nostalre_game::hd::HdPreset;
 use nostalre_game::keybinding::{HotkeyAction, KeyBindings, KeyChord};
 use nostalre_game::pad::{
-    PadButton, PadButtons, PadHotbar, PadPreset, PadWheel, WHEEL_DIRECTIONS, WHEEL_SLOTS,
+    PadAction, PadButton, PadButtons, PadCombat, PadHotbar, PadKey, PadKeys, PadPreset, PadWheel,
+    WHEEL_DIRECTIONS, WHEEL_SLOTS,
 };
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
@@ -50,10 +51,10 @@ const PAD_BUTTONS: [PadButton; 12] = [
     PadButton::R3,
 ];
 const PAD_COLUMN: usize = PAD_BUTTONS.len() / 2;
-/// The Controller page's Layout rows, before the buttons: the preset, the hotbar row
-const PAD_LAYOUT_ROWS: usize = 2;
-/// The Controller page's rows: the layout's, the buttons, the wheel's entries
-const PAD_ROWS: usize = PAD_LAYOUT_ROWS + PAD_BUTTONS.len() + WHEEL_SLOTS;
+/// The Controller page's Layout rows, before the buttons: the preset, the hotbar row, how it fights
+const PAD_LAYOUT_ROWS: usize = 4;
+/// The Controller page's rows: the layout's, the buttons, the back buttons and the D-pad, the wheel's entries
+const PAD_ROWS: usize = PAD_LAYOUT_ROWS + PAD_BUTTONS.len() + PadKey::ALL.len() + WHEEL_SLOTS;
 /// A button waited for this long is left as it was
 const PAD_CAPTURE_MS: u64 = 5000;
 
@@ -72,6 +73,10 @@ pub struct SettingsValues {
     pub wheel: PadWheel,
     /// How the controller's hotbar row shows
     pub hotbar: PadHotbar,
+    /// What the back buttons and the D-pad do
+    pub pad_keys: PadKeys,
+    /// How the controller fights
+    pub combat: PadCombat,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -570,8 +575,13 @@ enum PadRow {
     Preset,
     /// How the controller's hotbar row shows
     Hotbar,
+    /// What X does without a locked target
+    Attack,
+    QuickCast,
     /// Index into `PAD_BUTTONS`
     Button(usize),
+    /// A back button or a direction of the D-pad
+    Key(PadKey),
     /// A wheel section, clockwise from the top
     Wheel(usize),
 }
@@ -581,10 +591,28 @@ impl PadRow {
         match row {
             0 => Self::Preset,
             1 => Self::Hotbar,
+            2 => Self::Attack,
+            3 => Self::QuickCast,
             r if r < PAD_LAYOUT_ROWS + PAD_BUTTONS.len() => Self::Button(r - PAD_LAYOUT_ROWS),
-            r => Self::Wheel(r - PAD_LAYOUT_ROWS - PAD_BUTTONS.len()),
+            r => {
+                let r = r - PAD_LAYOUT_ROWS - PAD_BUTTONS.len();
+                match PadKey::ALL.get(r) {
+                    Some(key) => Self::Key(*key),
+                    None => Self::Wheel(r - PadKey::ALL.len()),
+                }
+            }
         }
     }
+}
+
+/// The list of everything a back button or a direction can do, over the Controller page
+#[derive(Debug, Clone, Copy)]
+struct ActionPicker {
+    key: PadKey,
+    picked: usize,
+    offset: usize,
+    /// Not drawn yet: it opens with the current choice in sight
+    opening: bool,
 }
 
 fn preset_label(pad: &PadButtons) -> &'static str {
@@ -757,6 +785,8 @@ pub(super) struct Settings {
     capturing: Option<HotkeyAction>,
     /// The in-game controller button whose new physical button the next pad press is
     capturing_pad: Option<PadCapture>,
+    /// The Controller page lists what a back button or a direction can do
+    choosing: Option<ActionPicker>,
     /// The picked chat line, being typed
     editing: Option<TextInput>,
     /// What the last key press did, said in the help line until the next move
@@ -775,20 +805,29 @@ impl Settings {
         self.values = Some(Box::new(Loaded::new(now, defaults)));
     }
 
+    /// The Controller page, which a desktop's page list leaves out, on its row `picked`
+    #[cfg(test)]
+    pub fn show_controller(&mut self, picked: usize) {
+        self.turn_to(Page::Controller);
+        self.picked = picked;
+    }
+
     /// The screen closed: values are read again next time, a key or line being changed is dropped
     pub fn leave(&mut self) {
         self.values = None;
         self.capturing = None;
         self.capturing_pad = None;
+        self.choosing = None;
         self.editing = None;
         self.note = None;
     }
 
-    /// Escape: out of a key being set or a line being typed; false when there was none
+    /// Escape: out of a key being set, a list of choices or a line being typed; false when there was none
     pub fn back(&mut self) -> bool {
         self.note = None;
         self.capturing.take().is_some()
             || self.capturing_pad.take().is_some()
+            || self.choosing.take().is_some()
             || self.editing.take().is_some()
     }
 
@@ -911,6 +950,13 @@ impl Settings {
             });
             return (help, vec![Hint::CANCEL]);
         }
+        if let Some(choosing) = self.choosing {
+            let help = format!("What {} does.", choosing.key.name());
+            return (
+                help,
+                vec![Hint::MOVE, Hint::KINDS, action("choose"), Hint::CANCEL],
+            );
+        }
         if self.editing.is_some() {
             let help = format!("Type {}'s line.", LINE_LABELS[self.picked]);
             return (help, vec![action("keep"), Hint::CANCEL]);
@@ -957,7 +1003,13 @@ impl Settings {
         let busy = self.is_capturing() || self.editing.is_some();
         let free = if busy { Keys::default() } else { *keys };
         let pages_w = PAGES_W.min(area.w * 0.3).floor();
-        let turned = self.pages(ui, area, pages_w, &free);
+        // the list of a button's choices has the page keys
+        let page_keys = if self.choosing.is_some() {
+            Keys::default()
+        } else {
+            free
+        };
+        let turned = self.pages(ui, area, pages_w, &page_keys);
         let reset_all = self.reset_row(ui, area, pages_w);
         if let Some(page) = turned {
             // a line being typed is kept, as Enter keeps it
@@ -984,6 +1036,7 @@ impl Settings {
         }
         self.capturing = None;
         self.capturing_pad = None;
+        self.choosing = None;
         self.editing = None;
         self.note = None;
     }
@@ -1274,6 +1327,18 @@ impl Settings {
                  the shoulder's diamond shows."
                     .to_string()
             }
+            PadRow::Attack => {
+                "X with no target locked: attack the nearest, or lock it first and attack on the next press."
+                    .to_string()
+            }
+            PadRow::QuickCast => {
+                "A quick press of an attack skill casts it on the locked target. Hold it to aim by hand."
+                    .to_string()
+            }
+            PadRow::Key(key) if matches!(key, PadKey::M1 | PadKey::M2) => {
+                format!("What the back button {} does.", key.name())
+            }
+            PadRow::Key(key) => format!("What {} does while no window is open.", key.name()),
             PadRow::Button(b) => format!(
                 "{}: change, then press the button for it. The button you take swaps with it.",
                 PAD_BUTTONS[b].role()
@@ -1310,6 +1375,21 @@ impl Settings {
             }
         }
 
+        if reset_all {
+            self.choosing = None;
+        }
+        if let Some(choosing) = &mut self.choosing {
+            if let Some(action) = action_picker(ui, area, keys, choosing) {
+                let key = choosing.key;
+                self.choosing = None;
+                if loaded.now.pad_keys.get(key) != action {
+                    loaded.now.pad_keys.set(key, action);
+                    events.push(GameEvent::PadKeysChanged(loaded.now.pad_keys));
+                }
+            }
+            return;
+        }
+
         let before = self.picked;
         self.picked = frame::step(keys, self.picked, PAD_ROWS);
         if let PadRow::Button(b) = PadRow::of(self.picked)
@@ -1323,10 +1403,13 @@ impl Settings {
 
         let Loaded { now, defaults, .. } = &mut *loaded;
         let (old_pad, old_wheel, old_hotbar) = (now.pad, now.wheel, now.hotbar);
+        let (old_keys, old_combat) = (now.pad_keys, now.combat);
         if reset_all {
             now.pad = defaults.pad;
             now.wheel = defaults.wheel;
             now.hotbar = defaults.hotbar;
+            now.pad_keys = defaults.pad_keys;
+            now.combat = defaults.combat;
         }
         match PadRow::of(self.picked) {
             PadRow::Preset => {
@@ -1347,6 +1430,34 @@ impl Settings {
                 }
                 if keys.remove {
                     now.hotbar = defaults.hotbar;
+                }
+            }
+            PadRow::Attack => {
+                if keys.left || keys.right || keys.enter {
+                    now.combat.x = now.combat.x.other();
+                }
+                if keys.remove {
+                    now.combat.x = defaults.combat.x;
+                }
+            }
+            PadRow::QuickCast => {
+                if keys.left || keys.right || keys.enter {
+                    now.combat.quick_cast ^= true;
+                }
+                if keys.remove {
+                    now.combat.quick_cast = defaults.combat.quick_cast;
+                }
+            }
+            PadRow::Key(key) => {
+                let action = now.pad_keys.get(key);
+                if keys.left || keys.right {
+                    now.pad_keys.set(key, action.step(keys.right));
+                }
+                if keys.enter {
+                    self.choosing = Some(ActionPicker::new(key, action));
+                }
+                if keys.remove {
+                    now.pad_keys.set(key, defaults.pad_keys.get(key));
                 }
             }
             PadRow::Button(b) => {
@@ -1370,33 +1481,33 @@ impl Settings {
             }
         }
 
-        // where each row sits on the unscrolled page: the preset and the hotbar row, the buttons' two columns,
-        // the wheel
+        // where each row sits on the unscrolled page: the layout's rows, the buttons' two columns, the back
+        // buttons and the D-pad, the wheel
         let heading_h = style::line(ui) + 8.0;
         let preset_top = heading_h;
         let buttons_heading = preset_top + PAD_LAYOUT_ROWS as f32 * ROW_H + SECTION_GAP;
         let buttons_top = buttons_heading + heading_h;
-        let wheel_heading = buttons_top + PAD_COLUMN as f32 * ROW_H + SECTION_GAP;
+        let keys_heading = buttons_top + PAD_COLUMN as f32 * ROW_H + SECTION_GAP;
+        let keys_top = keys_heading + heading_h;
+        let wheel_heading = keys_top + PadKey::ALL.len() as f32 * ROW_H + SECTION_GAP;
         let wheel_top = wheel_heading + heading_h;
         let bottom = wheel_top + WHEEL_SLOTS as f32 * ROW_H;
         let col_w = ((area.w - COLUMN_GAP) / 2.0).floor();
+        let full = |top: f32, i: usize, scroll: f32| {
+            Rect::new(area.x, area.y + top + i as f32 * ROW_H - scroll, area.w, ROW_H)
+        };
         let row_rect = |row: usize, scroll: f32| match PadRow::of(row) {
-            PadRow::Preset => Rect::new(area.x, area.y + preset_top - scroll, area.w, ROW_H),
-            PadRow::Hotbar => {
-                Rect::new(area.x, area.y + preset_top + ROW_H - scroll, area.w, ROW_H)
+            PadRow::Preset | PadRow::Hotbar | PadRow::Attack | PadRow::QuickCast => {
+                full(preset_top, row, scroll)
             }
+            PadRow::Key(key) => full(keys_top, key as usize, scroll),
             PadRow::Button(b) => Rect::new(
                 area.x + (b / PAD_COLUMN) as f32 * (col_w + COLUMN_GAP),
                 area.y + buttons_top + (b % PAD_COLUMN) as f32 * ROW_H - scroll,
                 col_w,
                 ROW_H,
             ),
-            PadRow::Wheel(w) => Rect::new(
-                area.x,
-                area.y + wheel_top + w as f32 * ROW_H - scroll,
-                area.w,
-                ROW_H,
-            ),
+            PadRow::Wheel(w) => full(wheel_top, w, scroll),
         };
 
         self.scroll += frame::wheel_step(ui, area) as f32 * ROW_H * 2.0;
@@ -1417,6 +1528,7 @@ impl Settings {
         for (top, heading) in [
             (0.0, "Layout"),
             (buttons_heading, "Buttons"),
+            (keys_heading, "Back buttons and D-pad"),
             (wheel_heading, "Wheel"),
         ] {
             let r = Rect::new(area.x, area.y + top - scroll, area.w, heading_h);
@@ -1443,6 +1555,31 @@ impl Settings {
                     style::text(ui, rect.x + ROW_TEXT, baseline, "Hotbar row", style::TEXT);
                     value(ui, rect, Shown::Choice(now.hotbar.label()))
                 }
+                PadRow::Attack => {
+                    let name = "X with no target";
+                    style::text(ui, rect.x + ROW_TEXT, baseline, name, style::TEXT);
+                    value(ui, rect, Shown::Choice(now.combat.x.label()))
+                }
+                PadRow::QuickCast => {
+                    let name = "Quick cast on the target";
+                    style::text(ui, rect.x + ROW_TEXT, baseline, name, style::TEXT);
+                    value(ui, rect, Shown::Toggle(now.combat.quick_cast))
+                }
+                PadRow::Key(key) => {
+                    // the choice is too long for a stepper's box: a tap opens the list
+                    let name = key.name();
+                    style::text(ui, rect.x + ROW_TEXT, baseline, name, style::TEXT);
+                    let room = rect.w - ROW_TEXT - style::measure(ui, name) - 24.0;
+                    let label = style::fit(ui, &now.pad_keys.get(key).label(), room.max(0.0));
+                    let right = rect.x + rect.w - 8.0;
+                    let color = if now.pad_keys.get(key) == defaults.pad_keys.get(key) {
+                        style::TEXT
+                    } else {
+                        style::ACCENT
+                    };
+                    style::text_right(ui, right, baseline, &label, color);
+                    Tap::None
+                }
                 PadRow::Button(b) => {
                     let button = PAD_BUTTONS[b];
                     let physical = now.pad.physical(button);
@@ -1452,8 +1589,11 @@ impl Settings {
                     } else {
                         style::ACCENT
                     };
-                    style::text(ui, rect.x + ROW_TEXT, baseline, button.role(), color);
                     let right = rect.x + rect.w - 8.0;
+                    let x = rect.x + ROW_TEXT;
+                    let cap_w = style::key_cap_width(ui, physical.name());
+                    let role = style::fit(ui, button.role(), right - cap_w - 6.0 - x);
+                    style::text(ui, x, baseline, &role, color);
                     if self.capturing_pad.is_some_and(|c| c.button == button) {
                         style::text_right(ui, right, baseline, "press a button", style::ACCENT);
                     } else {
@@ -1484,6 +1624,11 @@ impl Settings {
                 (PadRow::Hotbar, Tap::Change(how)) => {
                     now.hotbar = now.hotbar.step(how != Change::Prev);
                 }
+                (PadRow::Attack, Tap::Change(_)) => now.combat.x = now.combat.x.other(),
+                (PadRow::QuickCast, Tap::Change(_)) => now.combat.quick_cast ^= true,
+                (PadRow::Key(key), _) => {
+                    self.choosing = Some(ActionPicker::new(key, now.pad_keys.get(key)));
+                }
                 (PadRow::Button(b), _) => self.start_pad_capture(PAD_BUTTONS[b], now_ms),
                 (PadRow::Wheel(w), Tap::Change(how)) => now.wheel.step(w, how != Change::Prev),
                 _ => {}
@@ -1498,6 +1643,12 @@ impl Settings {
         }
         if now.hotbar != old_hotbar {
             events.push(GameEvent::PadHotbarChanged(now.hotbar));
+        }
+        if now.pad_keys != old_keys {
+            events.push(GameEvent::PadKeysChanged(now.pad_keys));
+        }
+        if now.combat != old_combat {
+            events.push(GameEvent::PadCombatChanged(now.combat));
         }
     }
 
@@ -1599,6 +1750,73 @@ impl Settings {
         self.editing = Some(input);
         self.note = None;
     }
+}
+
+impl ActionPicker {
+    fn new(key: PadKey, current: PadAction) -> Self {
+        Self {
+            key,
+            picked: PadAction::all().position(|a| a == current).unwrap_or(0),
+            offset: 0,
+            opening: true,
+        }
+    }
+}
+
+/// The first choice of the kind after the picked one's (`forward`) or before it, wrapping round
+fn step_kind(choices: &[PadAction], picked: usize, forward: bool) -> usize {
+    let starts = |i: &usize| choices[*i].starts_group();
+    if forward {
+        (picked + 1..choices.len()).find(starts).unwrap_or(0)
+    } else {
+        (0..picked)
+            .rev()
+            .find(starts)
+            .or_else(|| (0..choices.len()).rev().find(starts))
+            .unwrap_or(0)
+    }
+}
+
+/// The list of a button's choices; the one Enter or a tap takes
+fn action_picker(
+    ui: &mut UiFrame,
+    area: Rect,
+    keys: &Keys,
+    picker: &mut ActionPicker,
+) -> Option<PadAction> {
+    let choices: Vec<PadAction> = PadAction::all().collect();
+    let before = picker.picked;
+    picker.picked = frame::step(keys, picker.picked, choices.len());
+    if keys.next_tab || keys.prev_tab {
+        picker.picked = step_kind(&choices, picker.picked, keys.next_tab);
+    }
+    let y = frame::section(ui, area.x, area.y, area.w, picker.key.name());
+    let list = Rect::new(area.x, y, area.w, (area.y + area.h - y).max(0.0));
+    let visible = (list.h / ROW_H).floor() as usize;
+    let follow = std::mem::take(&mut picker.opening) || picker.picked != before;
+    frame::scroll(
+        ui,
+        list,
+        &mut picker.offset,
+        picker.picked,
+        choices.len(),
+        visible,
+        follow,
+    );
+    let mut taken = keys.enter.then(|| choices[picker.picked]);
+    for slot in 0..visible.min(choices.len().saturating_sub(picker.offset)) {
+        let i = picker.offset + slot;
+        let rect = Rect::new(list.x, list.y + slot as f32 * ROW_H, list.w, ROW_H);
+        let id = WidgetId(ROW_BASE_ID + slot as u32);
+        let resp = frame::row(ui, id, rect, i == picker.picked);
+        let baseline = frame::row_baseline(ui, rect);
+        let label = choices[i].label();
+        style::text(ui, rect.x + ROW_TEXT, baseline, &label, style::TEXT);
+        if resp.clicked() {
+            taken = Some(choices[i]);
+        }
+    }
+    taken
 }
 
 /// One action back to its default key, swapped with whichever action had it
@@ -1994,9 +2212,67 @@ mod tests {
     }
 
     #[test]
-    fn a_wheel_entry_steps_and_del_puts_its_default_back() {
+    fn x_and_quick_cast_flip_and_del_puts_their_defaults_back() {
+        use nostalre_game::pad::PadAttack;
+        let mut s = on_page(Page::Controller);
+        s.picked = 2;
+        assert_eq!(PadRow::of(s.picked), PadRow::Attack);
+        let mut last = |s: &mut Settings, keys| match frame_on(s, keys, |_| {}).as_slice() {
+            [GameEvent::PadCombatChanged(combat)] => *combat,
+            events => panic!("{events:?}"),
+        };
+        assert_eq!(last(&mut s, enter()).x, PadAttack::LockFirst);
+        s.picked = 3;
+        assert!(last(&mut s, press(|k| k.right = true)).quick_cast);
+        let back = last(&mut s, press(|k| k.remove = true));
+        assert_eq!((back.x, back.quick_cast), (PadAttack::LockFirst, false));
+    }
+
+    #[test]
+    fn enter_on_a_back_button_lists_what_it_can_do_and_takes_the_pick() {
         let mut s = on_page(Page::Controller);
         s.picked = PAD_LAYOUT_ROWS + PAD_BUTTONS.len();
+        assert_eq!(PadRow::of(s.picked), PadRow::Key(PadKey::M1));
+        assert!(frame_on(&mut s, enter(), |_| {}).is_empty());
+        // on the current choice; the page keys jump to the next kind, not to the next settings page
+        let current = PadKeys::default().get(PadKey::M1);
+        let at = |s: &Settings| {
+            let picked = s.choosing.expect("the list is up").picked;
+            PadAction::all().nth(picked).unwrap()
+        };
+        assert_eq!(at(&s), current);
+        frame_on(&mut s, press(|k| k.next_tab = true), |_| {});
+        assert_eq!(s.page, Page::Controller);
+        assert_eq!(at(&s), PadAction::Say(0));
+        frame_on(&mut s, press(|k| k.down = true), |_| {});
+        let events = frame_on(&mut s, enter(), |_| {});
+        let [GameEvent::PadKeysChanged(keys)] = events.as_slice() else {
+            panic!("{events:?}");
+        };
+        assert_eq!(keys.get(PadKey::M1), PadAction::Say(1));
+        assert!(s.choosing.is_none());
+        // Escape leaves the list, not the page
+        frame_on(&mut s, enter(), |_| {});
+        assert!(s.back());
+        assert!(s.choosing.is_none() && !s.back());
+    }
+
+    #[test]
+    fn a_direction_steps_through_its_choices() {
+        let mut s = on_page(Page::Controller);
+        s.picked = PAD_LAYOUT_ROWS + PAD_BUTTONS.len() + PadKey::Right as usize;
+        let events = frame_on(&mut s, press(|k| k.right = true), |_| {});
+        let [GameEvent::PadKeysChanged(keys)] = events.as_slice() else {
+            panic!("{events:?}");
+        };
+        assert_eq!(keys.get(PadKey::Right), PadAction::NextTarget.step(true));
+        assert_eq!(keys.get(PadKey::Left), PadAction::PreviousTarget);
+    }
+
+    #[test]
+    fn a_wheel_entry_steps_and_del_puts_its_default_back() {
+        let mut s = on_page(Page::Controller);
+        s.picked = PAD_LAYOUT_ROWS + PAD_BUTTONS.len() + PadKey::ALL.len();
         assert_eq!(PadRow::of(s.picked), PadRow::Wheel(0));
         let events = frame_on(&mut s, press(|k| k.right = true), |_| {});
         let [GameEvent::PadWheelChanged(wheel)] = events.as_slice() else {
