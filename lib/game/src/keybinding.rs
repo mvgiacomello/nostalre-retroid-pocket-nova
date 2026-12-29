@@ -297,9 +297,13 @@ impl KeyBindings {
             .map(|(a, _)| *a)
     }
 
+    /// The actions a saved file does not know yet, on their default keys. One whose key the player gave another
+    /// action has none: which of two a key means would be left to chance
     pub fn fill_missing_from_defaults(&mut self) {
         for (action, chord) in Self::defaults().map {
-            self.map.entry(action).or_insert(chord);
+            if self.action_for(&chord).is_none() {
+                self.map.entry(action).or_insert(chord);
+            }
         }
     }
 }
@@ -336,6 +340,24 @@ impl EmotionKeys {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_actions_default_does_not_take_a_key_the_player_uses() {
+        let ctrl_m = KeyChord::new("KeyM", false, true, false);
+        let mut saved = KeyBindings::defaults();
+        saved.map.remove(&HotkeyAction::ToggleCommands);
+        saved.set(HotkeyAction::ToggleQuest, ctrl_m.clone());
+        saved.fill_missing_from_defaults();
+        assert_eq!(saved.action_for(&ctrl_m), Some(HotkeyAction::ToggleQuest));
+        assert_eq!(saved.get(HotkeyAction::ToggleCommands), None);
+
+        saved.set(
+            HotkeyAction::ToggleQuest,
+            KeyChord::new("KeyU", true, false, false),
+        );
+        saved.fill_missing_from_defaults();
+        assert_eq!(saved.get(HotkeyAction::ToggleCommands), Some(&ctrl_m));
+    }
 
     #[test]
     fn defaults_lookup_conflict_and_reserved() {
