@@ -113,6 +113,24 @@ pub fn text_bold(ui: &mut UiFrame, x: f32, baseline: f32, content: &str, color: 
     outlined(ui, x, baseline, &bold(content), color);
 }
 
+/// Text whose outline fades with it (`color`'s alpha): for text that fades in and out
+pub fn text_fading(
+    ui: &mut UiFrame,
+    x: f32,
+    baseline: f32,
+    content: &str,
+    color: [f32; 4],
+    bold_face: bool,
+) {
+    let glyphs = if bold_face {
+        bold(content)
+    } else {
+        hud(content)
+    };
+    let outline = TextOutline::cross(faded(SHADOW, SHADOW[3] * color[3]));
+    ui.text_with_outline(x, baseline, &glyphs, color, &outline);
+}
+
 pub fn measure(ui: &UiFrame, content: &str) -> f32 {
     ui.atlas.measure_text(&hud(content))
 }
@@ -296,16 +314,23 @@ pub fn switch(ui: &mut UiFrame, x: f32, top: f32, h: f32, on: bool) -> f32 {
 
 /// A key's label in a rounded frame, as the menu's hints show them; returns its width
 pub fn key_cap(ui: &mut UiFrame, x: f32, top: f32, label: &str) -> f32 {
+    key_cap_fading(ui, x, top, label, 1.0)
+}
+
+/// A key cap at `alpha`, fading in or out
+pub fn key_cap_fading(ui: &mut UiFrame, x: f32, top: f32, label: &str, alpha: f32) -> f32 {
     let h = line(ui) - 2.0;
     let w = key_cap_width(ui, label);
     let r = (h * 0.5).floor();
-    push_white(ui, draw::rounded_rect(x, top + 1.0, w, h, r, KEY_RING));
+    let ring = faded(KEY_RING, KEY_RING[3] * alpha);
+    let fill = faded(SLOT_BG, SLOT_BG[3] * alpha);
+    push_white(ui, draw::rounded_rect(x, top + 1.0, w, h, r, ring));
     push_white(
         ui,
-        draw::rounded_rect(x + 1.0, top + 2.0, w - 2.0, h - 2.0, r - 1.0, SLOT_BG),
+        draw::rounded_rect(x + 1.0, top + 2.0, w - 2.0, h - 2.0, r - 1.0, fill),
     );
     let tx = x + ((w - measure_bold(ui, label)) / 2.0).floor();
-    text_bold(ui, tx, baseline(ui, top), label, TEXT);
+    text_fading(ui, tx, baseline(ui, top), label, faded(TEXT, alpha), true);
     w
 }
 
@@ -461,15 +486,16 @@ pub fn pill_width(ui: &UiFrame, content: &str) -> f32 {
 /// A skill or item slot: a dark, see-through button lit a little from above, a faint border that
 /// lights up on hover
 pub fn slot(ui: &mut UiFrame, r: Rect, hovered: bool) {
-    let border = if hovered {
-        SLOT_BORDER_HOVER
-    } else {
-        SLOT_BORDER
-    };
-    push_white(
-        ui,
-        draw::rounded_rect(r.x, r.y, r.w, r.h, SLOT_RADIUS, border),
-    );
+    slot_rounded(ui, r, SLOT_RADIUS, if hovered { 1.0 } else { 0.0 });
+}
+
+/// [`slot`] with its corners rounded by `radius`, up to a circle; `lit` (0 to 1) brightens the border
+pub fn slot_rounded(ui: &mut UiFrame, r: Rect, radius: f32, lit: f32) {
+    let radius = radius.min(r.w * 0.5).min(r.h * 0.5);
+    let lit = lit.clamp(0.0, 1.0);
+    let border =
+        std::array::from_fn(|i| SLOT_BORDER[i] + (SLOT_BORDER_HOVER[i] - SLOT_BORDER[i]) * lit);
+    push_white(ui, draw::rounded_rect(r.x, r.y, r.w, r.h, radius, border));
     push_white(
         ui,
         draw::rounded_rect_vgrad(
@@ -477,21 +503,42 @@ pub fn slot(ui: &mut UiFrame, r: Rect, hovered: bool) {
             r.y + 1.0,
             r.w - 2.0,
             r.h - 2.0,
-            SLOT_RADIUS - 1.0,
+            (radius - 1.0).max(0.0),
             SLOT_TOP,
             SLOT_BG,
         ),
     );
-    push_quad(
-        ui,
-        draw::quad_vertices(
-            r.x + SLOT_RADIUS,
-            r.y + 1.0,
-            r.w - 2.0 * SLOT_RADIUS,
-            1.0,
-            SLOT_GLOSS,
-        ),
-    );
+    let gloss = r.w - 2.0 * radius.max(SLOT_RADIUS);
+    if gloss > 0.0 {
+        push_quad(
+            ui,
+            draw::quad_vertices(
+                r.x + radius.max(SLOT_RADIUS),
+                r.y + 1.0,
+                gloss,
+                1.0,
+                SLOT_GLOSS,
+            ),
+        );
+    }
+}
+
+/// A short label in a pill: lit in the HUD's picked blue, or dark
+pub fn tag(ui: &mut UiFrame, centre: f32, top: f32, content: &str, lit: bool) {
+    let h = tag_height(ui);
+    let w = measure_bold(ui, content) + 2.0 * PILL_PAD;
+    let x = (centre - w * 0.5).floor();
+    let (fill, color) = if lit {
+        (PICKED, TEXT)
+    } else {
+        (shade(0.6), DIM)
+    };
+    push_white(ui, draw::rounded_rect(x, top, w, h, h * 0.5, fill));
+    text_bold(ui, x + PILL_PAD, baseline(ui, top - 1.0), content, color);
+}
+
+pub fn tag_height(ui: &UiFrame) -> f32 {
+    line(ui) - 2.0
 }
 
 /// The pale part of a bar that shows what was just lost: it holds a moment, then drains to the value

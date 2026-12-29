@@ -65,6 +65,9 @@ pub enum GameEvent {
     ServerTick {
         server_tick: u32,
         local_send_time_ms: u32,
+        /// When the network thread got the reply, so a reply the game reads late (the app off screen) still
+        /// measures the round trip, not the wait
+        local_recv_time_ms: u32,
     },
     Disconnected(String),
     RequestLogin {
@@ -457,7 +460,9 @@ pub enum GameEvent {
         skill: SkillEnum,
         delay_ms: u32,
     },
+    /// `EFST_POSTDELAY` on `gid`: the server sends it for every caster in view.
     AfterCastDelay {
+        gid: u32,
         delay_ms: u32,
     },
     SkillDamage {
@@ -786,6 +791,46 @@ pub enum GameEvent {
     RequestUseItem {
         index: u16,
     },
+    /// A selection box's choice picked in the desktop window: asked again, as kRO asks (msgstringtable 3975)
+    AskUsePackageItem {
+        index: u16,
+        box_id: u32,
+        group: u32,
+        name: String,
+    },
+    /// A selection box opened on its choice `group` (CZ_USE_PACKAGEITEM, 0x0baf): the server takes the box and gives
+    /// what its item_packages.yml lists under that number, with no answer of its own
+    RequestUsePackageItem {
+        index: u16,
+        box_id: u32,
+        group: u32,
+    },
+    /// An upgrade package used (its script's `laphine_upgrade()`, ZC_RANDOM_UPGRADE_ITEM_UI_OPEN 0x0ab4): the server
+    /// waits for the item to upgrade, and takes no other action of the player's until the window closes
+    UpgradeWindowOpened {
+        package_id: u32,
+    },
+    /// The server's answer to an upgrade (ZC_ACK_RANDOM_UPGRADE_ITEM 0x0ab7). On success it has already taken one
+    /// package and sent the item back upgraded; on failure it took nothing
+    UpgradeAnswered {
+        failed: bool,
+    },
+    /// The server shows an item it just changed (ZC_CHANGE_ITEM_OPTION 0x0b43, after an upgrade): kRO's client opens
+    /// its description. The item itself came in the inventory update before it
+    ItemPreviewed {
+        index: u16,
+    },
+    /// An item picked in the upgrade window: asked again before the package is spent
+    AskUpgradeItem {
+        index: u16,
+        package_id: u32,
+        name: String,
+    },
+    /// Upgrade the bag's item at `index` with the package (CZ_REQ_RANDOM_UPGRADE_ITEM 0x0ab6)
+    RequestUpgradeItem {
+        index: u16,
+        package_id: u32,
+    },
     RequestEquipItem {
         index: u16,
         location: u32,
@@ -1053,6 +1098,9 @@ pub enum GameEvent {
         sub_y: u8,
         count: i16,
         is_falling: bool,
+        /// The pillar it drops with (0x0add's `dropeffectmode`, when `showdropeffect` is set): see
+        /// `kro_classes::drop_pillar_effect`
+        drop_effect: Option<u16>,
     },
     FloorItemDisappeared {
         id: u32,
@@ -1281,6 +1329,12 @@ pub enum GameEvent {
     ToggleHotkeyConfig,
     /// The menu's Keys page: every binding, after one changed
     KeyBindingsChanged(Box<crate::keybinding::KeyBindings>),
+    /// The Controller page: the button layout, after one button moved
+    PadButtonsChanged(crate::pad::PadButtons),
+    /// The Controller page: the wheel's entries, after one changed
+    PadWheelChanged(crate::pad::PadWheel),
+    /// The Controller page: how the hotbar row shows
+    PadHotbarChanged(crate::pad::PadHotbar),
     /// Graphic Options' "Frameless HUD" box (`docs/nostalre-hud.md`)
     HudLayoutChanged {
         layout: crate::display::HudLayout,

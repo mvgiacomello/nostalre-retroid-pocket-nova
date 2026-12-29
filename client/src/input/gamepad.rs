@@ -4,12 +4,17 @@
 //! button use a hotbar slot, in one of three sets (Select+L1/R1). The camera is ours (the design canvas,
 //! "Camera on controller and touch"): L2/R2 turn it, with Select held they tilt it, Select+Up/Down zooms, R3
 //! puts the starting view back. L3 sits down or stands up. Start is Enter, Select+Start Escape, the D-pad alone
-//! the arrow keys. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`).
+//! the arrow keys. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`). Select held
+//! alone opens the wheel: the right stick picks one of eight entries, letting Select go opens it
+//! (`gamepad_wheel`).
+//!
+//! Those are the in-game buttons: the Controller page can move them to other physical buttons
+//! (`nostalre_game::pad::PadButtons`), the D-pad and the sticks excepted.
 //!
 //! Buttons arrive as key events carrying the Android keycode; sticks, the D-pad hat and the triggers as
 //! DeviceEvent::Motion (vendor/winit). Android only for now.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
@@ -19,6 +24,7 @@ use winit::keyboard::{Key, KeyCode, NativeKey, PhysicalKey};
 use winit::window::WindowId;
 
 use crate::App;
+use crate::ui::escape::escape_would_close;
 use models::enums::skill_enums::SkillEnum;
 use nostalre_game::aim::{
     AimInput, AimTarget, aim_candidate, aim_dir, aim_target, buff_candidate, buff_target,
@@ -27,16 +33,20 @@ use nostalre_game::app_state::AppState;
 use nostalre_game::cursor::PendingSkillTarget;
 use nostalre_game::entity::{EntityState, EntityType};
 use nostalre_game::entity_collection::TALK_RANGE;
-use nostalre_game::hotkey::{PAD_SET_SLOTS, PAD_SETS};
+use nostalre_game::hotkey::{PAD_SETS, pad_slot};
 use nostalre_game::keybinding::HotkeyAction;
+use nostalre_game::pad::{PadButton, PadButtons, WHEEL_SLOTS, wheel_slot};
 use nostalre_game::targeting::{TargetClass, revives_corpse, skill_target_class};
 use nostalre_renderer::camera::CameraControl;
+use nostalre_ui_component::game::hotkey_bar::PadBarView;
 
 /// Stick values within this are rest (roBrowser joyDeadline).
 const DEADZONE: f32 = 0.1;
 /// Cursor speed at full tilt, logical pixels per second: four times roBrowser's (joySense 25), for a handheld's
 /// screen at 150%
 const CURSOR_SPEED: f32 = 1000.0;
+/// The right stick in the menu at full tilt: rows of text scrolled a second
+const SCROLL_ROWS_PER_SEC: f32 = 12.0;
 /// Cells ahead the walk aims at full tilt; a partial tilt aims shorter.
 const WALK_REACH: f32 = 3.0;
 /// A walk request is repeated at least this often while the stick is held (the server walks one cell each
@@ -53,6 +63,8 @@ const ZOOM_NOTCHES_PER_SEC: f32 = 6.0;
 const TRIGGER_REST: f32 = 0.05;
 /// The camera readout stays this long after the camera stops moving, seconds
 const READOUT_LINGER: f32 = 1.0;
+/// Select held alone this long opens the wheel; a quicker press with another button stays a chord
+const WHEEL_DELAY: Duration = Duration::from_millis(250);
 
 /// Android axis ids (MotionEvent.AXIS_*), as vendor/winit reports them.
 mod axis {
@@ -88,24 +100,41 @@ pub(crate) enum Button {
     Right,
 }
 
-impl Button {
-    /// Android KeyEvent.KEYCODE_BUTTON_* / KEYCODE_DPAD_*.
-    fn from_android(code: u32) -> Option<Self> {
-        Some(match code {
-            96 => Self::A,
-            97 => Self::B,
-            99 => Self::X,
-            100 => Self::Y,
-            102 => Self::L1,
-            103 => Self::R1,
-            104 => Self::L2,
-            105 => Self::R2,
-            106 => Self::L3,
-            107 => Self::R3,
-            108 => Self::Start,
-            109 => Self::Select,
-            _ => return None,
-        })
+/// The physical button an Android KeyEvent.KEYCODE_BUTTON_* is
+fn from_android(code: u32) -> Option<PadButton> {
+    Some(match code {
+        96 => PadButton::A,
+        97 => PadButton::B,
+        99 => PadButton::X,
+        100 => PadButton::Y,
+        102 => PadButton::L1,
+        103 => PadButton::R1,
+        104 => PadButton::L2,
+        105 => PadButton::R2,
+        106 => PadButton::L3,
+        107 => PadButton::R3,
+        108 => PadButton::Start,
+        109 => PadButton::Select,
+        _ => return None,
+    })
+}
+
+impl From<PadButton> for Button {
+    fn from(button: PadButton) -> Self {
+        match button {
+            PadButton::A => Self::A,
+            PadButton::B => Self::B,
+            PadButton::X => Self::X,
+            PadButton::Y => Self::Y,
+            PadButton::L1 => Self::L1,
+            PadButton::R1 => Self::R1,
+            PadButton::L2 => Self::L2,
+            PadButton::R2 => Self::R2,
+            PadButton::L3 => Self::L3,
+            PadButton::R3 => Self::R3,
+            PadButton::Start => Self::Start,
+            PadButton::Select => Self::Select,
+        }
     }
 }
 
@@ -117,6 +146,17 @@ enum Group {
     L1R1,
 }
 
+impl Group {
+    /// Its place in a set, as the HUD's row shows the groups
+    fn index(self) -> usize {
+        match self {
+            Group::L1 => 0,
+            Group::L1R1 => 1,
+            Group::R1 => 2,
+        }
+    }
+}
+
 /// A set's twelve slots, in the order of the HUD: L1's four, L1+R1's, R1's, each Y, X, B, A
 fn hotbar_slot(group: Group, face: Button, set: u8) -> Option<usize> {
     let face = match face {
@@ -126,12 +166,7 @@ fn hotbar_slot(group: Group, face: Button, set: u8) -> Option<usize> {
         Button::A => 3,
         _ => return None,
     };
-    let group = match group {
-        Group::L1 => 0,
-        Group::L1R1 => 1,
-        Group::R1 => 2,
-    };
-    Some(PAD_SET_SLOTS * set as usize + 4 * group + face)
+    Some(pad_slot(set, group.index(), face))
 }
 
 /// Octant 0..8 of a direction, for "walk again when the direction turns".
@@ -158,6 +193,26 @@ fn dead(v: f32) -> f32 {
 
 #[derive(Default)]
 pub(crate) struct Gamepad {
+    /// Which in-game button each physical one is
+    buttons: PadButtons,
+    /// The in-game button each physical button held went down as: its release lets go of that one, also
+    /// when the layout changed in between
+    down: HashMap<PadButton, Button>,
+    /// The Controller page waits for a button: the next press is its, not the game's
+    capturing: bool,
+    /// The press it waited for, handed over next frame
+    captured: Option<PadButton>,
+    /// Pressed for the Controller page and not let go yet: no in-game press until it is (a trigger's axis
+    /// keeps reporting)
+    swallowed: HashSet<PadButton>,
+    /// When Select went down with no other button; `None` once another joins it (a chord) or it is let go
+    select_alone: Option<Instant>,
+    /// The wheel is open, with the entry the right stick last pointed at
+    wheel: Option<Option<usize>>,
+    /// The wheel's icons were loaded (the first time Select went down alone)
+    wheel_icons: bool,
+    /// The wheel was open as this frame began: a button pressed with Select now backs out of it
+    wheel_was_open: bool,
     held: HashSet<Button>,
     /// Pressed since the last frame, in order.
     fresh: Vec<Button>,
@@ -174,6 +229,8 @@ pub(crate) struct Gamepad {
     last_frame: Option<Instant>,
     /// The pad drives the cursor from here (logical px), seeded from the mouse position.
     cursor: Option<(f32, f32)>,
+    /// The part of a row the right stick has scrolled the menu's text by, not handed over yet
+    scroll_carry: f32,
     /// Pressed while the menu was open: the menu's keys, so their release is not a click.
     menu_presses: HashSet<Button>,
     /// A hotbar press from the pad may have armed a skill: aim it with the right stick once it waits
@@ -191,10 +248,36 @@ pub(crate) struct Gamepad {
 }
 
 impl Gamepad {
+    pub(crate) fn new(buttons: PadButtons) -> Self {
+        Self {
+            buttons,
+            ..Self::default()
+        }
+    }
+
+    /// The Controller page moved a button: presses from now on go by `buttons`
+    pub(crate) fn set_buttons(&mut self, buttons: PadButtons) {
+        self.buttons = buttons;
+    }
+
+    pub(crate) fn buttons(&self) -> PadButtons {
+        self.buttons
+    }
+
     /// A controller button: noted for the next frame. False for anything else (keyboards keep their keys).
     pub(crate) fn key(&mut self, event: &KeyEvent) -> bool {
         let button = match (&event.logical_key, event.physical_key) {
-            (Key::Unidentified(NativeKey::Android(code)), _) => Button::from_android(*code),
+            (Key::Unidentified(NativeKey::Android(code)), _) => {
+                let Some(physical) = from_android(*code) else {
+                    return false;
+                };
+                match event.state {
+                    ElementState::Pressed if !event.repeat => self.press_physical(physical),
+                    ElementState::Pressed => {}
+                    ElementState::Released => self.release_physical(physical),
+                }
+                return true;
+            }
             (_, PhysicalKey::Code(code)) => self.arrow(code, event.state),
             _ => None,
         };
@@ -220,7 +303,8 @@ impl Gamepad {
             _ => return None,
         };
         let held = |b| self.held.contains(&b);
-        (held(Button::Select) || (state == ElementState::Released && held(button))).then_some(button)
+        (held(Button::Select) || (state == ElementState::Released && held(button)))
+            .then_some(button)
     }
 
     pub(crate) fn axis(&mut self, id: u32, value: f64) {
@@ -239,15 +323,100 @@ impl Gamepad {
             }
             // triggers that only report an axis still work as L2/R2
             axis::LTRIGGER | axis::BRAKE => {
-                let v = self.axes[axis::LTRIGGER as usize].max(self.axes[axis::BRAKE as usize]);
-                self.set_held(Button::L2, v > 0.5);
+                let down = self.analog(PadButton::L2) > 0.5;
+                self.set_physical(PadButton::L2, down);
             }
             axis::RTRIGGER | axis::GAS => {
-                let v = self.axes[axis::RTRIGGER as usize].max(self.axes[axis::GAS as usize]);
-                self.set_held(Button::R2, v > 0.5);
+                let down = self.analog(PadButton::R2) > 0.5;
+                self.set_physical(PadButton::R2, down);
             }
             _ => {}
         }
+    }
+
+    /// A physical button went down: the in-game button it is, or the Controller page's press
+    fn press_physical(&mut self, physical: PadButton) {
+        if self.swallowed.contains(&physical) || self.down.contains_key(&physical) {
+            return;
+        }
+        if self.capturing {
+            self.swallowed.insert(physical);
+            self.captured = Some(physical);
+            return;
+        }
+        let button = Button::from(self.buttons.logical(physical));
+        self.down.insert(physical, button);
+        self.press(button);
+    }
+
+    fn release_physical(&mut self, physical: PadButton) {
+        self.swallowed.remove(&physical);
+        if let Some(button) = self.down.remove(&physical) {
+            self.release(button);
+        }
+    }
+
+    fn set_physical(&mut self, physical: PadButton, down: bool) {
+        if down {
+            self.press_physical(physical)
+        } else {
+            self.release_physical(physical)
+        }
+    }
+
+    /// How far a physical trigger is pressed by its axes, 0 for a button that has none
+    fn analog(&self, physical: PadButton) -> f32 {
+        let (a, b) = match physical {
+            PadButton::L2 => (axis::LTRIGGER, axis::BRAKE),
+            PadButton::R2 => (axis::RTRIGGER, axis::GAS),
+            _ => return 0.0,
+        };
+        self.axes[a as usize].max(self.axes[b as usize])
+    }
+
+    /// The wheel this frame: Select held alone for `WHEEL_DELAY` opens it while `allowed`, the right stick
+    /// picks an entry (kept when the stick goes back to the middle). Another button pressed with Select is a
+    /// chord as before and closes it unused, so B backs out. Returns the entry picked when Select is let go
+    fn wheel_frame(&mut self, now: Instant, allowed: bool) -> Option<usize> {
+        for &button in &self.fresh {
+            if button == Button::Select {
+                self.select_alone = (self.held.len() == 1).then_some(now);
+            } else {
+                self.select_alone = None;
+                self.wheel = None;
+            }
+        }
+        if self.released.contains(&Button::Select) || !self.held.contains(&Button::Select) {
+            self.select_alone = None;
+            return self.wheel.take().flatten().filter(|_| allowed);
+        }
+        if !allowed {
+            self.wheel = None;
+        } else if self.wheel.is_none()
+            && self.held.len() == 1
+            && self
+                .select_alone
+                .is_some_and(|at| now.duration_since(at) >= WHEEL_DELAY)
+        {
+            self.wheel = Some(None);
+        }
+        let (x, y) = self.stick(axis::Z, axis::RZ);
+        if let Some(picked) = &mut self.wheel
+            && let Some(slot) = wheel_slot(x, y)
+        {
+            *picked = Some(slot);
+        }
+        None
+    }
+
+    /// The Controller page waits for a button (`Menu::is_capturing_pad`), set each frame
+    pub(crate) fn set_capturing(&mut self, capturing: bool) {
+        self.capturing = capturing;
+    }
+
+    /// The press the Controller page waited for, once
+    pub(crate) fn take_captured(&mut self) -> Option<PadButton> {
+        self.captured.take()
     }
 
     fn press(&mut self, button: Button) {
@@ -268,6 +437,20 @@ impl Gamepad {
         } else {
             self.release(button)
         }
+    }
+
+    /// Under the loading screen: the presses since the last frame are dropped, and so is their release (no
+    /// click let go that never went down); the releases wait for `take_releases`
+    fn cover(&mut self) {
+        self.walk = None;
+        self.menu_presses.extend(self.fresh.drain(..));
+    }
+
+    /// The buttons let go since the last frame whose release is a click's: not the menu's keys
+    fn take_releases(&mut self) -> Vec<Button> {
+        let mut released = std::mem::take(&mut self.released);
+        released.retain(|button| !self.menu_presses.remove(button));
+        released
     }
 
     /// Select held this frame: still down, or let go since the last one (a quick Select+D-pad press can start
@@ -300,13 +483,14 @@ impl Gamepad {
         }
     }
 
-    /// How far a trigger is pressed, 0 to 1: its axis, or all the way for one that only sends a button
+    /// How far the in-game L2 or R2 is pressed, 0 to 1: the axis of the trigger it is on, or all the way for
+    /// one that only sends a button (also a trigger moved onto a shoulder or a face button)
     fn trigger(&self, button: Button) -> f32 {
-        let (a, b) = match button {
-            Button::L2 => (axis::LTRIGGER, axis::BRAKE),
-            _ => (axis::RTRIGGER, axis::GAS),
+        let logical = match button {
+            Button::L2 => PadButton::L2,
+            _ => PadButton::R2,
         };
-        let analog = self.axes[a as usize].max(self.axes[b as usize]);
+        let analog = self.analog(self.buttons.physical(logical));
         if analog > TRIGGER_REST {
             analog.min(1.0)
         } else if self.held.contains(&button) {
@@ -314,6 +498,19 @@ impl Gamepad {
         } else {
             0.0
         }
+    }
+
+    /// Whole rows the right stick's `y` scrolls the menu's text by over `dt`, by the tilt squared like the
+    /// cursor; what is left of a row is kept for the next frame
+    fn menu_scroll(&mut self, y: f32, dt: f32) -> i32 {
+        if y == 0.0 {
+            self.scroll_carry = 0.0;
+            return 0;
+        }
+        self.scroll_carry += y * y.abs() * SCROLL_ROWS_PER_SEC * dt;
+        let rows = self.scroll_carry.trunc();
+        self.scroll_carry -= rows;
+        rows as i32
     }
 
     /// R2 minus L2, a light press counting less (squared): -1 to 1
@@ -333,30 +530,35 @@ impl App {
             .map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
         self.gamepad.last_frame = Some(now);
         if self.transition.state.blocks_input() {
-            // under the loading screen: no walking, and no button acts on the map left behind or the one loading
-            self.gamepad.walk = None;
-            self.gamepad.fresh.clear();
-            self.gamepad.released.clear();
+            // under the loading screen: no walking, and no button acts on the map left behind or the one loading;
+            // a button let go still lets go of its click, or A pressed before a warp walks on by itself after it
+            self.gamepad.cover();
+            self.gamepad_releases(event_loop, window);
             return;
         }
 
+        self.gamepad_capture();
         self.gamepad_aim();
+        self.gamepad.wheel_was_open = self.gamepad.wheel.is_some();
+        self.gamepad_wheel(now);
         self.gamepad_cursor(event_loop, window, dt);
         self.gamepad_walk(now);
         self.gamepad_camera(dt);
+        self.gamepad_bar();
         self.touch_actions();
 
         let select = self.gamepad.select_down();
         let fresh = std::mem::take(&mut self.gamepad.fresh);
-        let released = std::mem::take(&mut self.gamepad.released);
         let group = self.gamepad.group();
         for &button in &fresh {
             self.gamepad_press(event_loop, window, button, select, group);
         }
-        for button in released {
-            if self.gamepad.menu_presses.remove(&button) {
-                continue;
-            }
+        self.gamepad_releases(event_loop, window);
+    }
+
+    /// The buttons let go since the last frame: A and B let go of their mouse button
+    fn gamepad_releases(&mut self, event_loop: &ActiveEventLoop, window: WindowId) {
+        for button in self.gamepad.take_releases() {
             match button {
                 Button::A => self.gamepad_click(
                     event_loop,
@@ -393,6 +595,17 @@ impl App {
                     self.gamepad.set = (self.gamepad.set + PAD_SETS - 1) % PAD_SETS;
                 }
                 Button::R1 if playing => self.gamepad.set = (self.gamepad.set + 1) % PAD_SETS,
+                // B's right-click while B itself backs out of a window: item info over a window's item
+                Button::B if in_game && !self.gamepad.wheel_was_open => self.gamepad_click(
+                    event_loop,
+                    window,
+                    MouseButton::Right,
+                    ElementState::Pressed,
+                ),
+                // backing out of the wheel: its release is no click either
+                Button::B => {
+                    self.gamepad.menu_presses.insert(button);
+                }
                 _ => {}
             }
             return;
@@ -401,18 +614,14 @@ impl App {
             self.gamepad.menu_presses.insert(button);
             return;
         }
-        if in_game
-            && group.is_none()
-            && self.windows.npc_shop.shop.is_open()
-            && self.shop_press(button)
-        {
+        if in_game && group.is_none() && self.keys_window_open() && self.keys_press(button) {
             self.gamepad.menu_presses.insert(button);
             return;
         }
         if in_game
             && group.is_none()
-            && self.windows.npc_dialog.dialog.is_open()
-            && self.dialog_press(button)
+            && self.windows.npc_shop.shop.is_open()
+            && self.shop_press(button)
         {
             self.gamepad.menu_presses.insert(button);
             return;
@@ -427,6 +636,7 @@ impl App {
                 if let Some(slot) = group.and_then(|g| hotbar_slot(g, button, self.gamepad.set)) {
                     self.gamepad.aim_armed = true;
                     self.use_hotbar_slot(slot);
+                    self.windows.hotkey_bar.pad_pressed(slot);
                 }
             }
             // aiming: A casts at the aimed target, whatever the frozen cursor is over; with none the skill
@@ -439,6 +649,12 @@ impl App {
             }
             Button::A => {
                 self.gamepad_click(event_loop, window, MouseButton::Left, ElementState::Pressed)
+            }
+            // B is Escape while Escape has something to close (a window, a dialog, a skill waiting for its
+            // target); the right-click otherwise. Select+B is the right-click always
+            Button::B if in_game && escape_would_close(&mut self.windows, &mut self.game) => {
+                self.gamepad.menu_presses.insert(button);
+                self.with_ui(|ui| ui.key_escape = true);
             }
             Button::B => self.gamepad_click(
                 event_loop,
@@ -473,9 +689,18 @@ impl App {
         true
     }
 
-    /// An NPC's dialog: A goes on (next, close, the chosen line), B cancels, the D-pad picks a line (arrow
-    /// keys); X and Y wait, so a press meant for the dialog attacks or talks to no one
-    fn dialog_press(&mut self, button: Button) -> bool {
+    /// A window the keys answer, over the game: an NPC's dialog, the Escape menu and the one the player dies
+    /// into (return to the save point...), a teleport's destinations
+    fn keys_window_open(&self) -> bool {
+        self.windows.npc_dialog.dialog.is_open()
+            || self.windows.system_menu.open
+            || self.windows.warp_list_window.is_open()
+    }
+
+    /// Such a window's buttons: the D-pad picks (arrow keys), A takes the pick or goes on (Enter), B backs
+    /// out (Escape); X and Y wait, so a press meant for the window attacks or picks up nothing. False for a
+    /// button left to the game (the D-pad's arrows go out as for any window)
+    fn keys_press(&mut self, button: Button) -> bool {
         match button {
             Button::A => self.with_ui(|ui| ui.key_enter = true),
             Button::B => self.with_ui(|ui| ui.key_escape = true),
@@ -489,14 +714,11 @@ impl App {
     /// the basket, its Buy and Cancel; A moves the picked line across, presses the button or answers the amount
     /// (where Left/Right step it by ten), B closes the amount or the shop, Start buys or sells; X and Y wait
     fn shop_press(&mut self, button: Button) -> bool {
-        match button {
-            Button::A => self.with_ui(|ui| ui.key_enter = true),
-            Button::B => self.with_ui(|ui| ui.key_escape = true),
-            Button::Start => self.with_ui(|ui| ui.pressed_codes.push(KeyCode::Space)),
-            Button::X | Button::Y => {}
-            _ => return false,
+        if button == Button::Start {
+            self.with_ui(|ui| ui.pressed_codes.push(KeyCode::Space));
+            return true;
         }
-        true
+        self.keys_press(button)
     }
 
     fn with_ui(&mut self, set: impl FnOnce(&mut nostalre_ui::context::UiContext)) {
@@ -562,6 +784,23 @@ impl App {
             // no Ctrl here: it would lift the zoom's limits
             camera.apply_wheel(zoom * ZOOM_NOTCHES_PER_SEC * dt, control);
         }
+    }
+
+    /// The HUD's controller row: the set, the shoulders held (the group they lift), Select
+    fn gamepad_bar(&mut self) {
+        let held = |b: Button| self.gamepad.held.contains(&b);
+        let group = match (held(Button::L1), held(Button::R1)) {
+            (true, true) => Some(Group::L1R1),
+            (true, false) => Some(Group::L1),
+            (false, true) => Some(Group::R1),
+            (false, false) => None,
+        };
+        self.windows.hotkey_bar.pad = Some(PadBarView {
+            set: self.gamepad.set,
+            group: group.map(Group::index),
+            select: held(Button::Select),
+            display: self.config.pad_hotbar,
+        });
     }
 
     /// The on-screen controls' taps: Attack as X, a slot button as its hotbar slot, the set button as
@@ -730,10 +969,112 @@ impl App {
         self.gamepad.aim_candidates = candidates;
     }
 
-    /// Right stick: the cursor, as if the mouse moved (the UI and the world both see it). Frozen in aim mode.
+    /// The Controller page waits for a button: the press it gets is the physical button, not the game's
+    fn gamepad_capture(&mut self) {
+        self.gamepad
+            .set_capturing(self.windows.menu.is_capturing_pad());
+        if let Some(physical) = self.gamepad.take_captured() {
+            self.with_ui(|ui| ui.pad_labels = true);
+            if let Some(event) = self.windows.menu.capture_pad(physical) {
+                self.pending_events.push(event);
+            }
+        }
+    }
+
+    /// The wheel (`Gamepad::wheel_frame`); letting Select go opens the picked entry's window
+    fn gamepad_wheel(&mut self, now: Instant) {
+        let allowed = self.wheel_allowed();
+        let opened = self.gamepad.wheel_frame(now, allowed);
+        if self.gamepad.select_alone.is_some() && !self.gamepad.wheel_icons {
+            self.load_wheel_icons();
+        }
+        let wheel = self.gamepad.wheel;
+        self.windows.hud.input.wheel = wheel.map(|picked| self.wheel_view(picked));
+        if opened.is_some() {
+            self.windows.hud.input.wheel_chosen = opened;
+        }
+        if let Some(action) = opened.and_then(|slot| self.config.pad_wheel.slots[slot]) {
+            self.dispatch_action(action);
+        }
+    }
+
+    /// The wheel can open: in the game, nothing else taking the pad's buttons or the right stick
+    fn wheel_allowed(&self) -> bool {
+        self.game.session.app_state == AppState::InGame
+            && !self.windows.menu.is_open()
+            && !self.windows.npc_dialog.dialog.is_open()
+            && !self.windows.npc_shop.shop.is_open()
+            && !self.windows.chat_window.is_active()
+            && self.gamepad.aim.is_none()
+    }
+
+    /// The wheel's icons, the Renewal menu's and an emote, from the game's files: loaded once, before the wheel
+    /// first opens (Select is held `WHEEL_DELAY` first)
+    fn load_wheel_icons(&mut self) {
+        let (Some(grf), Some(renderer)) = (&self.grf, &mut self.renderer) else {
+            return;
+        };
+        renderer.preload_textures(&nostalre_ui_component::hud::wheel_textures(), grf);
+        self.gamepad.wheel_icons = true;
+    }
+
+    fn wheel_view(&self, picked: Option<usize>) -> nostalre_ui_component::hud::WheelView {
+        let entry = |slot: usize| {
+            self.config.pad_wheel.slots[slot].map(|action| nostalre_ui_component::hud::WheelEntry {
+                action,
+                available: self.wheel_entry_works(action),
+                icon: self.wheel_icon_loaded(action),
+            })
+        };
+        nostalre_ui_component::hud::WheelView {
+            entries: std::array::from_fn::<_, WHEEL_SLOTS, _>(entry),
+            picked,
+            stick: self.gamepad.stick(axis::Z, axis::RZ),
+            release: self.gamepad.buttons().physical(PadButton::Select).name(),
+        }
+    }
+
+    /// All three of an entry's icons are in the game's files (older ones lack the Renewal menu's)
+    fn wheel_icon_loaded(&self, action: HotkeyAction) -> bool {
+        let (Some(renderer), Some(paths)) = (
+            &self.renderer,
+            nostalre_ui_component::hud::icon_textures(action),
+        ) else {
+            return false;
+        };
+        paths
+            .iter()
+            .all(|path| renderer.texture_cache.texture_size(path).is_some())
+    }
+
+    /// An entry that would only say it cannot open shows dimmed
+    fn wheel_entry_works(&self, action: HotkeyAction) -> bool {
+        match action {
+            HotkeyAction::ToggleGuild => self.game.guild.is_some(),
+            HotkeyAction::ToggleCart => self
+                .game
+                .world
+                .entities
+                .player()
+                .is_some_and(|p| p.cart_type.is_some()),
+            _ => true,
+        }
+    }
+
+    /// Right stick: the cursor, as if the mouse moved (the UI and the world both see it). Frozen in aim mode,
+    /// and while Select is held alone (the stick is the wheel's). In the menu, which the D-pad and buttons
+    /// drive, it scrolls the text shown instead (an item's description, a quest's, a skill's).
     fn gamepad_cursor(&mut self, event_loop: &ActiveEventLoop, window: WindowId, dt: f32) {
         let (x, y) = self.gamepad.stick(axis::Z, axis::RZ);
-        if (x == 0.0 && y == 0.0) || self.gamepad.aim.is_some() {
+        if self.windows.menu.is_open() {
+            self.gamepad.cursor = None;
+            let rows = self.gamepad.menu_scroll(y, dt);
+            self.with_ui(|ui| ui.pad_scroll = rows);
+            return;
+        }
+        self.gamepad.scroll_carry = 0.0;
+        let wheel = self.gamepad.wheel.is_some() || self.gamepad.select_alone.is_some();
+        if (x == 0.0 && y == 0.0) || self.gamepad.aim.is_some() || wheel {
             self.gamepad.cursor = None;
             return;
         }
@@ -907,11 +1248,7 @@ impl App {
             return false;
         };
         self.stop_attacking();
-        self.channel
-            .send_packet(nostalre_network::sender::build_contact_npc_packet(
-                id,
-                self.active_packetver,
-            ));
+        self.contact_npc(id);
         true
     }
 
@@ -942,6 +1279,7 @@ fn pad() -> DeviceId {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nostalre_game::pad::PadPreset;
 
     #[test]
     fn three_sets_of_twelve_cover_the_four_rows() {
@@ -959,6 +1297,19 @@ mod tests {
         pad.press(Button::L2);
         pad.fresh.clear();
         assert_eq!(pad.group(), None);
+    }
+
+    #[test]
+    fn the_right_stick_scrolls_the_menu_by_whole_rows() {
+        let mut pad = Gamepad::default();
+        // full tilt down: 12 rows a second, a part of a row kept for the next frame
+        assert_eq!(pad.menu_scroll(1.0, 0.05), 0);
+        assert_eq!(pad.menu_scroll(1.0, 0.05), 1);
+        assert_eq!(pad.menu_scroll(-1.0, 0.25), -2);
+        // letting go drops what was left; half a tilt goes a quarter as fast
+        assert_eq!(pad.menu_scroll(0.0, 0.1), 0);
+        assert_eq!(pad.scroll_carry, 0.0);
+        assert_eq!(pad.menu_scroll(0.5, 1.0), 3);
     }
 
     #[test]
@@ -996,7 +1347,10 @@ mod tests {
         assert_eq!(up, Some(Button::Up));
         pad.press(Button::Up);
         pad.release(Button::Select);
-        assert_eq!(pad.arrow(KeyCode::ArrowUp, ElementState::Released), Some(Button::Up));
+        assert_eq!(
+            pad.arrow(KeyCode::ArrowUp, ElementState::Released),
+            Some(Button::Up)
+        );
         pad.release(Button::Up);
         assert_eq!(pad.arrow(KeyCode::ArrowUp, ElementState::Released), None);
     }
@@ -1035,6 +1389,166 @@ mod tests {
         assert_eq!(walk_target((100, 100), (0.0, -1.0), 0.0), (100, 103));
         assert_eq!(walk_target((100, 100), (1.0, 0.0), 0.0), (103, 100));
         assert_eq!(walk_target((100, 100), (0.0, -0.5), 0.0), (100, 102));
+    }
+
+    /// One frame of the wheel: what it opened, then the frame's presses are spent as `gamepad_frame` spends them
+    fn wheel_frame(pad: &mut Gamepad, at: Instant, allowed: bool) -> Option<usize> {
+        let opened = pad.wheel_frame(at, allowed);
+        pad.fresh.clear();
+        pad.released.clear();
+        opened
+    }
+
+    #[test]
+    fn a_physical_button_presses_the_in_game_button_it_was_moved_to() {
+        let mut pad = Gamepad::new(PadPreset::Nintendo.buttons());
+        pad.press_physical(PadButton::A);
+        assert!(pad.held.contains(&Button::B));
+        assert!(!pad.held.contains(&Button::A));
+    }
+
+    #[test]
+    fn a_release_lets_go_of_what_the_press_went_down_as() {
+        let mut pad = Gamepad::default();
+        pad.press_physical(PadButton::A);
+        pad.set_buttons(PadPreset::Nintendo.buttons());
+        pad.release_physical(PadButton::A);
+        assert!(pad.held.is_empty());
+        assert_eq!(pad.released, [Button::A]);
+    }
+
+    #[test]
+    fn the_camera_turns_by_the_trigger_l2_was_moved_to() {
+        let mut buttons = PadButtons::default();
+        // the left trigger is L1 now, the left shoulder L2
+        buttons.assign(PadButton::L1, PadButton::L2);
+        let mut pad = Gamepad::new(buttons);
+        pad.axis(axis::LTRIGGER, 0.9);
+        assert!(pad.held.contains(&Button::L1));
+        assert_eq!(pad.trigger_turn(), 0.0);
+        pad.axis(axis::LTRIGGER, 0.0);
+        pad.press_physical(PadButton::L1);
+        assert_eq!(pad.trigger_turn(), -1.0);
+    }
+
+    #[test]
+    fn a_press_for_the_controller_page_is_not_the_games() {
+        let mut pad = Gamepad::default();
+        pad.set_capturing(true);
+        pad.press_physical(PadButton::B);
+        assert_eq!(pad.take_captured(), Some(PadButton::B));
+        assert!(pad.held.is_empty() && pad.fresh.is_empty());
+        // a trigger taken for the page stays quiet until it is let go, though its axis keeps reporting
+        pad.axis(axis::RTRIGGER, 0.9);
+        assert_eq!(pad.take_captured(), Some(PadButton::R2));
+        pad.set_capturing(false);
+        pad.axis(axis::RTRIGGER, 0.95);
+        assert!(!pad.held.contains(&Button::R2));
+        pad.axis(axis::RTRIGGER, 0.0);
+        pad.axis(axis::RTRIGGER, 0.9);
+        assert!(pad.held.contains(&Button::R2));
+    }
+
+    #[test]
+    fn select_held_alone_opens_the_wheel_and_letting_go_opens_the_pick() {
+        let t = Instant::now();
+        let mut pad = Gamepad::default();
+        pad.press(Button::Select);
+        assert_eq!(wheel_frame(&mut pad, t, true), None);
+        assert_eq!(pad.wheel, None);
+        wheel_frame(&mut pad, t + WHEEL_DELAY, true);
+        assert_eq!(pad.wheel, Some(None));
+        pad.axis(axis::Z, 1.0);
+        wheel_frame(&mut pad, t + WHEEL_DELAY, true);
+        assert_eq!(pad.wheel, Some(Some(2)));
+        // the stick back in the middle keeps the pick
+        pad.axis(axis::Z, 0.0);
+        wheel_frame(&mut pad, t + WHEEL_DELAY, true);
+        pad.release(Button::Select);
+        assert_eq!(wheel_frame(&mut pad, t + WHEEL_DELAY, true), Some(2));
+        assert_eq!(pad.wheel, None);
+    }
+
+    #[test]
+    fn a_chord_with_select_never_opens_the_wheel() {
+        let t = Instant::now();
+        let mut pad = Gamepad::default();
+        pad.press(Button::Select);
+        wheel_frame(&mut pad, t, true);
+        pad.press(Button::L1);
+        wheel_frame(&mut pad, t, true);
+        pad.release(Button::L1);
+        wheel_frame(&mut pad, t + WHEEL_DELAY * 2, true);
+        assert_eq!(pad.wheel, None);
+    }
+
+    #[test]
+    fn b_backs_out_of_the_open_wheel() {
+        let t = Instant::now();
+        let mut pad = Gamepad::default();
+        pad.press(Button::Select);
+        wheel_frame(&mut pad, t, true);
+        pad.axis(axis::RZ, -1.0);
+        wheel_frame(&mut pad, t + WHEEL_DELAY, true);
+        assert_eq!(pad.wheel, Some(Some(0)));
+        pad.press(Button::B);
+        wheel_frame(&mut pad, t + WHEEL_DELAY, true);
+        assert_eq!(pad.wheel, None);
+        pad.release(Button::Select);
+        assert_eq!(wheel_frame(&mut pad, t + WHEEL_DELAY, true), None);
+    }
+
+    #[test]
+    fn the_wheel_stays_shut_where_it_is_not_allowed() {
+        let t = Instant::now();
+        let mut pad = Gamepad::default();
+        pad.press(Button::Select);
+        wheel_frame(&mut pad, t, false);
+        wheel_frame(&mut pad, t + WHEEL_DELAY, false);
+        assert_eq!(pad.wheel, None);
+    }
+
+    #[test]
+    fn a_button_let_go_under_the_loading_screen_still_lets_go_of_its_click() {
+        let mut pad = Gamepad::default();
+        // A held to walk into a warp: its press went out before the loading screen
+        pad.press(Button::A);
+        pad.fresh.clear();
+        pad.release(Button::A);
+        pad.cover();
+        assert_eq!(pad.take_releases(), [Button::A]);
+    }
+
+    #[test]
+    fn a_press_under_the_loading_screen_has_no_release_either() {
+        let mut pad = Gamepad::default();
+        pad.press(Button::A);
+        pad.cover();
+        assert!(pad.fresh.is_empty());
+        pad.release(Button::A);
+        assert!(pad.take_releases().is_empty());
+        // the next press is a click again
+        pad.press(Button::A);
+        pad.fresh.clear();
+        pad.release(Button::A);
+        assert_eq!(pad.take_releases(), [Button::A]);
+    }
+
+    #[test]
+    fn a_dialog_press_let_go_under_the_loading_screen_leaves_the_next_click_alone() {
+        let mut pad = Gamepad::default();
+        // A picks a warper's destination: the dialog's key, its release no click
+        pad.press(Button::A);
+        pad.fresh.clear();
+        pad.menu_presses.insert(Button::A);
+        pad.release(Button::A);
+        pad.cover();
+        assert!(pad.take_releases().is_empty());
+        // on the new map A's click lets go when A does
+        pad.press(Button::A);
+        pad.fresh.clear();
+        pad.release(Button::A);
+        assert_eq!(pad.take_releases(), [Button::A]);
     }
 
     #[test]

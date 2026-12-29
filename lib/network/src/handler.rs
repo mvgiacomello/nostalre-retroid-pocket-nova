@@ -326,6 +326,7 @@ pub fn dispatch_packet(packet: &dyn Packet) -> Vec<GameEvent> {
         return vec![GameEvent::ServerTick {
             server_tick: p.time,
             local_send_time_ms: 0,
+            local_recv_time_ms: 0,
         }];
     }
     if let Some(p) = any.downcast_ref::<PacketZcHighjump>() {
@@ -906,8 +907,10 @@ pub fn dispatch_packet(packet: &dyn Packet) -> Vec<GameEvent> {
         }];
     }
     if let Some(p) = any.downcast_ref::<PacketZcMsgStateChange2>() {
+        // EFST_POSTDELAY goes to the whole area, so it carries the caster's aid.
         if p.index == 46 && p.state {
             return vec![GameEvent::AfterCastDelay {
+                gid: p.aid,
                 delay_ms: p.remain_ms,
             }];
         }
@@ -1785,6 +1788,25 @@ pub fn dispatch_packet(packet: &dyn Packet) -> Vec<GameEvent> {
     if let Some(p) = any.downcast_ref::<PacketZcAckEquipswitch>() {
         return vec![GameEvent::EquipSwitchAnswered { failed: p.failed }];
     }
+    // the upgrade window: the package's id is 32 bits from packet version 20181121 (the parser fills one field)
+    if let Some(p) = any.downcast_ref::<PacketZcRandomUpgradeItemUiOpen>() {
+        let package_id = if p.item_id_32 != 0 {
+            p.item_id_32
+        } else {
+            u32::from(p.item_id)
+        };
+        return vec![GameEvent::UpgradeWindowOpened { package_id }];
+    }
+    if let Some(p) = any.downcast_ref::<PacketZcChangeItemOption>() {
+        return vec![GameEvent::ItemPreviewed {
+            index: p.index as u16,
+        }];
+    }
+    if let Some(p) = any.downcast_ref::<PacketZcAckRandomUpgradeItem>() {
+        return vec![GameEvent::UpgradeAnswered {
+            failed: p.result != 0,
+        }];
+    }
     // Systems with no window here yet (the plan's Open list): the achievement window (an entry's update 0x0a24, a
     // claim's answer 0x0a26: kRO's client takes no title from either under rAthena, whose claimed titles come back
     // in the full list 0x0a23) and reputation. Parsed, so their layout is checked, then dropped.
@@ -2005,6 +2027,7 @@ pub fn dispatch_packet(packet: &dyn Packet) -> Vec<GameEvent> {
             sub_y: p.sub_y,
             count: p.count,
             is_falling: true,
+            drop_effect: (p.showdropeffect != 0).then_some(p.dropeffectmode),
         }];
     }
     if let Some(p) = any.downcast_ref::<PacketZcReqWearEquipAckV5>() {
@@ -2373,6 +2396,7 @@ pub fn dispatch_packet(packet: &dyn Packet) -> Vec<GameEvent> {
             sub_y: p.sub_y,
             count: p.count,
             is_falling: false,
+            drop_effect: None,
         }];
     }
     if let Some(p) = any.downcast_ref::<PacketZcItemDisappear>() {
@@ -3192,6 +3216,43 @@ mod tests {
             format_skill_display_name(discount.skill, Some(&names)),
             "MC_DISCOUNT"
         );
+    }
+
+    /// A drop's pillar (0x0add) comes through when the server shows it, and an item already on the floor (0x009d)
+    /// has none
+    #[test]
+    fn floor_items_carry_their_drop_pillar() {
+        let packetver = 20250716;
+        let drop_effect = |show: u8, mode: u16| {
+            let mut pkt = PacketZcItemFallEntryV5::new(packetver);
+            pkt.itaid = 9;
+            pkt.showdropeffect = show;
+            pkt.dropeffectmode = mode;
+            match dispatch_packet(&pkt).as_slice() {
+                [
+                    GameEvent::FloorItemAppeared {
+                        id: 9,
+                        is_falling: true,
+                        drop_effect,
+                        ..
+                    },
+                ] => *drop_effect,
+                other => panic!("unexpected events: {other:?}"),
+            }
+        };
+        assert_eq!(drop_effect(1, 3), Some(3));
+        assert_eq!(drop_effect(1, 0), Some(0));
+        assert_eq!(drop_effect(0, 0), None);
+
+        let entry = PacketZcItemEntry::new(packetver);
+        assert!(matches!(
+            dispatch_packet(&entry).as_slice(),
+            [GameEvent::FloorItemAppeared {
+                drop_effect: None,
+                is_falling: false,
+                ..
+            }]
+        ));
     }
 
     #[test]
@@ -6840,7 +6901,10 @@ mod tests {
         let result = dispatch_packet(&pkt);
         assert!(matches!(
             &result[0],
-            GameEvent::AfterCastDelay { delay_ms: 500 }
+            GameEvent::AfterCastDelay {
+                gid: 150000,
+                delay_ms: 500
+            }
         ));
 
         let mut pkt = PacketZcMsgStateChange::new(packetver);

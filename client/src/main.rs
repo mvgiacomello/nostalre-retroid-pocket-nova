@@ -217,7 +217,7 @@ impl App {
         sound.set_stereo(config.custom.sound.stereo);
         Self {
             touch_mouse: Default::default(),
-            gamepad: Default::default(),
+            gamepad: input::gamepad::Gamepad::new(config.pad_buttons),
             soft_keyboard: Default::default(),
             suspended: false,
             config,
@@ -864,6 +864,7 @@ impl ApplicationHandler for App {
         ui_ctx.dpi_scale = dpi_scale;
         ui_ctx.lock_account_windows = true;
         self.ui_context = Some(ui_ctx);
+        self.label_pad(self.config.pad_buttons);
 
         if !self.config.grf_paths.is_empty() {
             let data_dir = self.config.data_dir.as_deref().map(Path::new);
@@ -940,6 +941,8 @@ impl ApplicationHandler for App {
                     let item_info = nostalre_game::data_table::load_item_info(&grf);
                     self.game.data_table.styling_shop =
                         nostalre_game::data_table::load_styling_shop(&grf);
+                    self.game.data_table.package_names =
+                        nostalre_game::data_table::load_package_names(&grf);
                     self.game.data_table.sign_boards =
                         nostalre_game::data_table::load_sign_boards(&grf);
                     nostalre_game::data_table::load_install_tables(
@@ -1110,6 +1113,7 @@ impl ApplicationHandler for App {
                 let mut queued = std::mem::take(&mut self.pending_events);
                 queued.extend(ui_events);
                 self.handle_ui_events(queued, event_loop);
+                self.sync_upgrade_window();
 
                 if self.game.session.pending_disconnect_exit {
                     event_loop.exit();

@@ -23,6 +23,7 @@ mod quest;
 mod skill;
 mod storage;
 mod trade;
+mod upgrade;
 
 use crate::App;
 use crate::body_effect::{Counter, Trigger};
@@ -377,6 +378,11 @@ impl App {
                 GameEvent::EquipSwitchAnswered { failed } => {
                     self.handle_equip_switch_answered(failed);
                 }
+                GameEvent::UpgradeWindowOpened { package_id } => {
+                    self.handle_upgrade_window_opened(package_id);
+                }
+                GameEvent::UpgradeAnswered { failed } => self.handle_upgrade_answered(failed),
+                GameEvent::ItemPreviewed { index } => self.handle_item_previewed(index),
                 GameEvent::EntityHpChanged { gid, hp, max_hp } => {
                     self.handle_entity_hp_changed(gid, hp, max_hp);
                 }
@@ -1121,6 +1127,7 @@ impl App {
                     sub_y,
                     count,
                     is_falling,
+                    drop_effect,
                 } => {
                     self.handle_floor_item_appeared(
                         id,
@@ -1132,11 +1139,13 @@ impl App {
                         sub_y,
                         count,
                         is_falling,
+                        drop_effect,
                     );
                 }
                 GameEvent::FloorItemDisappeared { id } => {
                     self.game.world.floor_items.remove(&id);
                     self.game.assets.floor_item_sprites.remove(&id);
+                    self.despawn_drop_pillar(id);
                 }
 
                 GameEvent::ChatMessage { gid, message } => {
@@ -1436,19 +1445,17 @@ impl App {
                         now,
                     );
                 }
-                GameEvent::AfterCastDelay { delay_ms } => {
+                GameEvent::AfterCastDelay { gid, delay_ms } => {
                     let now = self.start_time.elapsed().as_secs_f32();
-                    self.game
-                        .character
-                        .cooldowns
-                        .set_global_cooldown(delay_ms as f32 / 1000.0, now);
+                    self.game.apply_after_cast_delay(gid, delay_ms, now);
                 }
 
                 GameEvent::ServerTick {
                     server_tick,
                     local_send_time_ms,
+                    local_recv_time_ms,
                 } => {
-                    self.handle_server_tick(server_tick, local_send_time_ms);
+                    self.handle_server_tick(server_tick, local_send_time_ms, local_recv_time_ms);
                 }
                 GameEvent::HotkeyListReceived { slots } => {
                     self.game.character.hotkeys.set_from_server(&slots);
@@ -2315,8 +2322,7 @@ impl App {
                         .send_packet(build_req_disconnect_packet(self.active_packetver));
                 }
                 GameEvent::RequestNpcContact { npc_id } => {
-                    self.channel
-                        .send_packet(build_contact_npc_packet(npc_id, self.active_packetver));
+                    self.contact_npc(npc_id);
                 }
                 GameEvent::RequestNpcNext { npc_id } => {
                     self.channel
@@ -2532,6 +2538,10 @@ impl App {
                     if self.player_hidden() {
                         continue;
                     }
+                    // a selection box opens its choices; the pick is what goes to the server
+                    if self.open_select_package(index) {
+                        continue;
+                    }
                     let account_id = self
                         .game
                         .session
@@ -2542,6 +2552,54 @@ impl App {
                     self.channel.send_packet(build_use_item_packet(
                         index,
                         account_id,
+                        self.active_packetver,
+                    ));
+                }
+                GameEvent::AskUpgradeItem {
+                    index,
+                    package_id,
+                    name,
+                } => self.ask_upgrade_item(index, package_id, name),
+                GameEvent::RequestUpgradeItem { index, package_id } => {
+                    self.request_upgrade_item(index, package_id);
+                }
+                GameEvent::AskUsePackageItem {
+                    index,
+                    box_id,
+                    group,
+                    name,
+                } => {
+                    let fallback = format!("You have selected {name}. Is this correct?");
+                    let message = self.game.data_table.msg_or(3975, &[&name], &fallback);
+                    self.game
+                        .arm_confirm(&mut self.windows, &message, move |yes| {
+                            yes.then_some(GameEvent::RequestUsePackageItem {
+                                index,
+                                box_id,
+                                group,
+                            })
+                        });
+                }
+                GameEvent::RequestUsePackageItem {
+                    index,
+                    box_id,
+                    group,
+                } => {
+                    if self.windows.select_package_window.open_for() == Some((index, box_id)) {
+                        self.windows.select_package_window.close();
+                    }
+                    let account_id = self
+                        .game
+                        .session
+                        .login_session
+                        .as_ref()
+                        .map(|s| s.account_id)
+                        .unwrap_or(0);
+                    self.channel.send_packet(build_use_package_item_packet(
+                        index,
+                        account_id,
+                        box_id,
+                        group,
                         self.active_packetver,
                     ));
                 }
@@ -3163,6 +3221,15 @@ impl App {
                     self.apply_graphics_settings(settings, persist);
                 }
                 GameEvent::KeyBindingsChanged(keys) => self.apply_key_bindings(*keys),
+                GameEvent::PadButtonsChanged(buttons) => self.apply_pad_buttons(buttons),
+                GameEvent::PadWheelChanged(wheel) => {
+                    self.config.pad_wheel = wheel;
+                    self.save_config_soon();
+                }
+                GameEvent::PadHotbarChanged(hotbar) => {
+                    self.config.pad_hotbar = hotbar;
+                    self.save_config_soon();
+                }
                 GameEvent::ToggleHotkeyConfig => {
                     if !self.windows.hotkey_config_window.is_open() {
                         self.windows

@@ -75,6 +75,7 @@ pub use sender::{
     build_status_gm_packet, build_stylist_buy_packet, build_stylist_close_packet,
     build_trait_stat_change_packet, build_trycapture_packet, build_unequip_all_packet,
     build_unequip_item_packet, build_upgrade_skill_packet, build_use_item_packet,
+    build_use_package_item_packet, build_upgrade_close_packet, build_upgrade_item_packet,
     build_use_skill_packet, build_use_skill_to_ground_packet,
     build_use_skill_to_ground_with_talkbox_packet, build_user_count_packet, build_whisper_packet,
     build_zone_enter_packet,
@@ -122,6 +123,22 @@ pub enum NetworkCommand {
     SetKeepalive(KeepaliveMode),
 }
 
+/// Stamps a time reply with the moment it reaches the game's queue (after any debug delay).
+fn stamp_received(event: GameEvent, start_time: Instant) -> GameEvent {
+    match event {
+        GameEvent::ServerTick {
+            server_tick,
+            local_send_time_ms,
+            ..
+        } => GameEvent::ServerTick {
+            server_tick,
+            local_send_time_ms,
+            local_recv_time_ms: start_time.elapsed().as_millis() as u32,
+        },
+        other => other,
+    }
+}
+
 pub async fn network_loop(
     mut cmd_rx: mpsc::UnboundedReceiver<NetworkCommand>,
     event_tx: mpsc::UnboundedSender<GameEvent>,
@@ -145,7 +162,7 @@ pub async fn network_loop(
             .is_some_and(|(t, _)| *t <= Instant::now())
         {
             let (_, event) = delayed_events.pop_front().unwrap();
-            let _ = event_tx.send(event);
+            let _ = event_tx.send(stamp_received(event, start_time));
         }
 
         let mut ready_sends: Vec<Vec<u8>> = Vec::new();
@@ -196,15 +213,17 @@ pub async fn network_loop(
                                 }
                                 for event in events {
                                     let event = match event {
-                                        GameEvent::ServerTick { server_tick, .. } => {
-                                            GameEvent::ServerTick { server_tick, local_send_time_ms: keepalive_send_time_ms }
-                                        }
+                                        GameEvent::ServerTick { server_tick, .. } => GameEvent::ServerTick {
+                                            server_tick,
+                                            local_send_time_ms: keepalive_send_time_ms,
+                                            local_recv_time_ms: 0,
+                                        },
                                         other => other,
                                     };
                                     if debug_delay_ms > 0 {
                                         delayed_events.push_back((Instant::now() + delay_duration, event));
                                     } else {
-                                        let _ = event_tx.send(event);
+                                        let _ = event_tx.send(stamp_received(event, start_time));
                                     }
                                 }
                             }

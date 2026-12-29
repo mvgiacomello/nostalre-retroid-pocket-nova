@@ -7,6 +7,10 @@ mod frame;
 mod home;
 mod item_detail;
 mod items;
+mod package;
+mod upgrade;
+mod party;
+mod quests;
 mod settings;
 mod skills;
 mod status;
@@ -25,7 +29,7 @@ pub use settings::SettingsValues;
 pub const MENU_WINDOW_ID: WidgetId = WidgetId(6300);
 const MENU_BG_ID: WidgetId = WidgetId(6301);
 const CRUMB_ID: WidgetId = WidgetId(6302);
-/// The skill-bar picker and the drop question, a window over the screen so the screen under it takes no taps
+/// The skill-bar picker, the drop question and a selection box, a window over the screen so the screen under it takes no taps
 const MODAL_ID: WidgetId = WidgetId(6303);
 /// The commands, 6310 to 6329
 const CMD_BASE_ID: u32 = 6310;
@@ -47,7 +51,7 @@ const SETTINGS_KEY_BASE_ID: u32 = 6550;
 /// The skill tree's nodes, 6700 to 6949
 const NODE_BASE_ID: u32 = 6700;
 const NODE_IDS: u32 = 250;
-/// The skill-bar picker's slots, 6950 to 6999
+/// The skill-bar picker's slots (6950 to 6985) and level arrows (6990, 6991), 6950 to 6999
 const SLOT_BASE_ID: u32 = 6950;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +148,8 @@ impl Command {
             Self::Equipment => Screen::Equipment,
             Self::Skills => Screen::Skills,
             Self::Status => Screen::Status,
+            Self::Quests => Screen::Quests,
+            Self::Party => Screen::Party,
             Self::Settings => Screen::Settings,
             _ => return None,
         })
@@ -180,6 +186,8 @@ enum Screen {
     Equipment,
     Skills,
     Status,
+    Quests,
+    Party,
     Settings,
 }
 
@@ -199,6 +207,8 @@ pub struct Menu {
     equipment: equipment::Equipment,
     skills: skills::Skills,
     status: status::Status,
+    quests: quests::Quests,
+    party: party::Party,
     settings: settings::Settings,
     textures: frame::Textures,
     /// A skill or item on its way onto the skill bar
@@ -220,9 +230,10 @@ impl Menu {
     fn set_screen(&mut self, screen: Screen) {
         self.screen = screen;
         self.picker = None;
-        self.items.back();
+        self.items.leave();
         self.equipment.back();
         self.settings.leave();
+        self.party.leave();
     }
 
     /// Settings is open and wants the client's values ([`Menu::set_settings`])
@@ -242,12 +253,30 @@ impl Menu {
 
     /// Settings is taking text (a chat line): the keys are the text's, not the game's
     pub fn is_editing_text(&self) -> bool {
-        self.open && self.screen == Screen::Settings && self.settings.is_editing()
+        self.open
+            && match self.screen {
+                Screen::Settings => self.settings.is_editing(),
+                Screen::Party => self.party.is_typing(),
+                _ => false,
+            }
     }
 
     /// The press the Keys page waited for; the bindings after it, when they changed
     pub fn capture_key(&mut self, chord: KeyChord) -> Option<GameEvent> {
         self.settings.capture(chord)
+    }
+
+    /// Settings' Controller page waits for a button: the pad hands it the next press instead of acting on it
+    pub fn is_capturing_pad(&self) -> bool {
+        self.open && self.screen == Screen::Settings && self.settings.is_capturing_pad()
+    }
+
+    /// The physical button the Controller page waited for; the layout after it, when it changed
+    pub fn capture_pad(&mut self, physical: nostalre_game::pad::PadButton) -> Option<GameEvent> {
+        if !self.is_capturing_pad() {
+            return None;
+        }
+        self.settings.capture_pad(physical)
     }
 
     /// Escape while the Keys page waits: the key stays as it was
@@ -290,6 +319,28 @@ impl Menu {
             self.set_screen(screen);
             self.cursor = command_index(|c| c.screen() == Some(screen));
         }
+    }
+
+    /// A selection box used (from the bag or the skill bar): the menu open on Items, the box's choices up
+    pub fn choose_package(&mut self, package: nostalre_game::select_package::SelectPackage) {
+        self.open_on(HotkeyAction::ToggleInventory);
+        self.items.choose(package);
+    }
+
+    /// The server opened an upgrade package's window: the menu open on Items, the bag's items it takes up
+    pub fn choose_upgrade(&mut self, package: nostalre_game::upgrade_package::UpgradePackage) {
+        self.open_on(HotkeyAction::ToggleInventory);
+        self.items.upgrade(package);
+    }
+
+    /// Whether an upgrade package's window is up in the menu
+    pub fn upgrading(&self) -> bool {
+        self.open && self.items.upgrading()
+    }
+
+    /// The server's answer to the upgrade: `Some(message)` when it failed
+    pub fn upgrade_answered(&mut self, failed: Option<String>) {
+        self.items.upgrade_answered(failed);
     }
 
     pub fn close(&mut self) {
@@ -378,6 +429,7 @@ impl InGameWindow for Menu {
             Screen::Equipment => self.equipment.back(),
             Screen::Items => self.items.back(),
             Screen::Settings => self.settings.back(),
+            Screen::Party => self.party.back(),
             _ => false,
         };
         if left_inner {
@@ -445,6 +497,8 @@ impl InGameWindow for Menu {
                 Screen::Equipment => self.equipment.footer(ctx),
                 Screen::Skills => self.skills.footer(ctx),
                 Screen::Status => self.status.footer(),
+                Screen::Quests => self.quests.footer(ctx),
+                Screen::Party => self.party.footer(ctx),
                 Screen::Settings => self.settings.footer(),
             }
         };
@@ -469,7 +523,8 @@ impl InGameWindow for Menu {
             keys = Keys::default();
         }
         let picker_keys = keys;
-        if self.picker.is_some() {
+        let choosing = self.screen == Screen::Items && self.items.choosing();
+        if self.picker.is_some() || choosing {
             keys = Keys::default();
         }
         let mut to_bar = None;
@@ -513,12 +568,22 @@ impl InGameWindow for Menu {
                     .build(ui, ctx, area, &keys, textures, out, &mut events)
             }
             Screen::Status => self.status.build(ui, ctx, area, &keys, &mut events),
+            Screen::Quests => {
+                let textures = &mut self.textures;
+                self.quests
+                    .build(ui, ctx, area, &keys, textures, &mut events)
+            }
+            Screen::Party => {
+                let here = self.place.as_ref().map(|p| p.map.as_str());
+                self.party.build(ui, ctx, area, here, &keys, &mut events)
+            }
             Screen::Settings => self.settings.build(ui, area, &keys, &mut events),
         }
         if let Some(what) = to_bar {
-            self.picker = Some(BarPicker::new(what));
+            self.picker = Some(BarPicker::new(what, ctx));
         }
-        if self.picker.is_some() || self.items.asking() {
+        let party_asks = self.screen == Screen::Party && self.party.asking();
+        if self.picker.is_some() || self.items.asking() || party_asks {
             // over the page: the page under it takes no taps from the next frame on
             ui.ensure_in_z_order_with(MODAL_ID, WindowOrder::Foreground);
             ui.enter_window(MODAL_ID, area);
@@ -527,6 +592,11 @@ impl InGameWindow for Menu {
             && picker.build(ui, ctx, area, &picker_keys, &mut self.textures, &mut events)
         {
             self.picker = None;
+        }
+        if choosing {
+            let textures = &mut self.textures;
+            self.items
+                .build_chooser(ui, ctx, area, &picker_keys, textures, &mut events);
         }
         events
     }
@@ -562,6 +632,8 @@ impl Menu {
             ),
             Screen::Skills => self.skills.summary(c.skill_point),
             Screen::Status => format!("Status points {}", c.status_point),
+            Screen::Quests => quests::summary(ctx.quest_log),
+            Screen::Party => party::summary(ctx.party),
         };
         (crumb, info)
     }
@@ -629,7 +701,11 @@ mod tests {
         assert_eq!(menu.screen, Screen::Status);
         assert!(menu.toggle_for(HotkeyAction::ToggleStatus));
         assert!(!menu.is_open());
-        assert!(!menu.toggle_for(HotkeyAction::ToggleQuest));
+        assert!(menu.toggle_for(HotkeyAction::ToggleQuest));
+        assert_eq!(menu.screen, Screen::Quests);
+        assert!(menu.toggle_for(HotkeyAction::ToggleParty));
+        assert_eq!(menu.screen, Screen::Party);
+        assert!(!menu.toggle_for(HotkeyAction::ToggleFriends));
     }
 
     #[test]
@@ -686,6 +762,65 @@ mod tests {
     }
 
     #[test]
+    fn a_rented_cart_is_the_last_gear_row_and_del_removes_it() {
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleEquipment);
+        let mut character = Character::new();
+        character.cart_design = Some(1);
+        // up from the first slot wraps to the last row: the cart
+        frame_on(&mut menu, &mut character, |ui| ui.key_up = true);
+        let events = frame_on(&mut menu, &mut character, |ui| ui.key_delete = true);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestRemoveOption]
+        ));
+
+        // once it is gone the row goes, and Del on the slot left picked asks for nothing
+        character.cart_design = None;
+        assert!(frame_on(&mut menu, &mut character, |ui| ui.key_delete = true).is_empty());
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleEquipment);
+        frame_on(&mut menu, &mut character, |ui| ui.key_up = true);
+        assert!(frame_on(&mut menu, &mut character, |ui| ui.key_delete = true).is_empty());
+    }
+
+    #[test]
+    fn a_selection_box_takes_the_keys_over_the_bag_and_escape_leaves_it() {
+        use nostalre_game::item::{Item, ItemType};
+        use nostalre_game::select_package::SelectPackage;
+        // the Reduction Potion box, next to the potions the bag would use on Enter
+        const POTION_BOX: u32 = 101470;
+        let data = DataTable::new();
+        let mut character = potions(5);
+        let mut item = Item::from_tables(POTION_BOX, ItemType::Usable, &data);
+        item.index = 12;
+        character.inventory.add_item(item);
+        let mut menu = Menu::default();
+        menu.choose_package(SelectPackage::new(12, POTION_BOX, &data).unwrap());
+        assert!(menu.is_open() && menu.items.asking());
+
+        // Enter asks about the first choice, the bag under it uses nothing
+        let events = frame_on(&mut menu, &mut character, |ui| ui.key_enter = true);
+        assert!(events.is_empty());
+        let events = frame_on(&mut menu, &mut character, |ui| ui.key_enter = true);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestUsePackageItem {
+                index: 12,
+                box_id: POTION_BOX,
+                group: 0
+            }]
+        ));
+        assert!(!menu.items.choosing());
+
+        // Escape takes the box away and leaves the menu on the bag
+        menu.choose_package(SelectPackage::new(12, POTION_BOX, &data).unwrap());
+        menu.on_escape(&mut BuildCtx::test(&mut character, &data));
+        assert!(!menu.items.choosing());
+        assert!(menu.is_open() && menu.screen == Screen::Items);
+    }
+
+    #[test]
     fn a_drop_question_for_an_item_gone_goes_away() {
         let mut menu = Menu::default();
         menu.toggle_for(HotkeyAction::ToggleInventory);
@@ -725,10 +860,241 @@ mod tests {
     }
 
     #[test]
+    fn enter_on_a_quest_tracks_or_untracks_it() {
+        use nostalre_game::quest::{Quest, QuestLog};
+        let mut log = QuestLog::default();
+        let quest = |id, active| Quest {
+            id,
+            active,
+            end_time: None,
+            objectives: Vec::new(),
+        };
+        log.replace(vec![quest(7, true), quest(8, false)]);
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleQuest);
+        let mut frame = |set: &dyn Fn(&mut UiContext)| {
+            let mut character = Character::new();
+            let data = DataTable::new();
+            let mut ctx = BuildCtx::test(&mut character, &data);
+            ctx.quest_log = &log;
+            let mut state = StateCache::new();
+            let mut ui_ctx = UiContext::new(1280.0, 720.0);
+            set(&mut ui_ctx);
+            let mut ui = test_frame(&mut ui_ctx, &mut state);
+            menu.build(&mut ui, &mut ctx)
+        };
+        let events = frame(&|ui| ui.key_enter = true);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestToggleQuestActive {
+                quest_id: 7,
+                active: false
+            }]
+        ));
+        // the next tab holds the untracked one
+        frame(&|ui| {
+            ui.pressed_codes
+                .push(nostalre_ui::context::PhysicalKeyCode::PageDown)
+        });
+        let events = frame(&|ui| ui.key_enter = true);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestToggleQuestActive {
+                quest_id: 8,
+                active: true
+            }]
+        ));
+    }
+
+    /// A frame of the menu with `party` and the player's account `me`
+    fn party_frame(
+        menu: &mut Menu,
+        party: Option<&nostalre_game::party::Party>,
+        me: u32,
+        set: impl FnOnce(&mut UiContext),
+    ) -> Vec<GameEvent> {
+        let mut character = Character::new();
+        let data = DataTable::new();
+        let mut ctx = BuildCtx::test(&mut character, &data);
+        ctx.party = party;
+        ctx.local_aid = me;
+        let mut state = StateCache::new();
+        let mut ui_ctx = UiContext::new(1280.0, 720.0);
+        set(&mut ui_ctx);
+        let mut ui = test_frame(&mut ui_ctx, &mut state);
+        menu.build(&mut ui, &mut ctx)
+    }
+
+    /// "Knights": the player (1) leads, Bob (2) is online
+    fn knights() -> nostalre_game::party::Party {
+        use nostalre_game::party::{Party, PartyMember};
+        let mut party = Party::new("Knights".into());
+        let member = |aid, name: &str, leader| PartyMember {
+            aid,
+            name: name.into(),
+            online: true,
+            leader,
+            ..Default::default()
+        };
+        party.members = vec![member(1, "Me", true), member(2, "Bob", false)];
+        party
+    }
+
+    fn enter(ui: &mut UiContext) {
+        ui.key_enter = true;
+    }
+
+    fn down(ui: &mut UiContext) {
+        ui.key_down = true;
+    }
+
+    #[test]
+    fn a_member_s_actions_open_with_enter_and_make_them_leader() {
+        let party = knights();
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleParty);
+        let mut frame = |set: fn(&mut UiContext)| party_frame(&mut menu, Some(&party), 1, set);
+        frame(down);
+        assert!(frame(enter).is_empty(), "Enter opens Bob's actions");
+        frame(down);
+        let events = frame(enter);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestChangePartyLeader { aid: 2 }]
+        ));
+    }
+
+    #[test]
+    fn expel_asks_first_and_escape_steps_back_out() {
+        let party = knights();
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleParty);
+        let mut frame = |set: fn(&mut UiContext)| party_frame(&mut menu, Some(&party), 1, set);
+        frame(down);
+        frame(enter);
+        frame(down);
+        frame(down);
+        assert!(frame(enter).is_empty(), "Expel asks");
+        let events = frame(enter);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestExpelMember { aid: 2, .. }]
+        ));
+
+        // Escape: out of the question, then the actions, then the screen
+        frame(enter);
+        frame(down);
+        frame(down);
+        frame(enter);
+        let mut character = Character::new();
+        let data = DataTable::new();
+        let mut ctx = BuildCtx::test(&mut character, &data);
+        menu.on_escape(&mut ctx);
+        assert!(!menu.party.asking());
+        menu.on_escape(&mut ctx);
+        assert_eq!(menu.screen, Screen::Party);
+        menu.on_escape(&mut ctx);
+        assert_eq!(menu.screen, Screen::Home);
+    }
+
+    #[test]
+    fn a_whisper_is_typed_in_the_menu_which_stays_open() {
+        let party = knights();
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleParty);
+        party_frame(&mut menu, Some(&party), 1, down);
+        party_frame(&mut menu, Some(&party), 1, enter);
+        party_frame(&mut menu, Some(&party), 1, enter);
+        assert!(menu.is_editing_text());
+        party_frame(&mut menu, Some(&party), 1, |ui| {
+            ui.typed_chars = vec!['h', 'i']
+        });
+        let events = party_frame(&mut menu, Some(&party), 1, enter);
+        let [GameEvent::RequestSendWhisper { name, message }] = events.as_slice() else {
+            panic!("{events:?}");
+        };
+        assert_eq!((name.as_str(), message.as_str()), ("Bob", "hi"));
+        // ready for the next one
+        assert!(menu.is_open() && menu.is_editing_text());
+    }
+
+    #[test]
+    fn the_leader_invites_by_name_from_the_row_after_the_members() {
+        let party = knights();
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleParty);
+        party_frame(&mut menu, Some(&party), 1, down);
+        party_frame(&mut menu, Some(&party), 1, down);
+        party_frame(&mut menu, Some(&party), 1, enter);
+        assert!(menu.is_editing_text());
+        party_frame(&mut menu, Some(&party), 1, |ui| {
+            ui.typed_chars = "Carol".chars().collect()
+        });
+        let events = party_frame(&mut menu, Some(&party), 1, enter);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestPartyInviteByName { name }] if name == "Carol"
+        ));
+        assert!(!menu.is_editing_text());
+
+        // Bob, who does not lead, has no invite row: Down wraps to the top
+        let mut bobs = Menu::default();
+        bobs.toggle_for(HotkeyAction::ToggleParty);
+        party_frame(&mut bobs, Some(&party), 2, down);
+        party_frame(&mut bobs, Some(&party), 2, down);
+        let events = party_frame(&mut bobs, Some(&party), 2, enter);
+        assert!(events.is_empty());
+        assert!(
+            !bobs.is_editing_text(),
+            "on the first row, not an invite field"
+        );
+    }
+
+    #[test]
+    fn out_of_a_party_the_form_makes_one() {
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleParty);
+        // Create with no name makes up one
+        for _ in 0..3 {
+            party_frame(&mut menu, None, 1, down);
+        }
+        let events = party_frame(&mut menu, None, 1, enter);
+        let [GameEvent::RequestPartyCreate { name, .. }] = events.as_slice() else {
+            panic!("{events:?}");
+        };
+        assert_eq!(name.split(' ').count(), 2, "{name}");
+
+        // or the one typed
+        party_frame(&mut menu, None, 1, down);
+        party_frame(&mut menu, None, 1, enter);
+        assert!(menu.is_editing_text());
+        party_frame(&mut menu, None, 1, |ui| {
+            ui.typed_chars = "Knights".chars().collect()
+        });
+        party_frame(&mut menu, None, 1, enter);
+        party_frame(&mut menu, None, 1, down);
+        party_frame(&mut menu, None, 1, |ui| ui.key_right = true);
+        party_frame(&mut menu, None, 1, down);
+        party_frame(&mut menu, None, 1, down);
+        let events = party_frame(&mut menu, None, 1, enter);
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestPartyCreate {
+                name,
+                item_pickup_rule: 1,
+                item_division_rule: 0,
+            }] if name == "Knights"
+        ));
+    }
+
+    #[test]
     fn enter_on_a_window_command_opens_that_window_and_closes_the_menu() {
         let mut menu = Menu::default();
         menu.open();
-        menu.cursor = COMMANDS.iter().position(|&c| c == Command::Quests).unwrap();
+        menu.cursor = COMMANDS
+            .iter()
+            .position(|&c| c == Command::Friends)
+            .unwrap();
         let events = frame_with(&mut menu, |ui| ui.key_enter = true);
         // opened, never closed: the client leaves an open window as it is
         let [GameEvent::OpenWindow(window)] = events.as_slice() else {
@@ -737,7 +1103,7 @@ mod tests {
         assert!(matches!(
             **window,
             GameEvent::RunHotkeyAction {
-                action: HotkeyAction::ToggleQuest
+                action: HotkeyAction::ToggleFriends
             }
         ));
         assert!(!menu.is_open());

@@ -149,6 +149,8 @@ pub struct EffectKeys {
     /// gid -> (effect key, rank the tint was baked from)
     pub toprank_keys: HashMap<u32, (u32, i32)>,
     pub warp_portal_keys: HashMap<u32, u32>,
+    /// The pillar over each floor item that dropped with one: item id -> effect key
+    pub drop_pillar_keys: HashMap<u32, u32>,
     /// The body effect each (gid, trigger) shows: spirit spheres, shields, souls, the statuses' (`body_effect.rs`)
     pub body_effect_keys: HashMap<(u32, Trigger), u32>,
     /// A unit's spheres drawn by a kRO class of their own (`kro_spheres`): gid -> (the class, its key)
@@ -174,6 +176,7 @@ impl EffectKeys {
         self.boss_aura_keys.clear();
         self.toprank_keys.clear();
         self.warp_portal_keys.clear();
+        self.drop_pillar_keys.clear();
         self.body_effect_keys.clear();
         self.sphere_class_keys.clear();
         self.sight_aura_keys.clear();
@@ -721,6 +724,11 @@ pub struct GameState {
     pub show_fps: bool,
     pub schedulers: Schedulers,
     pub effect_keys: EffectKeys,
+    /// The upgrade window the server holds open for this package (0x0ab4), until we close it (0x0ab5) or a warp
+    /// makes it forget: while it does, the player can do nothing `pc_cant_act` guards
+    pub upgrade_open: Option<u32>,
+    /// The item sent to be upgraded (0x0ab6), until the server answers
+    pub upgrade_sent: Option<u16>,
 }
 
 pub const COMPANION_AI_CONFIG_PATH: &str = "companion_ai.json";
@@ -780,6 +788,17 @@ impl GameState {
 
     /// Reads the player's cart design out of the `OPTION_CART` bits carried in
     /// `effect_state` and records it on the entity and character. Returns the
+    /// `EFST_POSTDELAY` reaches every client in view of the caster, so only
+    /// the local player's own after-cast delay may lock the hotbar.
+    pub fn apply_after_cast_delay(&mut self, gid: u32, delay_ms: u32, now: f32) {
+        let gid = self.world.entities.resolve_key(gid);
+        if self.world.entities.player_id() == Some(gid) {
+            self.character
+                .cooldowns
+                .set_global_cooldown(delay_ms as f32 / 1000.0, now);
+        }
+    }
+
     /// `(player gid, design)` to spawn, or `None` when the player has no cart.
     /// Servers that deliver the cart as a status change instead leave these
     /// bits clear, so this is a no-op there and the status path takes over.
@@ -852,6 +871,8 @@ impl GameState {
             show_fps: false,
             schedulers: Schedulers::new(),
             effect_keys: EffectKeys::default(),
+            upgrade_open: None,
+            upgrade_sent: None,
         }
     }
 
@@ -946,6 +967,43 @@ impl GameState {
             (size_index > 0, size_index == 1),
         );
         result
+    }
+}
+
+#[cfg(test)]
+mod after_cast_delay_tests {
+    use super::*;
+    use nostalre_game::entity::Entity;
+
+    fn with_player() -> GameState {
+        let mut game = GameState::new();
+        let player = Entity::new_player(1000, 0, 1, 0, 0, 0, 0, 0, 0, 0, 5, 5, 0);
+        game.world.entities.set_player_id(1000);
+        game.world.entities.insert(player);
+        game
+    }
+
+    #[test]
+    fn another_casters_delay_leaves_our_skills_free() {
+        let mut game = with_player();
+        game.apply_after_cast_delay(2000, 3000, 0.0);
+        assert!(
+            !game
+                .character
+                .cooldowns
+                .is_on_cooldown(SkillEnum::MgFirebolt, 1.0)
+        );
+    }
+
+    #[test]
+    fn our_own_delay_locks_our_skills() {
+        let mut game = with_player();
+        game.apply_after_cast_delay(1000, 3000, 0.0);
+        assert!(
+            game.character
+                .cooldowns
+                .is_on_cooldown(SkillEnum::MgFirebolt, 1.0)
+        );
     }
 }
 
@@ -1362,6 +1420,7 @@ mod effect_reset_tests {
         keys.boss_aura_keys.insert(1, 1);
         keys.toprank_keys.insert(1, (1, 1));
         keys.warp_portal_keys.insert(1, 1);
+        keys.drop_pillar_keys.insert(1, 1);
         keys.body_effect_keys.insert(
             (1, Trigger::Counter(crate::body_effect::Counter::Spirits)),
             1,
@@ -1387,6 +1446,7 @@ mod effect_reset_tests {
         assert!(keys.boss_aura_keys.is_empty());
         assert!(keys.toprank_keys.is_empty());
         assert!(keys.warp_portal_keys.is_empty());
+        assert!(keys.drop_pillar_keys.is_empty());
         assert!(keys.body_effect_keys.is_empty());
         assert!(keys.sight_aura_keys.is_empty());
         assert!(keys.ruwach_aura_keys.is_empty());

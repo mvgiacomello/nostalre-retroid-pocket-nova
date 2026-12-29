@@ -379,6 +379,7 @@ impl App {
             preload_window(&mut self.windows.npc_dialog, renderer, grf);
             preload_window(&mut self.windows.warp_list_window, renderer, grf);
             preload_window(&mut self.windows.item_list_selection_window, renderer, grf);
+            preload_window(&mut self.windows.select_package_window, renderer, grf);
             preload_window(&mut self.windows.make_item_window, renderer, grf);
             preload_window(&mut self.windows.vending_shop_window, renderer, grf);
             preload_window(&mut self.windows.vending_setup_window, renderer, grf);
@@ -401,6 +402,7 @@ impl App {
             preload_window(&mut self.windows.item_pickup_notification, renderer, grf);
             preload_window(&mut self.windows.skill_tree_window, renderer, grf);
             preload_window(&mut self.windows.refine_window, renderer, grf);
+            preload_window(&mut self.windows.upgrade_window, renderer, grf);
             preload_window(&mut self.windows.stylist_window, renderer, grf);
             preload_window(&mut self.windows.hotkey_bar, renderer, grf);
             preload_window(&mut self.windows.basic_info_window, renderer, grf);
@@ -635,11 +637,15 @@ impl App {
         }
     }
 
-    pub(super) fn handle_server_tick(&mut self, server_tick: u32, local_send_time_ms: u32) {
-        let local_now_ms = self.start_time.elapsed().as_millis() as u32;
+    pub(super) fn handle_server_tick(
+        &mut self,
+        server_tick: u32,
+        local_send_time_ms: u32,
+        local_recv_time_ms: u32,
+    ) {
         self.game.session.server_time.on_server_tick(
             server_tick,
-            local_now_ms,
+            local_recv_time_ms,
             local_send_time_ms,
             self.config.custom.latency_coupled_walk,
         );

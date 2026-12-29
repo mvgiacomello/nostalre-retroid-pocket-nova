@@ -40,6 +40,7 @@ pub fn all_static_paths() -> Vec<&'static str> {
         ui::item::ALL,
         ui::login::ALL,
         ui::menu_icon::ALL,
+        ui::ro_menu_icon::ALL,
         ui::minimap::ALL,
         ui::refining::ALL,
         ui::styleshop::ALL,
@@ -118,6 +119,8 @@ pub mod lua {
         ITEM_INFO_EN_514_LUB = "data/luafiles514/lua files/datainfo/iteminfo_en.lub";
         WEAPON_TABLE_514_LUB = "data/luafiles514/lua files/datainfo/weapontable.lub";
         STYLING_SHOP_514_LUB = "data/luafiles514/lua files/stylingshop/stylingshopinfo.lub";
+        // the selection boxes' choice names (clients from 2025; ROenglishRE's 2025-06-18 compatibility files)
+        SELECT_PACKAGE_ITEM_514_LUB = "data/luafiles514/lua files/selectpackage/selectpackageitem_cln.lub";
         SIGN_BOARD_LIST_514_LUB = "data/luafiles514/lua files/signboardlist.lub";
         // garments: the view rAthena sends names a folder of sprites per job and sex; the layer tables say which
         // frames draw it behind the body (`JOBID`, which they index by, comes from the skill tree's list)
@@ -605,6 +608,31 @@ pub mod texture {
 pub mod ui {
     crate::paths! {
         BTN_ADD = "data/texture/유저인터페이스/btn_add.bmp";
+        // the selection box window (kRO's UISelectPackageItemBox): a choice's row, unpicked and picked; a content
+        // row, plain, rental, with random options, both
+        SELECT_PACKAGE_CHOICE = "data/texture/유저인터페이스/selectpackage/btn_set_list.bmp";
+        SELECT_PACKAGE_CHOICE_PICKED = "data/texture/유저인터페이스/selectpackage/btn_set_press.bmp";
+        SELECT_PACKAGE_ITEM = "data/texture/유저인터페이스/selectpackage/item_list.bmp";
+        SELECT_PACKAGE_ITEM_TIME = "data/texture/유저인터페이스/selectpackage/item_list_time.bmp";
+        SELECT_PACKAGE_ITEM_RANDOM = "data/texture/유저인터페이스/selectpackage/item_list_ranop.bmp";
+        SELECT_PACKAGE_ITEM_TIME_RANDOM = "data/texture/유저인터페이스/selectpackage/item_list_timeran.bmp";
+        // the upgrade window (kRO's random upgrade, "lapine"): its whole background with the title bar and the
+        // pentagram, the bag list's picked row, the ← that moves the picked item into the slot, Make and Cancel,
+        // and the footer's notice mark
+        UPGRADE_BG = "data/texture/유저인터페이스/lapine/bg_lapineupgrade.bmp";
+        UPGRADE_ROW_PICKED = "data/texture/유저인터페이스/lapine/list_selected_item.bmp";
+        UPGRADE_MOVE = "data/texture/유저인터페이스/lapine/btn_moveitem_out.bmp";
+        UPGRADE_MOVE_OVER = "data/texture/유저인터페이스/lapine/btn_moveitem_over.bmp";
+        UPGRADE_MOVE_PRESS = "data/texture/유저인터페이스/lapine/btn_moveitem_press.bmp";
+        UPGRADE_MOVE_OFF = "data/texture/유저인터페이스/lapine/btn_moveitem_dis.bmp";
+        UPGRADE_MAKE = "data/texture/유저인터페이스/lapine/btn_make_out.bmp";
+        UPGRADE_MAKE_OVER = "data/texture/유저인터페이스/lapine/btn_make_over.bmp";
+        UPGRADE_MAKE_PRESS = "data/texture/유저인터페이스/lapine/btn_make_press.bmp";
+        UPGRADE_MAKE_OFF = "data/texture/유저인터페이스/lapine/btn_make_dis.bmp";
+        UPGRADE_CANCEL = "data/texture/유저인터페이스/lapine/btn_cancel_out.bmp";
+        UPGRADE_CANCEL_OVER = "data/texture/유저인터페이스/lapine/btn_cancel_over.bmp";
+        UPGRADE_CANCEL_PRESS = "data/texture/유저인터페이스/lapine/btn_cancel_press.bmp";
+        UPGRADE_NOTICE = "data/texture/유저인터페이스/lapine/icon_notify.bmp";
         SIGN_BOARD_BG = "data/texture/유저인터페이스/signboard/bg_signboard.bmp";
         SHOW_DAMAGE_BG = "data/texture/유저인터페이스/showdamage/bg_damage.bmp";
         SHOW_DAMAGE_CELL = "data/texture/유저인터페이스/showdamage/btn_damage.bmp";
@@ -925,6 +953,43 @@ pub mod ui {
             BT_SKILL_PRESS = "data/texture/유저인터페이스/menu_icon/bt_skill_press.bmp";
             BT_STATUS = "data/texture/유저인터페이스/menu_icon/bt_status.bmp";
             BT_STATUS_PRESS = "data/texture/유저인터페이스/menu_icon/bt_status_press.bmp";
+        }
+    }
+
+    /// The Renewal menu's icons without their button frame, three of each: `_1` plain, `_2` edged in gold (picked),
+    /// `_3` grey (off). The controller's wheel shows them.
+    pub mod ro_menu_icon {
+        crate::paths! {
+            EQUIP_1 = "data/texture/유저인터페이스/ro_menu_icon/equip_1.bmp";
+            EQUIP_2 = "data/texture/유저인터페이스/ro_menu_icon/equip_2.bmp";
+            EQUIP_3 = "data/texture/유저인터페이스/ro_menu_icon/equip_3.bmp";
+            GUILD_1 = "data/texture/유저인터페이스/ro_menu_icon/guild_1.bmp";
+            GUILD_2 = "data/texture/유저인터페이스/ro_menu_icon/guild_2.bmp";
+            GUILD_3 = "data/texture/유저인터페이스/ro_menu_icon/guild_3.bmp";
+            INFO_1 = "data/texture/유저인터페이스/ro_menu_icon/info_1.bmp";
+            INFO_2 = "data/texture/유저인터페이스/ro_menu_icon/info_2.bmp";
+            INFO_3 = "data/texture/유저인터페이스/ro_menu_icon/info_3.bmp";
+            ITEM_1 = "data/texture/유저인터페이스/ro_menu_icon/item_1.bmp";
+            ITEM_2 = "data/texture/유저인터페이스/ro_menu_icon/item_2.bmp";
+            ITEM_3 = "data/texture/유저인터페이스/ro_menu_icon/item_3.bmp";
+            MAP_1 = "data/texture/유저인터페이스/ro_menu_icon/map_1.bmp";
+            MAP_2 = "data/texture/유저인터페이스/ro_menu_icon/map_2.bmp";
+            MAP_3 = "data/texture/유저인터페이스/ro_menu_icon/map_3.bmp";
+            OPTION_1 = "data/texture/유저인터페이스/ro_menu_icon/option_1.bmp";
+            OPTION_2 = "data/texture/유저인터페이스/ro_menu_icon/option_2.bmp";
+            OPTION_3 = "data/texture/유저인터페이스/ro_menu_icon/option_3.bmp";
+            PARTY_1 = "data/texture/유저인터페이스/ro_menu_icon/party_1.bmp";
+            PARTY_2 = "data/texture/유저인터페이스/ro_menu_icon/party_2.bmp";
+            PARTY_3 = "data/texture/유저인터페이스/ro_menu_icon/party_3.bmp";
+            QUEST_1 = "data/texture/유저인터페이스/ro_menu_icon/quest_1.bmp";
+            QUEST_2 = "data/texture/유저인터페이스/ro_menu_icon/quest_2.bmp";
+            QUEST_3 = "data/texture/유저인터페이스/ro_menu_icon/quest_3.bmp";
+            SKILL_1 = "data/texture/유저인터페이스/ro_menu_icon/skill_1.bmp";
+            SKILL_2 = "data/texture/유저인터페이스/ro_menu_icon/skill_2.bmp";
+            SKILL_3 = "data/texture/유저인터페이스/ro_menu_icon/skill_3.bmp";
+            STATUS_1 = "data/texture/유저인터페이스/ro_menu_icon/status_1.bmp";
+            STATUS_2 = "data/texture/유저인터페이스/ro_menu_icon/status_2.bmp";
+            STATUS_3 = "data/texture/유저인터페이스/ro_menu_icon/status_3.bmp";
         }
     }
 
