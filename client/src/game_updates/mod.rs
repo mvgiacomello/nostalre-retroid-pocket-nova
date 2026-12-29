@@ -152,6 +152,7 @@ impl App {
         self.update_fades(delta);
         self.update_talkbox_bubbles(delta);
         self.update_show_digit(delta);
+        self.game.crimson_marks.tick(delta);
         self.game.schedulers.day_night.tick(delta);
         if self.game.schedulers.day_night.take_dirty()
             && let Some(renderer) = &mut self.renderer

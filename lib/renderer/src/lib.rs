@@ -1413,6 +1413,7 @@ impl Renderer {
         let phys_h = self.device.surface_config.height;
         let clear = self.clear_color;
         let distortion = self.screen_distortion.is_active();
+        let elapsed = frame.elapsed;
         // with HD or a screen distortion the frame goes through an offscreen target; both: HD composites into it
         let output_view = if distortion {
             self.screen_distortion
@@ -1461,7 +1462,7 @@ impl Renderer {
                 .create_command_encoder(&Default::default());
             let view = output.texture.create_view(&Default::default());
             self.screen_distortion
-                .resolve(&mut encoder, &self.device.queue, &view);
+                .resolve(&mut encoder, &self.device.queue, &view, elapsed);
             self.device.queue.submit(std::iter::once(encoder.finish()));
         }
         output.present();

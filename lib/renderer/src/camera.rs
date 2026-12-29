@@ -80,8 +80,8 @@ const RESET_PITCH_DEG: f32 = 50.0;
 
 const INTERP_STEP: f32 = 1.0 / 60.0;
 const INTERP_MAX_STEPS: f32 = 4.0;
-/// The least of a step a frame takes one for: over half, so that at 120 frames a second every other one does
-const INTERP_MIN_SHARE: f32 = 0.6;
+/// The part of a step frames are rounded to: at 120 a second each takes half a one. Shorter frames share it
+const INTERP_SHARE: f32 = 0.5;
 
 /// Each step the angles and the zoom close this share of the gap to where they are heading, as kRO 2022's camera
 /// does each time it builds the view (0x6679c0: a tenth of the gap)
@@ -94,10 +94,19 @@ const TARGET_SMALL: f32 = 0.08;
 const TARGET_BIG_DIVISOR: f32 = 9.0;
 const TARGET_SMALL_DIVISOR: f32 = 4.0;
 
-/// One step's move towards a destination: [`EASE`] of the gap, all of it under `snap`
-fn ease(error: f32, snap: f32) -> f32 {
+/// What `steps` steps (or a part of one) close of a gap that one closes `share` of
+fn share_of(share: f32, steps: f32) -> f32 {
+    if steps == 1.0 {
+        share
+    } else {
+        1.0 - (1.0 - share).powf(steps)
+    }
+}
+
+/// A move of `steps` towards a destination: [`EASE`] of the gap a step, all of it under `snap`
+fn ease(error: f32, snap: f32, steps: f32) -> f32 {
     if error.abs() > snap {
-        error * EASE
+        error * share_of(EASE, steps)
     } else {
         error
     }
@@ -105,11 +114,16 @@ fn ease(error: f32, snap: f32) -> f32 {
 
 /// One step of the target following the player: a big error is divided down
 /// hard, a small one softly, and anything under `small` snaps.
-fn interpolation_step(error: f32, big: f32, small: f32, big_div: f32, small_div: f32) -> f32 {
+fn interpolation_step(
+    error: f32,
+    [big, small]: [f32; 2],
+    [big_div, small_div]: [f32; 2],
+    steps: f32,
+) -> f32 {
     if error.abs() > big {
-        error / big_div
+        error * share_of(1.0 / big_div, steps)
     } else if error.abs() > small {
-        error / small_div
+        error * share_of(1.0 / small_div, steps)
     } else {
         error
     }
@@ -365,45 +379,47 @@ impl Camera {
     }
 
     /// Advance the current view towards its destination: one step per frame at
-    /// the nominal 60Hz, more only when a frame ran long. Rounding rather than
-    /// accumulating keeps a jittery frame clock from turning into a jittery
-    /// camera. Frames well under a step (120 a second) share one, or the view
-    /// would arrive twice as fast.
+    /// the nominal 60Hz, more only when a frame ran long and half a one at
+    /// 120Hz, so the view moves in every frame and as fast at each rate.
+    /// Rounding rather than accumulating keeps a jittery frame clock from
+    /// turning into a jittery camera.
     pub fn interpolate(&mut self, delta: f32) {
         self.pending += delta;
-        if self.pending < INTERP_STEP * INTERP_MIN_SHARE {
+        let mut steps = (self.pending / INTERP_STEP / INTERP_SHARE).round() * INTERP_SHARE;
+        if self.pending < INTERP_STEP * INTERP_SHARE * 0.7 {
             return;
         }
-        let steps = (self.pending / INTERP_STEP).round().clamp(1.0, INTERP_MAX_STEPS) as u32;
         self.pending = 0.0;
-        for _ in 0..steps {
-            self.interpolate_once();
+        steps = steps.min(INTERP_MAX_STEPS);
+        while steps > 0.0 {
+            self.interpolate_once(steps.min(1.0));
+            steps -= 1.0;
         }
     }
 
-    fn interpolate_once(&mut self) {
+    /// `steps`: a whole one or a part of it
+    fn interpolate_once(&mut self, steps: f32) {
         self.dest_yaw = wrap_pi(self.dest_yaw);
         let yaw_error = wrap_pi(self.dest_yaw - self.yaw).to_degrees();
-        self.yaw = wrap_pi(self.yaw + Self::angle_step(yaw_error).to_radians());
+        self.yaw = wrap_pi(self.yaw + Self::angle_step(yaw_error, steps).to_radians());
 
         let pitch_error = (self.dest_pitch - self.pitch).to_degrees();
-        self.pitch += Self::angle_step(pitch_error).to_radians();
+        self.pitch += Self::angle_step(pitch_error, steps).to_radians();
 
-        self.distance += ease(self.dest_distance - self.distance, DISTANCE_SNAP);
+        self.distance += ease(self.dest_distance - self.distance, DISTANCE_SNAP, steps);
 
         for axis in 0..3 {
             self.target[axis] += interpolation_step(
                 self.dest_target[axis] - self.target[axis],
-                TARGET_BIG,
-                TARGET_SMALL,
-                TARGET_BIG_DIVISOR,
-                TARGET_SMALL_DIVISOR,
+                [TARGET_BIG, TARGET_SMALL],
+                [TARGET_BIG_DIVISOR, TARGET_SMALL_DIVISOR],
+                steps,
             );
         }
     }
 
-    fn angle_step(error_deg: f32) -> f32 {
-        ease(error_deg, ANGLE_SNAP_DEG)
+    fn angle_step(error_deg: f32, steps: f32) -> f32 {
+        ease(error_deg, ANGLE_SNAP_DEG, steps)
     }
 
     /// Eye position before the terrain clamp; sample the ground here to fill
@@ -679,7 +695,7 @@ mod tests {
     fn interpolation_bands_divide_then_snap() {
         let step = |error| {
             let (big, small) = (TARGET_BIG_DIVISOR, TARGET_SMALL_DIVISOR);
-            interpolation_step(error, TARGET_BIG, TARGET_SMALL, big, small)
+            interpolation_step(error, [TARGET_BIG, TARGET_SMALL], [big, small], 1.0)
         };
         assert!((step(90.0) - 10.0).abs() < 1e-5);
         assert!((step(1.0) - 0.25).abs() < 1e-5);
@@ -707,9 +723,9 @@ mod tests {
 
     #[test]
     fn angles_and_zoom_ease_a_tenth_of_the_gap_a_step() {
-        assert!((ease(90.0, ANGLE_SNAP_DEG) - 9.0).abs() < 1e-5);
-        assert!((ease(1.0, ANGLE_SNAP_DEG) - 0.1).abs() < 1e-6);
-        assert!((ease(0.01, ANGLE_SNAP_DEG) - 0.01).abs() < 1e-9);
+        assert!((ease(90.0, ANGLE_SNAP_DEG, 1.0) - 9.0).abs() < 1e-5);
+        assert!((ease(1.0, ANGLE_SNAP_DEG, 1.0) - 0.1).abs() < 1e-6);
+        assert!((ease(0.01, ANGLE_SNAP_DEG, 1.0) - 0.01).abs() < 1e-9);
         // a wheel notch glides instead of jumping, and never overshoots
         let mut camera = Camera::default();
         camera.dest_distance = camera.distance + 24.3;
@@ -733,8 +749,36 @@ mod tests {
             camera.yaw
         };
         let at_60 = after_a_tenth(60);
-        assert!((after_a_tenth(30) - at_60).abs() < 1e-4);
-        assert!((after_a_tenth(120) - at_60).abs() < 1e-4);
+        for rate in [30, 120, 240] {
+            assert!((after_a_tenth(rate) - at_60).abs() < 1e-4, "{rate}");
+        }
+    }
+
+    #[test]
+    fn at_120_frames_a_second_the_view_moves_in_every_one() {
+        let mut camera = Camera::default();
+        camera.dest_yaw = 1.0;
+        camera.set_target(100.0, 0.0, 0.0);
+        let mut last = (f32::MAX, f32::MAX);
+        for frame in 0..24 {
+            let before = (camera.yaw, camera.target.x);
+            camera.interpolate(1.0 / 120.0);
+            let moved = (camera.yaw - before.0, camera.target.x - before.1);
+            assert!(moved.0 > 0.0 && moved.1 > 0.0, "frame {frame} stood still");
+            assert!(moved.0 < last.0 && moved.1 < last.1, "frame {frame} jerked");
+            last = moved;
+        }
+    }
+
+    #[test]
+    fn a_jittery_60hz_clock_still_steps_evenly() {
+        let mut camera = Camera::default();
+        camera.dest_distance = camera.distance + 100.0;
+        for (step, ms) in [14.0, 19.0, 16.0, 20.0, 13.0].into_iter().enumerate() {
+            camera.interpolate(ms / 1000.0);
+            let left = 100.0 * 0.9_f32.powi(step as i32 + 1);
+            assert!((camera.dest_distance - camera.distance - left).abs() < 1e-2);
+        }
     }
 
     #[test]

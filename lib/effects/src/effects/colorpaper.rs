@@ -84,6 +84,8 @@ impl Chip {
 pub struct ColorpaperEffect {
     anchor: [f32; 3],
     chips: Vec<Chip>,
+    /// The part of a frame no step was made for yet
+    pending: f32,
 }
 
 impl ColorpaperEffect {
@@ -115,14 +117,20 @@ impl ColorpaperEffect {
                 }
             })
             .collect();
-        Self { anchor, chips }
+        Self {
+            anchor,
+            chips,
+            pending: 0.0,
+        }
     }
 }
 
 impl Effect for ColorpaperEffect {
     fn update(&mut self, ctx: &EffectUpdateCtx) -> EffectStatus {
-        let frames = (ctx.delta * FRAMES_PER_SECOND).round() as i32;
-        for _ in 0..frames.max(0) {
+        self.pending += ctx.delta * FRAMES_PER_SECOND;
+        // rounded each time, half a frame at 120 a second was a whole one or none
+        while self.pending >= 1.0 - 1e-3 {
+            self.pending -= 1.0;
             for chip in &mut self.chips {
                 chip.step(self.anchor);
             }
@@ -236,6 +244,29 @@ mod tests {
         );
         let late_corner = quads(&e)[0].0;
         assert!(early_corner != late_corner, "chip tumbles");
+    }
+
+    #[test]
+    fn chips_fall_as_fast_at_every_frame_rate() {
+        let height_after_a_second = |rate: u32| {
+            let mut e = ColorpaperEffect::new([0.0; 3]);
+            for _ in 0..rate {
+                e.update(&EffectUpdateCtx {
+                    delta: 1.0 / rate as f32,
+                    camera_target: None,
+                    caster_yaw: None,
+                });
+            }
+            e.chips.iter().map(|c| c.pos[1]).sum::<f32>()
+        };
+        let at_60 = height_after_a_second(60);
+        for rate in [30, 50, 90, 120, 144] {
+            let there = height_after_a_second(rate);
+            assert!(
+                (there - at_60).abs() < at_60.abs() * 0.01,
+                "{rate}: {there}, {at_60} at 60"
+            );
+        }
     }
 
     #[test]

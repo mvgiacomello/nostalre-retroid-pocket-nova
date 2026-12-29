@@ -57,6 +57,8 @@ pub struct WaterBall2Effect {
     segments: [[f32; 3]; NUM_SEGMENT],
     head_frame: u32,
     effect_frame: u32,
+    /// The part of a frame no step was made for yet: at 120 a second each brings half a one
+    pending: f32,
 }
 
 impl WaterBall2Effect {
@@ -76,6 +78,7 @@ impl WaterBall2Effect {
             segments: [[0.0; 3]; NUM_SEGMENT],
             head_frame: 0,
             effect_frame: 0,
+            pending: 0.0,
         };
         effect.segments = [effect.head_world(0); NUM_SEGMENT];
         effect
@@ -118,8 +121,10 @@ impl WaterBall2Effect {
 
 impl Effect for WaterBall2Effect {
     fn update(&mut self, ctx: &EffectUpdateCtx) -> EffectStatus {
-        let target = ((self.effect_frame as f32) + ctx.delta * FRAMES_PER_SECOND) as u32;
-        while self.effect_frame < target {
+        self.pending += ctx.delta * FRAMES_PER_SECOND;
+        // a hair under a whole one counts, or 60 a second would step late by turns
+        while self.pending >= 1.0 - 1e-3 {
+            self.pending -= 1.0;
             self.step();
         }
         if self.rendered_count() == 0 {

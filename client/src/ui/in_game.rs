@@ -239,7 +239,6 @@ pub fn build_in_game_ui(
     );
     if !menu_open {
         events.extend(windows.minimap_window.build(ui, &mut ctx));
-        game.crimson_marks.count_draw();
     }
     // the hotbar and the minimap are drawn over the windows, but a panel (the storage, an amount) covers them
     if windows_panel_up {

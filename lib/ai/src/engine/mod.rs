@@ -244,7 +244,7 @@ pub struct CompanionAi {
     msg: Option<OwnerCommand>,
     res_msg: Option<OwnerCommand>,
     res_cmd_list: VecDeque<OwnerCommand>,
-    tick_accum_ms: u32,
+    tick_accum_ms: f32,
     clock_ms: u32,
     next_attack_ms: u32,
     standby: bool,
@@ -291,7 +291,7 @@ impl CompanionAi {
             msg: None,
             res_msg: None,
             res_cmd_list: VecDeque::new(),
-            tick_accum_ms: 0,
+            tick_accum_ms: 0.0,
             clock_ms: 0,
             next_attack_ms: 0,
             standby: false,
@@ -379,17 +379,17 @@ impl CompanionAi {
 
     pub fn tick(&mut self, dt: f32, ctx: &AiContext) -> Vec<AiIntent> {
         let mut out = Vec::new();
-        self.tick_accum_ms += (dt * 1000.0) as u32;
+        self.tick_accum_ms += dt * 1000.0;
         // Cap catch-up so a long stall can't spin the state machine hundreds of times.
         let mut steps = 0;
-        while self.tick_accum_ms >= TICK_INTERVAL_MS && steps < 4 {
-            self.tick_accum_ms -= TICK_INTERVAL_MS;
+        while self.tick_accum_ms >= TICK_INTERVAL_MS as f32 && steps < 4 {
+            self.tick_accum_ms -= TICK_INTERVAL_MS as f32;
             self.clock_ms = self.clock_ms.wrapping_add(TICK_INTERVAL_MS);
             self.step(ctx, &mut out);
             steps += 1;
         }
-        if self.tick_accum_ms >= TICK_INTERVAL_MS {
-            self.tick_accum_ms = 0;
+        if self.tick_accum_ms >= TICK_INTERVAL_MS as f32 {
+            self.tick_accum_ms = 0.0;
         }
         out
     }
@@ -2142,6 +2142,24 @@ mod tests {
         assert_eq!(fired, 1);
         assert_eq!(ai.state(), AiState::Idle);
         assert_eq!(ai.enemy, 0);
+    }
+
+    #[test]
+    fn it_thinks_as_often_at_every_frame_rate() {
+        let noskill = |_: u16| 1;
+        let fx = Fixture::new();
+        let thoughts_in_a_minute = |rate: u32| {
+            let mut ai = CompanionAi::new(false);
+            let c = fx.ctx((100, 100), Motion::Stand, Some((100, 100)), &[], &noskill);
+            for _ in 0..60 * rate {
+                ai.tick(1.0 / rate as f32, &c);
+            }
+            ai.clock_ms / TICK_INTERVAL_MS
+        };
+        for rate in [30, 60, 120] {
+            let thoughts = thoughts_in_a_minute(rate);
+            assert!((427..=429).contains(&thoughts), "{thoughts} at {rate}");
+        }
     }
 
     #[test]

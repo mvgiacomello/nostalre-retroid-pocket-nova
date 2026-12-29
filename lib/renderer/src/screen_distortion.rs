@@ -1,14 +1,18 @@
 //! Hallucination's screen ripple: the finished frame, UI and cursor included, is
 //! resampled with a per-scanline horizontal sine offset.
 
-/// Phase advance per frame.
-const PHASE_STEP_DEG: f32 = 7.0;
+/// Phase advance a second: the original's 7° a frame, at its 60 of them.
+const PHASE_DEG_PER_SEC: f32 = 7.0 * 60.0;
 /// Total phase from the bottom scanline to the top. The original advances 2° per
 /// scanline, which spans this much over its 768-line target; keeping the span
 /// fixed makes the wave count resolution-independent.
 const SPAN_DEG: f32 = 1536.0;
 /// Peak horizontal displacement as a fraction of screen width.
 const AMPLITUDE: f32 = 0.01;
+
+fn phase_deg(elapsed: f32) -> f32 {
+    elapsed * PHASE_DEG_PER_SEC % 360.0
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -35,7 +39,6 @@ pub struct ScreenDistortion {
     format: wgpu::TextureFormat,
     scene_format: wgpu::TextureFormat,
     target: Option<SceneTarget>,
-    phase_deg: f32,
     active: bool,
 }
 
@@ -142,7 +145,6 @@ impl ScreenDistortion {
             format,
             scene_format: format.remove_srgb_suffix(),
             target: None,
-            phase_deg: 0.0,
             active: false,
         }
     }
@@ -150,7 +152,6 @@ impl ScreenDistortion {
     pub fn set_active(&mut self, active: bool) {
         if !active {
             self.target = None;
-            self.phase_deg = 0.0;
         }
         self.active = active;
     }
@@ -229,22 +230,22 @@ impl ScreenDistortion {
         self.target.as_ref().map(|target| target.texture.clone())
     }
 
-    /// Draw the offscreen frame to `output`, distorted, and advance the wave.
+    /// Draw the offscreen frame to `output`, distorted as the wave stands `elapsed` seconds in.
     pub fn resolve(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         queue: &wgpu::Queue,
         output: &wgpu::TextureView,
+        elapsed: f32,
     ) {
         let Some(target) = &self.target else {
             return;
         };
-        self.phase_deg = (self.phase_deg + PHASE_STEP_DEG) % 360.0;
         queue.write_buffer(
             &self.uniform,
             0,
             bytemuck::bytes_of(&RippleUniform {
-                base_phase: self.phase_deg.to_radians(),
+                base_phase: phase_deg(elapsed).to_radians(),
                 span_phase: SPAN_DEG.to_radians(),
                 amplitude: AMPLITUDE,
                 _pad: 0.0,
@@ -268,5 +269,16 @@ impl ScreenDistortion {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &target.bind_group, &[]);
         pass.draw(0..3, 0..1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::phase_deg;
+
+    #[test]
+    fn the_wave_moves_as_the_original_does_at_60_frames_a_second() {
+        assert!((phase_deg(1.0 / 60.0) - 7.0).abs() < 1e-4);
+        assert!((phase_deg(1.0) - 60.0).abs() < 1e-3);
     }
 }

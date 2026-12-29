@@ -93,16 +93,16 @@ impl MinimapMarks {
     }
 }
 
-/// How many minimap draws a Crimson Marker stays after its last 0x09c1: kRO's minimap (0x76d3a0) counts each mark
-/// down by one a draw and drops it at 0
-const CRIMSON_MARK_DRAWS: u32 = 120;
+/// How long a Crimson Marker stays after its last 0x09c1: kRO's minimap (0x76d3a0) counts each mark down by one a
+/// draw from 120 and drops it at 0, at its 60 draws a second
+const CRIMSON_MARK_SECS: f32 = 2.0;
 
 /// A unit a Rebellion's Crimson Marker marks, as the caster's minimap shows it (0x09c1, `clif_crimson_marker`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CrimsonMark {
     pub x: i16,
     pub y: i16,
-    draws_left: u32,
+    secs_left: f32,
 }
 
 impl CrimsonMark {
@@ -121,21 +121,18 @@ pub struct CrimsonMarks {
 
 impl CrimsonMarks {
     pub fn apply(&mut self, aid: u32, x: i16, y: i16) {
-        self.marks.insert(
-            aid,
-            CrimsonMark {
-                x,
-                y,
-                draws_left: CRIMSON_MARK_DRAWS,
-            },
-        );
+        self.marks.insert(aid, CrimsonMark {
+            x,
+            y,
+            secs_left: CRIMSON_MARK_SECS,
+        });
     }
 
-    /// One minimap draw: every mark counts down, those at 0 go
-    pub fn count_draw(&mut self) {
+    /// Every mark counts down, those at 0 go
+    pub fn tick(&mut self, delta: f32) {
         self.marks.retain(|_, m| {
-            m.draws_left -= 1;
-            m.draws_left > 0
+            m.secs_left -= delta;
+            m.secs_left > 0.0
         });
     }
 
@@ -166,21 +163,24 @@ mod tests {
     }
 
     #[test]
-    fn a_crimson_mark_lasts_120_draws_after_its_last_packet() {
-        let mut marks = CrimsonMarks::default();
-        marks.apply(7, 120, 80);
-        for _ in 0..119 {
-            marks.count_draw();
+    fn a_crimson_mark_lasts_two_seconds_after_its_last_packet_at_every_frame_rate() {
+        for rate in [30, 60, 120] {
+            let mut marks = CrimsonMarks::default();
+            let mut wait = |marks: &mut CrimsonMarks, frames: i32| {
+                for _ in 0..frames {
+                    marks.tick(1.0 / rate as f32);
+                }
+            };
+            marks.apply(7, 120, 80);
+            wait(&mut marks, 2 * rate - 2);
+            assert_eq!(marks.iter().count(), 1, "{rate}");
+            marks.apply(7, 121, 80);
+            wait(&mut marks, 2 * rate - 2);
+            let mark = *marks.iter().next().expect("refreshed by the second packet");
+            assert_eq!((mark.x, mark.y), (121, 80));
+            wait(&mut marks, 3);
+            assert_eq!(marks.iter().count(), 0, "{rate}");
         }
-        assert_eq!(marks.iter().count(), 1);
-        marks.apply(7, 121, 80);
-        for _ in 0..119 {
-            marks.count_draw();
-        }
-        let mark = *marks.iter().next().expect("refreshed by the second packet");
-        assert_eq!((mark.x, mark.y), (121, 80));
-        marks.count_draw();
-        assert_eq!(marks.iter().count(), 0);
     }
 
     #[test]
