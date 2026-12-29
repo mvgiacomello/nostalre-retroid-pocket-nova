@@ -28,6 +28,26 @@ fn chat_room_at(
         .last()
 }
 
+impl HoverState {
+    /// With `aim` in the cursor's place: whatever lies under the frozen cursor (a chat room's board, a shop, an
+    /// item) is out of it
+    pub(crate) fn aimed(&self, aim: AimTarget) -> Self {
+        let (hovered_entity_id, hovered_entity_cursor) = match aim {
+            AimTarget::Entity(id) => (Some(id), Some(CursorType::Attack)),
+            AimTarget::Ally(id) => (Some(id), Some(CursorType::Lock)),
+            AimTarget::Cell(_) | AimTarget::Nothing => (None, None),
+        };
+        Self {
+            hovered_player_id: self.hovered_player_id,
+            hovered_self_id: self.hovered_self_id,
+            cell_cursor: self.cell_cursor,
+            hovered_entity_id,
+            hovered_entity_cursor,
+            ..Self::default()
+        }
+    }
+}
+
 impl App {
     pub(crate) fn update_grid_hover(&mut self) -> Option<(i32, i32)> {
         let hovered = if self.game.session.app_state == AppState::InGame {
@@ -207,21 +227,7 @@ impl App {
 
         // Pad aim mode: the aimed target stands in for whatever the frozen cursor is over
         if let Some(aim) = self.gamepad.aim_target() {
-            hover = HoverState {
-                hovered_player_id: hover.hovered_player_id,
-                hovered_self_id: hover.hovered_self_id,
-                cell_cursor: hover.cell_cursor,
-                ..HoverState::default()
-            };
-            let aimed = match aim {
-                AimTarget::Entity(id) => Some((id, CursorType::Attack)),
-                AimTarget::Ally(id) => Some((id, CursorType::Lock)),
-                AimTarget::Cell(_) | AimTarget::Nothing => None,
-            };
-            if let Some((id, cursor)) = aimed {
-                hover.hovered_entity_id = Some(id);
-                hover.hovered_entity_cursor = Some(cursor);
-            }
+            hover = hover.aimed(aim);
         }
 
         hover
@@ -265,6 +271,19 @@ mod tests {
     fn board_center(entry: &RenderEntry) -> (f32, f32) {
         let r = crate::overlay::chat_room_board_rect(entry);
         ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0)
+    }
+
+    #[test]
+    fn an_aimed_target_takes_the_place_of_the_room_under_the_cursor() {
+        let under = HoverState {
+            hovered_chat_room: Some(7),
+            hovered_entity_id: Some(110),
+            ..HoverState::default()
+        };
+        let aimed = under.aimed(AimTarget::Entity(42));
+        assert_eq!(aimed.hovered_entity_id, Some(42));
+        assert_eq!(aimed.hovered_chat_room, None);
+        assert_eq!(under.aimed(AimTarget::Nothing).hovered_entity_id, None);
     }
 
     #[test]

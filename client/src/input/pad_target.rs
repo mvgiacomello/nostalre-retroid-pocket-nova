@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::gamepad::{Button, cell_distance};
 use crate::App;
-use nostalre_game::aim::in_sight;
+use nostalre_game::aim::{AimTarget, in_sight};
 use nostalre_game::character::job_class_name;
 use nostalre_game::keybinding::HotkeyAction;
 use nostalre_game::pad::{PadAction, PadAttack};
@@ -53,11 +53,12 @@ pub(super) enum Quick {
 }
 
 impl QuickPress {
-    pub fn new(button: Button, at: Instant) -> Self {
+    /// `released`: the button is up again already, pressed and let go between two frames
+    pub fn new(button: Button, at: Instant, released: bool) -> Self {
         Self {
             button,
             at,
-            released: false,
+            released,
         }
     }
 
@@ -182,7 +183,8 @@ impl App {
     /// Casts the skill waiting for its target at the lock, as a click on it does. One that cannot go out now (a
     /// cooldown) is dropped, not left waiting: the button is up
     pub(super) fn quick_cast(&mut self, target: u32) {
-        self.game.hover.hovered_entity_id = Some(target);
+        // the frozen cursor may lie on a chat room's board, which a click would join instead
+        self.game.hover = self.game.hover.aimed(AimTarget::Entity(target));
         self.handle_left_click();
         self.game.pending_casts.pending_skill_target = None;
     }
@@ -228,7 +230,7 @@ mod tests {
     fn a_quick_press_casts_and_a_held_one_aims() {
         let t = Instant::now();
         let at = |ms| t + Duration::from_millis(ms);
-        let mut quick = QuickPress::new(Button::A, t);
+        let mut quick = QuickPress::new(Button::A, t, false);
         assert_eq!(quick.frame(at(16), &[]), Quick::Wait);
         // another button let go is not this one's
         assert_eq!(quick.frame(at(100), &[Button::B]), Quick::Wait);
@@ -236,7 +238,7 @@ mod tests {
         // let go before the skill was armed: still a quick press on the next frame, however late it comes
         assert_eq!(quick.frame(at(400), &[]), Quick::Cast);
 
-        let mut held = QuickPress::new(Button::A, t);
+        let mut held = QuickPress::new(Button::A, t, false);
         assert_eq!(held.frame(at(249), &[]), Quick::Wait);
         assert_eq!(held.frame(at(250), &[]), Quick::Aim);
         assert_eq!(held.frame(at(260), &[Button::A]), Quick::Aim);

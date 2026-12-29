@@ -640,6 +640,12 @@ impl Gamepad {
         self.held.contains(&Button::Select) || self.released.contains(&Button::Select)
     }
 
+    /// The press of a hotbar slot, before the skill it arms waits. A tap can end in the frame it began in, whose
+    /// releases are gone by the next one
+    fn quick_press(&self, button: Button, now: Instant) -> QuickPress {
+        QuickPress::new(button, now, !self.held.contains(&button))
+    }
+
     pub(crate) fn aim_target(&self) -> Option<AimTarget> {
         self.aim
     }
@@ -984,7 +990,7 @@ impl App {
             .config
             .pad_combat
             .quick_cast
-            .then(|| QuickPress::new(button, Instant::now()));
+            .then(|| self.gamepad.quick_press(button, Instant::now()));
         self.use_hotbar_slot(slot);
         self.windows.hotkey_bar.pad_pressed(slot);
     }
@@ -2116,10 +2122,23 @@ mod tests {
     }
 
     #[test]
+    fn a_tap_within_one_frame_is_a_quick_press() {
+        let t = Instant::now();
+        let next = t + Duration::from_millis(33);
+        let mut pad = Gamepad::default();
+        pad.press(Button::A);
+        assert_eq!(pad.quick_press(Button::A, t).frame(next, &[]), Quick::Wait);
+        pad.release(Button::A);
+        let mut quick = pad.quick_press(Button::A, t);
+        pad.take_releases();
+        assert_eq!(quick.frame(next, &pad.released), Quick::Cast);
+    }
+
+    #[test]
     fn the_loading_screen_drops_a_quick_press_and_a_repeat() {
         let t = Instant::now();
         let mut pad = Gamepad::default();
-        pad.quick = Some(QuickPress::new(Button::A, t));
+        pad.quick = Some(QuickPress::new(Button::A, t, false));
         pad.press(Button::Down);
         arrow_frame(&mut pad, t, true);
         pad.cover();
