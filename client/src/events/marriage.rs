@@ -61,7 +61,11 @@ impl App {
         let path = cutin_texture_path(&image);
         *slot = Some(image);
         if let (Some(grf), Some(renderer)) = (&self.grf, &mut self.renderer) {
-            renderer.preload_textures(&[path.as_str()], grf);
+            if grf.file_exists(&path) {
+                renderer.preload_textures(&[path.as_str()], grf);
+            } else if self.game.missing_cutins.insert(path.clone()) {
+                tracing::warn!("NPC portrait not in the archives: {path}");
+            }
         }
     }
 }

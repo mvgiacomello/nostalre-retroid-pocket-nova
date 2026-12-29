@@ -1068,8 +1068,16 @@ pub mod ui {
             PET_ZHERLTHSH = "data/texture/유저인터페이스/illust/펫_ZHERLTHSH.bmp";
         }
 
+        /// An NPC's cutin by the name a script gives it. Scripts write it with and without its extension
+        /// (`nov_lumin01.bmp`, `nov_lumin01`): only a bare name gets `.bmp`, and a `.png` stays one.
         pub fn named(name: &str) -> String {
-            format!("data/texture/유저인터페이스/illust/{name}.bmp")
+            let has_extension = name.rsplit_once('.').is_some_and(|(_, ext)| {
+                ["bmp", "png", "jpg", "tga"]
+                    .iter()
+                    .any(|known| ext.eq_ignore_ascii_case(known))
+            });
+            let extension = if has_extension { "" } else { ".bmp" };
+            format!("data/texture/유저인터페이스/illust/{name}{extension}")
         }
     }
 
@@ -1314,5 +1322,19 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), enumerated.len(), "duplicate path in registry");
+    }
+
+    #[test]
+    fn a_cutin_gets_bmp_only_when_the_script_left_its_extension_out() {
+        let file = |name| {
+            let path = super::ui::illust::named(name);
+            path.rsplit_once('/').unwrap().1.to_string()
+        };
+        assert_eq!(file("nov_lumin01"), "nov_lumin01.bmp");
+        assert_eq!(file("nov_lumin01.bmp"), "nov_lumin01.bmp");
+        assert_eq!(file("fly_trock.BMP"), "fly_trock.BMP");
+        assert_eq!(file("ep18_portrait.png"), "ep18_portrait.png");
+        // a dot that is no extension
+        assert_eq!(file("ep18.2_lehar"), "ep18.2_lehar.bmp");
     }
 }
