@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use super::gamepad::cell_distance;
 use crate::App;
+use nostalre_game::ailment;
 use nostalre_game::app_state::AppState;
 use nostalre_game::character::Character;
 use nostalre_game::entity::{Entity, EntityState, EntityType};
@@ -233,7 +234,8 @@ impl AutoFight {
         }
     }
 
-    /// The monster to fight: one attacking the player first, else the nearest hunted one
+    /// The monster to fight: one attacking the player first, else the nearest hunted one. One given up on that
+    /// attacks the player still is what is left when there is nothing else: better hit back than stand there
     fn pick<'a>(
         &self,
         entities: impl Iterator<Item = &'a Entity>,
@@ -245,17 +247,25 @@ impl AutoFight {
                 e.entity_type == EntityType::Monster
                     && !e.is_pet
                     && e.is_alive()
-                    && !self.skipped.contains_key(&e.id)
             })
             .filter_map(|e| {
                 let distance = cell_distance(from, e.movement.cell_position());
                 let attacking = e.target_gid == Some(me);
-                let hunted = !e.is_boss && self.hunts(e.job) == Some(true);
+                let skipped = self.skipped.contains_key(&e.id);
+                let hunted = !skipped && !e.is_boss && self.hunts(e.job) == Some(true);
                 (distance <= HUNT_CELLS && (attacking || hunted))
-                    .then_some((!attacking, distance, e.id))
+                    .then_some((skipped, !attacking, distance, e.id))
             })
             .min()
-            .map(|(_, _, id)| id)
+            .map(|(_, _, _, id)| id)
+    }
+
+    /// No swing and no way to `id`. While the player is `held` that says nothing about the monster: it is tried
+    /// again at the next look around
+    fn out_of_reach(&mut self, id: u32, held: bool, now: Instant) {
+        if !held {
+            self.skipped.insert(id, now + SKIP_FOR);
+        }
     }
 
     /// The closest item within `LOOT_CELLS` that was not tried yet, of (id, cell)
@@ -322,6 +332,17 @@ impl AutoFight {
                 .join(", ")
         }
     }
+}
+
+/// The player can take no step for a moment: the swing that killed the last monster or a pickup still plays, a
+/// skill does, or an ailment holds them
+fn held_in_place(player: &Entity) -> bool {
+    player.is_move_locked()
+        || matches!(
+            player.state(),
+            EntityState::SkillExec | EntityState::Casting
+        )
+        || ailment::movement_blocked(player.body_state, player.rooted)
 }
 
 impl App {
@@ -643,6 +664,7 @@ impl App {
             return;
         };
         let (me, from) = (player.id, player.movement.cell_position());
+        let held = held_in_place(player);
         let Some(id) = self.gamepad.auto_fight.pick(entities.iter(), me, from) else {
             return;
         };
@@ -651,8 +673,7 @@ impl App {
         if self.game.combat.attack_target_id == Some(id) {
             self.gamepad.auto_fight.fighting = Some((id, now));
         } else {
-            // no swing and no way there
-            self.gamepad.auto_fight.skipped.insert(id, now + SKIP_FOR);
+            self.gamepad.auto_fight.out_of_reach(id, held, now);
         }
     }
 }
@@ -798,6 +819,40 @@ mod tests {
         fight.skipped.insert(10, Instant::now());
         assert_eq!(pick(&fight, &world), Some(11));
         assert_eq!(pick(&fight, &world[3..]), None);
+    }
+
+    #[test]
+    fn a_monster_given_up_on_is_fought_again_while_it_attacks() {
+        const ME: u32 = 1;
+        let mut fight = AutoFight::default();
+        let mut world = vec![monster(11, 1002, 103), monster(12, 1063, 105)];
+        world[0].target_gid = Some(ME);
+        let pick = |fight: &AutoFight, world: &[Entity]| fight.pick(world.iter(), ME, (100, 100));
+        fight.skipped.insert(11, Instant::now());
+        assert_eq!(pick(&fight, &world), Some(12), "another one first");
+        assert_eq!(pick(&fight, &world[..1]), Some(11), "not left hitting");
+        world[0].target_gid = None;
+        assert_eq!(pick(&fight, &world[..1]), None);
+    }
+
+    #[test]
+    fn the_next_monster_is_not_given_up_on_while_the_last_swing_plays() {
+        let now = Instant::now();
+        let mut player = Entity::new_player(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 100, 0);
+        assert!(!held_in_place(&player));
+        let mut fight = AutoFight::default();
+        for state in [
+            EntityState::Attacking,
+            EntityState::Pickup,
+            EntityState::SkillExec,
+        ] {
+            player.set_state(state);
+            fight.out_of_reach(11, held_in_place(&player), now);
+            assert!(fight.skipped.is_empty(), "{state:?}");
+        }
+        player.set_state(EntityState::Standing);
+        fight.out_of_reach(11, held_in_place(&player), now);
+        assert!(fight.skipped.contains_key(&11), "no way there");
     }
 
     #[test]
