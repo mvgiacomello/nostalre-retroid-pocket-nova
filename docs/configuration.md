@@ -3,8 +3,9 @@
 The client reads `config.json` from the working directory at startup
 (`Config::load_or_default` in [`client/src/config.rs`](../client/src/config.rs)). When
 the file is absent we write a fresh one filled with the defaults listed below.
-When it is present but fails to parse we log a warning and fall back to the full
-default set, leaving the file untouched.
+When it is present but fails to parse we log a warning, fall back to the full
+default set and keep a copy as `config.json.bad`, as the next save replaces the
+file.
 
 Every key is optional: the struct carries `#[serde(default)]`, so a missing key
 takes its default and an unknown key is ignored. The Mandatory column therefore

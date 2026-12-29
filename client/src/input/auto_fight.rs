@@ -243,11 +243,7 @@ impl AutoFight {
         from: (u16, u16),
     ) -> Option<u32> {
         entities
-            .filter(|e| {
-                e.entity_type == EntityType::Monster
-                    && !e.is_pet
-                    && e.is_alive()
-            })
+            .filter(|e| e.entity_type == EntityType::Monster && !e.is_pet && e.is_alive())
             .filter_map(|e| {
                 let distance = cell_distance(from, e.movement.cell_position());
                 let attacking = e.target_gid == Some(me);
