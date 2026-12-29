@@ -1151,7 +1151,7 @@ impl Settings {
                 Entry::Opt(_) => tops.push(f32::NAN),
             }
         }
-        self.scroll += frame::wheel_step(ui, area) as f32 * ROW_H * 2.0;
+        self.scroll += frame::scroll_by(ui, area);
         if self.picked != before {
             if self.picked == 0 {
                 // with its heading
@@ -1271,7 +1271,7 @@ impl Settings {
         // under the heading the rows scroll as the options do: only the ones wholly in sight are drawn
         let y = frame::section(ui, area.x, area.y, area.w, "Keyboard");
         let rows_h = area.y + area.h - y;
-        self.scroll += frame::wheel_step(ui, area) as f32 * ROW_H * 2.0;
+        self.scroll += frame::scroll_by(ui, area);
         if self.picked != before {
             let top = (self.picked % per_column) as f32 * ROW_H;
             self.scroll = self.scroll.min(top).max(top + ROW_H - rows_h);
@@ -1510,7 +1510,7 @@ impl Settings {
             PadRow::Wheel(w) => full(wheel_top, w, scroll),
         };
 
-        self.scroll += frame::wheel_step(ui, area) as f32 * ROW_H * 2.0;
+        self.scroll += frame::scroll_by(ui, area);
         if self.picked != before {
             let top = row_rect(self.picked, 0.0).y - area.y;
             if self.picked == 0 {

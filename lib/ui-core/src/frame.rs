@@ -321,6 +321,7 @@ impl<'a> UiFrame<'a> {
             .0
             .take();
         ctx.spots.clear();
+        ctx.scroll_areas.clear();
         Self {
             ctx,
             atlas,
@@ -537,6 +538,27 @@ impl<'a> UiFrame<'a> {
             return 0.0;
         }
         std::mem::take(&mut self.ctx.scroll_delta)
+    }
+
+    /// `area` is a list a finger scrolls by dragging it: how far it was dragged up since the last frame, in UI
+    /// units, for a list that moves smoothly
+    pub fn take_drag(&mut self, area: Rect) -> f32 {
+        self.take_drag_rows(area, 0.0)
+    }
+
+    /// As [`Self::take_drag`] for a list that moves by rows of `row_h`: only whole rows, what is left waits for
+    /// the finger to go on
+    pub fn take_drag_rows(&mut self, area: Rect, row_h: f32) -> f32 {
+        self.ctx.scroll_areas.push(area);
+        if !area.contains(self.ctx.mouse_x, self.ctx.mouse_y) || !self.pointer_available() {
+            return 0.0;
+        }
+        if row_h <= 0.0 {
+            return std::mem::take(&mut self.ctx.drag_scroll);
+        }
+        let rows = (self.ctx.drag_scroll / row_h).trunc();
+        self.ctx.drag_scroll -= rows * row_h;
+        rows
     }
 
     /// Claims the rows the controller's right stick scrolled this frame (see `UiContext::pad_scroll`)
@@ -1412,6 +1434,27 @@ mod tests {
 
         drop(ui);
         assert_eq!(ctx.scroll_delta, 0.0);
+    }
+
+    #[test]
+    fn a_dragged_list_moves_by_whole_rows_and_keeps_the_rest() {
+        let mut state = StateCache::new();
+        let mut ctx = UiContext::new(800.0, 600.0);
+        let list = Rect::new(0.0, 0.0, 100.0, 100.0);
+        (ctx.mouse_x, ctx.mouse_y) = (50.0, 50.0);
+        ctx.drag_scroll = 50.0;
+        let mut ui = test_frame(&mut ctx, &mut state);
+        // another list keeps its place
+        assert_eq!(ui.take_drag(Rect::new(200.0, 0.0, 100.0, 100.0)), 0.0);
+        assert_eq!(ui.take_drag_rows(list, 36.0), 1.0);
+        drop(ui);
+        assert_eq!(ctx.scroll_areas.len(), 2);
+        ctx.drag_scroll += 22.0;
+        let mut ui = test_frame(&mut ctx, &mut state);
+        assert_eq!(ui.take_drag_rows(list, 36.0), 1.0);
+        ui.ctx.drag_scroll = -7.5;
+        assert_eq!(ui.take_drag(list), -7.5);
+        assert_eq!(ui.ctx.drag_scroll, 0.0);
     }
 
     #[test]

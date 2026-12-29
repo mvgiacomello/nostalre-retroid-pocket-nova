@@ -929,7 +929,8 @@ impl NpcDialog {
     /// controller's right stick scroll it
     fn build_words(&mut self, ui: &mut UiFrame, data: &DataTable, area: Rect) -> Option<GameEvent> {
         let total = self.say_text.layout.lines;
-        let wheel = crate::menu::wheel_step(ui, area) + ui.take_pad_scroll() as isize;
+        let line = crate::hud::style::line(ui);
+        let wheel = crate::menu::scroll_rows(ui, area, line) + ui.take_pad_scroll() as isize;
         let last_page = (0..total)
             .find(|&first| self.say_text.lines_in(first, area.h) >= total)
             .unwrap_or(0);

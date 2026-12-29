@@ -609,6 +609,29 @@ fn the_carts_panel_waits_while_the_storage_is_open() {
     assert!(!win.owns_keyboard(&BuildCtx::test(character, &stage.data)));
 }
 
+/// A finger dragging a list moves its rows with it, and a tap then takes the row under it
+#[test]
+fn a_finger_drags_the_storages_lists() {
+    let mut stage = stage_with_storage(SCREENS[1]);
+    let mut win = StorageWindow::new();
+    stage.storage(&mut win);
+    let (_, shot) = stage.storage(&mut win);
+    let row = shot.widget(WidgetId(3852)).unwrap();
+    let (x, y) = (row.x + row.w / 2.0, row.y + row.h / 2.0);
+    assert!(stage.ctx.scroll_areas.iter().any(|r| r.contains(x, y)));
+    (stage.ctx.mouse_x, stage.ctx.mouse_y) = (x, y);
+    // two rows and a bit
+    stage.ctx.drag_scroll = 80.0;
+    stage.storage(&mut win);
+    let (events, _) = stage.tap(row, |s| s.storage(&mut win));
+    assert!(events.is_empty(), "asks how many first");
+    let events = stage.press(&mut win, |c| c.key_enter = true);
+    assert!(matches!(
+        events[..],
+        [GameEvent::RequestMoveItemBodyToStore { index: 6, .. }]
+    ));
+}
+
 /// The original HUD keeps kRO's windows: none of the panel's widgets, and its keys stay the game's
 #[test]
 fn the_classic_hud_keeps_its_windows() {

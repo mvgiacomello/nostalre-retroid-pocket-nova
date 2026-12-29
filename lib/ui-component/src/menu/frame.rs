@@ -471,7 +471,7 @@ pub(super) fn image(ui: &mut UiFrame, r: Rect, path: String, tint: [f32; 4]) {
 }
 
 /// The wheel over `area`: 1 a row down, -1 up, 0 for none
-pub(crate) fn wheel_step(ui: &mut UiFrame, area: Rect) -> isize {
+fn wheel(ui: &mut UiFrame, area: Rect) -> isize {
     let wheel = ui.take_scroll(area);
     if wheel > 0.0 {
         -1
@@ -480,6 +480,21 @@ pub(crate) fn wheel_step(ui: &mut UiFrame, area: Rect) -> isize {
     } else {
         0
     }
+}
+
+/// Rows of `row_h` the wheel or a finger dragging the list moves `area` by, down positive
+pub(crate) fn scroll_rows(ui: &mut UiFrame, area: Rect, row_h: f32) -> isize {
+    wheel(ui, area) + ui.take_drag_rows(area, row_h) as isize
+}
+
+/// [`scroll_rows`] for rows of the menu's height
+pub(crate) fn wheel_step(ui: &mut UiFrame, area: Rect) -> isize {
+    scroll_rows(ui, area, ROW_H)
+}
+
+/// How far the wheel (two rows a notch) or a finger moves a list that scrolls smoothly, down positive
+pub(super) fn scroll_by(ui: &mut UiFrame, area: Rect) -> f32 {
+    wheel(ui, area) as f32 * ROW_H * 2.0 + ui.take_drag(area)
 }
 
 /// A block of wrapped text the wheel or the controller's right stick scrolls; wrapped once per text (`key`) and
@@ -505,7 +520,7 @@ impl ScrolledText {
         let visible = (area.h / line).floor().max(0.0) as usize;
         let max = self.rows.len().saturating_sub(visible);
         let pad = ui.take_pad_scroll() as isize;
-        let moved = self.offset as isize + wheel_step(ui, area) + pad;
+        let moved = self.offset as isize + scroll_rows(ui, area, line) + pad;
         self.offset = (moved.max(0) as usize).min(max);
         let more = self.offset < max;
         for (i, row) in self.rows.iter().skip(self.offset).take(visible).enumerate() {
@@ -532,7 +547,9 @@ pub(super) fn scroll(
     follow: bool,
 ) {
     let max = len.saturating_sub(visible);
-    *offset = (*offset as isize + wheel_step(ui, area)).max(0) as usize;
+    // a grid's rows are not the menu's height
+    let row_h = area.h / visible.max(1) as f32;
+    *offset = (*offset as isize + scroll_rows(ui, area, row_h)).max(0) as usize;
     if follow && picked < *offset {
         *offset = picked;
     } else if follow && visible > 0 && picked >= *offset + visible {

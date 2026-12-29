@@ -1,4 +1,5 @@
 use crate::key_layout::KeyLabels;
+use crate::rect::Rect;
 use crate::spots::Spot;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
@@ -111,6 +112,11 @@ pub struct UiContext {
     pub fingers: Vec<Finger>,
     /// The widgets the last frame drew, for a controller's D-pad (`UiFrame::spot`)
     pub spots: Vec<Spot>,
+    /// The lists the last frame drew that a finger drags (`UiFrame::take_drag`): one landing there waits to
+    /// see whether it drags before it presses
+    pub scroll_areas: Vec<Rect>,
+    /// How far a finger dragged the list under the cursor up, in UI units, and the list has not moved yet
+    pub drag_scroll: f32,
 }
 
 impl UiContext {
@@ -164,6 +170,8 @@ impl UiContext {
             pad_caps: PadCaps::default(),
             fingers: Vec::new(),
             spots: Vec::new(),
+            scroll_areas: Vec::new(),
+            drag_scroll: 0.0,
         }
     }
 

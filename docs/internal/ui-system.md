@@ -201,6 +201,11 @@ map's maps) adds them with `UiFrame::spot`. A window that does read the arrows
 and Enter answers `owns_keyboard`, or is listed in `popup_takes_keys`
 (`client/src/ui/escape.rs`), so that the pad's A is Enter there.
 
+A list scrolls through `menu::wheel_step` (or `scroll_rows`, `scroll_by`), which
+takes both the wheel and a finger's drag and notes the list in
+`UiContext::scroll_areas`. A finger that lands there presses only once it lifts
+in place or goes sideways (`client/src/input/touch.rs`).
+
 `game/panel_tests.rs` checks them at the sizes below.
 
 ### Text editing

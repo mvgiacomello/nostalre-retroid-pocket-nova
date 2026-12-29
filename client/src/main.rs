@@ -68,7 +68,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::mpsc;
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowAttributes, WindowId};
 
@@ -1047,13 +1047,14 @@ impl ApplicationHandler for App {
             return;
         }
         if let WindowEvent::Touch(touch) = event {
-            let mut on_control = false;
+            let mut landed = input::touch::Landed::Elsewhere;
+            let mut slop = TOUCH_SLOP;
             if let Some(ctx) = &mut self.ui_context {
                 // a finger after a controller: the on-screen controls and the hints come back
                 ctx.pad_labels = false;
                 let (x, y) = ctx.handle_touch(&touch);
                 // a window drawn over a control takes the finger
-                on_control = self.game.session.app_state == AppState::InGame
+                let on_control = self.game.session.app_state == AppState::InGame
                     && self
                         .windows
                         .hud
@@ -1061,8 +1062,23 @@ impl ApplicationHandler for App {
                         .iter()
                         .any(|r| r.contains(x, y))
                     && !self.ui_state_cache.window_drawn_at(x, y);
+                if on_control {
+                    landed = input::touch::Landed::Control;
+                } else if ctx.scroll_areas.iter().any(|r| r.contains(x, y)) {
+                    landed = input::touch::Landed::List;
+                }
+                if touch.phase == TouchPhase::Started {
+                    // what the last drag left over is not this list's
+                    ctx.drag_scroll = 0.0;
+                }
+                slop *= f64::from(ctx.dpi_scale);
             }
-            for mouse in self.touch_mouse.translate(touch, on_control) {
+            let events = self.touch_mouse.translate(touch, landed, slop);
+            let scrolled = self.touch_mouse.take_scrolled();
+            if let Some(ctx) = &mut self.ui_context {
+                ctx.drag_scroll += scrolled as f32 / ctx.dpi_scale;
+            }
+            for mouse in events {
                 self.window_event(event_loop, id, mouse);
             }
             return;
@@ -1354,6 +1370,9 @@ pub fn run(event_loop: EventLoop<()>) {
     // every way out of the game (the window closed, Exit, a script's end) leaves the world here
     app.save_player_snapshot();
 }
+
+/// How far, in UI units, a finger on a list moves before it drags the list: less is a tap
+const TOUCH_SLOP: f64 = 8.0;
 
 /// What the log keeps without RUST_LOG: the game's info, the graphics and sound libraries' warnings (their info is a
 /// line per pipeline or file)
