@@ -26,6 +26,12 @@ pub(crate) fn next_rand(state: &mut u32) -> u32 {
     *state
 }
 
+/// `play_when_unfocused` is for a desktop window beside another: off the screen (Android) nothing plays, whatever
+/// it says
+fn is_silent(suspended: bool, focused: bool, play_when_unfocused: bool) -> bool {
+    suspended || (!focused && !play_when_unfocused)
+}
+
 impl App {
     pub(crate) fn next_sfx_rand(&mut self) -> u32 {
         next_rand(&mut self.sfx_rng)
@@ -114,7 +120,11 @@ impl App {
     /// The original game always pauses on focus loss; `custom.sound.play_when_unfocused`
     /// opts out of that.
     pub(crate) fn apply_sound_pause(&mut self) {
-        let paused = !self.window_focused && !self.config.custom.sound.play_when_unfocused;
+        let paused = is_silent(
+            self.suspended,
+            self.window_focused,
+            self.config.custom.sound.play_when_unfocused,
+        );
         self.sound.set_paused(paused);
     }
 
@@ -186,7 +196,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::is_plain_file_name;
+    use super::{is_plain_file_name, is_silent};
 
     #[test]
     fn npc_music_stays_in_the_bgm_folder() {
@@ -194,5 +204,12 @@ mod tests {
         for name in ["", "../07", "..\\07", "event/07", "a..b"] {
             assert!(!is_plain_file_name(name), "{name:?}");
         }
+    }
+
+    #[test]
+    fn a_game_off_the_screen_is_silent_whatever_the_setting() {
+        assert!(is_silent(true, false, true) && is_silent(true, true, true));
+        assert!(is_silent(false, false, false) && !is_silent(false, false, true));
+        assert!(!is_silent(false, true, false));
     }
 }

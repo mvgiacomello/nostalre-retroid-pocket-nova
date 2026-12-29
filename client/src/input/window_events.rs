@@ -99,7 +99,7 @@ impl App {
             self.input.shift_pressed = false;
             self.input.alt_pressed = false;
         }
-        self.apply_sound_pause();
+        self.screen_changed();
     }
 
     pub(crate) fn handle_resize(&mut self, size: PhysicalSize<u32>) {

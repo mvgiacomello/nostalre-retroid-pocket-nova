@@ -18,6 +18,9 @@ impl App {
         if self.game.companions.homunculus.is_none() && self.game.companions.mercenary.is_none() {
             return;
         }
+        if self.companions_rest() {
+            return;
+        }
         self.adopt_companion_gid(EntityType::Homunculus);
         self.adopt_companion_gid(EntityType::Mercenary);
         let Some(owner_gid) = self.game.world.entities.player_id() else {

@@ -172,7 +172,7 @@ fn potion(character: &Character) -> Option<u16> {
 
 #[derive(Debug, Default)]
 pub(crate) struct AutoFight {
-    on: bool,
+    pub(crate) on: bool,
     /// It waits for the player: a window, a skill waiting for its target, sitting
     waiting: bool,
     /// Why it stopped by itself, and until when the HUD says so

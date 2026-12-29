@@ -1,3 +1,4 @@
+mod away;
 mod body_effect;
 mod command;
 mod config;
@@ -123,6 +124,8 @@ struct App {
     soft_keyboard: input::soft_keyboard::SoftKeyboard,
     /// Between suspended and resumed: no surface to draw on.
     suspended: bool,
+    away: away::Away,
+    keep_screen_on: away::KeepScreenOn,
     saved_window_positions: HashMap<u32, [f32; 2]>,
     window_state_restored: bool,
     renderer: Option<Renderer>,
@@ -187,6 +190,8 @@ struct App {
     /// When `config.json` is to be written (`save_config_soon`)
     config_save_due: Option<Instant>,
     window_focused: bool,
+    /// When the servers are next listened to while `suspended`
+    off_screen_due: Instant,
     profiler: nostalre_profiling::Profiler,
     /// Window must be dropped last
     window: Option<Arc<Window>>,
@@ -223,6 +228,8 @@ impl App {
             gamepad: input::gamepad::Gamepad::new(config.pad_buttons),
             soft_keyboard: Default::default(),
             suspended: false,
+            away: away::Away::default(),
+            keep_screen_on: away::KeepScreenOn::new(Instant::now()),
             config,
             saved_window_positions,
             window_state_restored: false,
@@ -275,6 +282,7 @@ impl App {
             pending_events: Vec::new(),
             config_save_due: None,
             window_focused: true,
+            off_screen_due: Instant::now(),
             profiler: nostalre_profiling::Profiler::default(),
         }
     }
@@ -807,10 +815,14 @@ impl App {
 
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if let Some(window) = &self.window {
+        if let Some(window) = self.window.clone() {
             // back on screen (Android): the native window is new, draw on a surface of it
             if self.suspended {
                 self.suspended = false;
+                // what was heard from the servers meanwhile is not played now
+                self.sound_queue.clear();
+                self.keep_screen_on.input(Instant::now());
+                self.screen_changed();
                 if let Some(renderer) = &mut self.renderer {
                     renderer.recreate_surface(window.clone());
                 }
@@ -1052,6 +1064,9 @@ impl ApplicationHandler for App {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let event = input::touch::back_as_escape(event);
+        if input::is_press(&event) {
+            self.keep_screen_on.input(Instant::now());
+        }
         if self.transition.state.blocks_input() && input::is_press(&event) {
             return;
         }
@@ -1150,6 +1165,7 @@ impl ApplicationHandler for App {
                 self.flush_config(Some(Instant::now()));
                 self.retry_select_when_due(Instant::now());
                 self.reconnect_frame(Instant::now());
+                self.keep_screen_on_frame(Instant::now());
                 let mut queued = std::mem::take(&mut self.pending_events);
                 queued.extend(ui_events);
                 self.handle_ui_events(queued, event_loop);
@@ -1299,9 +1315,7 @@ impl ApplicationHandler for App {
         self.flush_config(None);
         // the app may be closed from the background: the hub's picture now
         self.save_player_snapshot();
-        if let Some(ctx) = &mut self.ui_context {
-            ctx.clear_fingers();
-        }
+        self.screen_changed();
     }
 
     fn device_event(
@@ -1316,10 +1330,24 @@ impl ApplicationHandler for App {
             && let winit::event::DeviceEvent::Motion { axis, value } = event
         {
             self.gamepad.axis(axis, value);
+            if value.abs() > 0.5 {
+                self.keep_screen_on.input(Instant::now());
+            }
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.suspended {
+            // nothing is drawn, but what the servers send would pile up until the player is back
+            let now = Instant::now();
+            if now >= self.off_screen_due {
+                self.off_screen_due = now + away::OFF_SCREEN_TICK;
+                self.handle_game_events(event_loop);
+                self.sound_queue.clear();
+            }
+            event_loop.set_control_flow(ControlFlow::WaitUntil(self.off_screen_due));
+            return;
+        }
         if self.frame_pacer.take(Instant::now())
             && let Some(window) = &self.window
         {

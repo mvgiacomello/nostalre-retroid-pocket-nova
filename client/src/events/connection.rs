@@ -506,6 +506,8 @@ impl App {
         self.request_guild_data();
         self.transition.state.map_loaded();
         self.reconnected();
+        self.away.forget();
+        self.screen_changed();
     }
 
     /// Drop every actor but the player. A warp is authoritative about what is

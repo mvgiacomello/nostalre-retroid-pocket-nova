@@ -2291,16 +2291,8 @@ impl App {
                         .send_packet(build_standing_resurrection_packet(self.active_packetver));
                 }
                 GameEvent::RequestMapRecoveryWarp => {
-                    let char_name = self
-                        .game
-                        .session
-                        .selected_character
-                        .as_ref()
-                        .map(|c| c.name.as_str())
-                        .unwrap_or("Unknown");
-                    let full_msg = format!("{char_name} : {}", self.config.map_recovery_command);
-                    self.channel
-                        .send_packet(build_chat_packet(&full_msg, self.active_packetver));
+                    let command = self.config.map_recovery_command.clone();
+                    self.send_command(&command);
                 }
                 GameEvent::QuitGame => {
                     self.windows.system_menu.open = false;

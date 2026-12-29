@@ -70,6 +70,15 @@ are lost on the next save.
 | `accessibility` | Name plate weight, and the geometry and colours of the overhead HP, monster HP, SP and cast bars. See [accessibility](#accessibility). | see [accessibility](#accessibility) | No |
 | `custom` | Behaviour the original game has no counterpart for. See [custom](#custom). | see [custom](#custom) | No |
 
+### Off the screen (Android)
+
+When the game leaves the screen (Home, the power button, the notification shade) its sound stops, auto fight stops,
+held buttons are let go and the companions' AI rests. With `solo` the server is told as well, with `@away on` and
+`@away off`: it saves and has monsters let go until the player is back.
+
+In the game the screen stays on for ten minutes after the last press or touch, and for as long as auto fight is on.
+After that Android's own screen timeout applies.
+
 ## Login server
 
 Each entry of `login_servers`.

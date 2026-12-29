@@ -13,10 +13,15 @@ use winit::platform::android::activity::AndroidApp;
 #[cfg(target_os = "android")]
 static ANDROID_APP: OnceLock<AndroidApp> = OnceLock::new();
 
-/// Kept from `android_main`, for the keyboard
+/// Kept from `android_main`, for the keyboard and the window's flags
 #[cfg(target_os = "android")]
 pub(crate) fn set_android_app(app: &AndroidApp) {
     let _ = ANDROID_APP.set(app.clone());
+}
+
+#[cfg(target_os = "android")]
+pub(crate) fn android_app() -> Option<&'static AndroidApp> {
+    ANDROID_APP.get()
 }
 
 /// What the keyboard should do this frame
@@ -60,7 +65,7 @@ impl SoftKeyboard {
 
 #[cfg(target_os = "android")]
 fn apply(change: Change) {
-    let Some(app) = ANDROID_APP.get() else {
+    let Some(app) = android_app() else {
         return;
     };
     match change {

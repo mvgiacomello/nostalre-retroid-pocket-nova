@@ -420,6 +420,22 @@ impl Gamepad {
         true
     }
 
+    /// The game left the screen: what is held is let go elsewhere, and its release does nothing here
+    pub(crate) fn let_go(&mut self) {
+        self.down.clear();
+        self.swallowed.clear();
+        self.held.clear();
+        self.fresh.clear();
+        self.released.clear();
+        self.menu_presses.clear();
+        self.axes = Default::default();
+        self.select_alone = None;
+        self.wheel = None;
+        self.arrow_repeat = None;
+        self.quick = None;
+        self.walk = None;
+    }
+
     /// Says once in the log which key a button sent that is none of the controller's: how to learn what a
     /// handheld's extra buttons are
     fn note_unknown_key(&mut self, key: String) -> bool {
@@ -1772,6 +1788,21 @@ mod tests {
         let mut digital = Gamepad::default();
         digital.press(Button::L2);
         assert_eq!(digital.trigger_turn(), -1.0);
+    }
+
+    #[test]
+    fn what_was_held_when_the_game_left_the_screen_is_let_go() {
+        let mut pad = Gamepad::default();
+        pad.axis(axis::RTRIGGER, 1.0);
+        pad.press_physical(PadButton::L1);
+        pad.press(Button::Select);
+        assert!(pad.trigger_turn() > 0.0 && !pad.held.is_empty());
+        pad.let_go();
+        assert_eq!(pad.trigger_turn(), 0.0);
+        assert!(pad.held.is_empty() && pad.fresh.is_empty() && pad.released.is_empty());
+        // the same button works at once when the player is back
+        pad.press_physical(PadButton::L1);
+        assert!(!pad.fresh.is_empty());
     }
 
     #[test]

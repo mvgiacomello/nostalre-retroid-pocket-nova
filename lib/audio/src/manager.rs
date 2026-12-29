@@ -42,7 +42,7 @@ impl BgmDecoding {
 
 pub struct SoundManager {
     core: Option<Arc<Mutex<MixerCore>>>,
-    _stream: Option<cpal::Stream>,
+    stream: Option<cpal::Stream>,
     cache: HashMap<String, CacheEntry>,
     failed: HashSet<String>,
     bgm_retry: BgmRetry,
@@ -59,7 +59,7 @@ impl SoundManager {
         match init_stream(bgm_volume, sfx_volume) {
             Ok((core, stream, out_rate)) => Self {
                 core: Some(core),
-                _stream: Some(stream),
+                stream: Some(stream),
                 cache: HashMap::new(),
                 failed: HashSet::new(),
                 bgm_retry: BgmRetry::default(),
@@ -80,7 +80,7 @@ impl SoundManager {
     pub fn disabled() -> Self {
         Self {
             core: None,
-            _stream: None,
+            stream: None,
             cache: HashMap::new(),
             failed: HashSet::new(),
             bgm_retry: BgmRetry::default(),
@@ -234,9 +234,23 @@ impl SoundManager {
     }
 
     pub fn set_paused(&mut self, paused: bool) {
+        if self.paused == paused {
+            return;
+        }
         self.paused = paused;
         if let Some(core) = &self.core {
             core.lock().unwrap().set_paused(paused);
+        }
+        // a stream that plays silence keeps a handheld's audio hardware, and the handheld, awake
+        if let Some(stream) = &self.stream {
+            let result = if paused {
+                stream.pause().map_err(|e| e.to_string())
+            } else {
+                stream.play().map_err(|e| e.to_string())
+            };
+            if let Err(e) = result {
+                tracing::warn!("audio stream: {e}");
+            }
         }
     }
 
