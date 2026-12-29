@@ -428,6 +428,12 @@ impl InGameWindow for WorldMapWindow {
             );
         }
 
+        // a controller's D-pad goes from map to map
+        for rect in positions.rects() {
+            let (x, y, w, h) = Self::rect_on_screen(rect, scale, map_x, map_y);
+            ui.spot(Rect::new(x, y, w, h));
+        }
+
         // Hover and click both work off the rect under the cursor.
         let (mouse_x, mouse_y) = (ui.ctx.mouse_x, ui.ctx.mouse_y);
         let map_resp = ui.interact(MAP_AREA_ID, Rect::new(map_x, map_y, map_w, map_h));
@@ -657,5 +663,33 @@ mod tests {
         win.request(missing, &mut events);
         win.request(prontera, &mut events);
         assert!(events.is_empty(), "already answered, got {events:?}");
+    }
+
+    /// The D-pad's places are the maps, each where A opens that map
+    #[test]
+    fn the_dpad_goes_from_map_to_map() {
+        let mut data = DataTable::new();
+        data.map_position = Some(table());
+        let mut win = WorldMapWindow::new();
+        win.open();
+        win.texture_loaded(WORLD_MAP_TEX, true);
+        let mut character = Character::new();
+        let mut state = StateCache::new();
+        let mut ctx = UiContext::new(853.0, 640.0);
+        let mut ui = test_frame(&mut ctx, &mut state);
+        win.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+        drop(ui);
+        let spots: Vec<Rect> = ctx.spots.iter().map(|s| s.rect).collect();
+        ctx.mouse_x = 853.0 / 2.0;
+        ctx.mouse_y = 560.0;
+        let mut go = |heading| {
+            let at = nostalre_ui::spots::next_spot(&spots, (ctx.mouse_x, ctx.mouse_y), heading);
+            (ctx.mouse_x, ctx.mouse_y) = at.expect("a map that way");
+        };
+        go(nostalre_ui::spots::Heading::Up);
+        ctx.mouse_clicked = true;
+        let mut ui = test_frame(&mut ctx, &mut state);
+        win.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+        assert_eq!(win.selected_map.as_deref(), Some("prontera"));
     }
 }

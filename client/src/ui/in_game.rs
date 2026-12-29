@@ -1,5 +1,5 @@
 use crate::game_state::{GameState, TOKEN_OF_SIEGFRIED};
-use crate::ui::escape::{EscapeGame, modal_besides_menu, route_escape};
+use crate::ui::escape::{EscapeGame, build_system_menu, modal_besides_menu, route_escape};
 use crate::ui::windows::{Dispatch, REGISTRY, Windows};
 use nostalre_game::boss_info::BossMark;
 use nostalre_game::character::Character;
@@ -273,7 +273,7 @@ pub fn build_in_game_ui(
             .all_items()
             .iter()
             .any(|item| item.item_id == TOKEN_OF_SIEGFRIED && item.count > 0);
-    events.extend(windows.system_menu.build(ui, &mut ctx));
+    events.extend(build_system_menu(windows, ui, &mut ctx));
     events.extend(windows.item_info_window.build(ui, &mut ctx));
     events.extend(InGameWindow::build(
         &mut windows.item_pickup_notification,

@@ -1,4 +1,5 @@
 use crate::key_layout::KeyLabels;
+use crate::spots::Spot;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
 
@@ -108,6 +109,8 @@ pub struct UiContext {
     pub pad_caps: PadCaps,
     /// The fingers on the screen
     pub fingers: Vec<Finger>,
+    /// The widgets the last frame drew, for a controller's D-pad (`UiFrame::spot`)
+    pub spots: Vec<Spot>,
 }
 
 impl UiContext {
@@ -160,6 +163,7 @@ impl UiContext {
             pad_scroll: 0,
             pad_caps: PadCaps::default(),
             fingers: Vec::new(),
+            spots: Vec::new(),
         }
     }
 

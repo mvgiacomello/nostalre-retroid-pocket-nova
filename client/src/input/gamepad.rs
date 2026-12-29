@@ -6,7 +6,8 @@
 //! "Camera on controller and touch"): L2/R2 turn it, with Select held they tilt it, Select+Up/Down zooms, R3
 //! puts the starting view back. L3 sits down or stands up. Start opens and closes the menu, or is Enter where
 //! something waits for one, Select+Start opens the chat line (`start_key`). The D-pad alone is the arrow keys while
-//! a window can use them, repeating while held; in the field each direction does what the Controller page puts on
+//! a window can use them, repeating while held (over a window with no keys of its own they walk the cursor from
+//! button to button, `window_arrow`); in the field each direction does what the Controller page puts on
 //! it (`PadKeys`), as the back buttons M1 and M2 do: left and right step the target lock (`pad_target`), which B
 //! lets go. Select+Left/Right steps it across the players. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`). Select held
 //! alone opens the wheel: the right stick picks one of eight entries, letting Select go opens it
@@ -30,7 +31,7 @@ use winit::window::WindowId;
 use super::pad_target::{Quick, QuickPress};
 use crate::App;
 use crate::ui::Windows;
-use crate::ui::escape::{escape_would_close, popup_takes_keys};
+use crate::ui::escape::{escape_would_close, popup_takes_keys, windows_to_walk};
 use models::enums::skill_enums::SkillEnum;
 use nostalre_game::aim::{
     AimInput, AimTarget, aim_candidate, aim_dir, aim_target, buff_candidate, buff_target,
@@ -45,6 +46,10 @@ use nostalre_game::pad::{PadButton, PadButtons, PadKey, WHEEL_SLOTS, wheel_slot}
 use nostalre_game::target_lock::LockKind;
 use nostalre_game::targeting::{TargetClass, revives_corpse, skill_target_class};
 use nostalre_renderer::camera::CameraControl;
+use nostalre_ui::frame::WidgetId;
+use nostalre_ui::rect::Rect;
+use nostalre_ui::spots::{Heading, Spot, next_spot};
+use nostalre_ui::state::StateCache;
 use nostalre_ui_component::game::hotkey_bar::PadBarView;
 
 /// Stick values within this are rest (roBrowser joyDeadline).
@@ -677,6 +682,25 @@ impl Gamepad {
     }
 }
 
+/// The places the D-pad can put the cursor: an open popup's rows, else what shows of the `walked` windows
+fn walkable(spots: &[Spot], walked: &[WidgetId], drawn: &StateCache) -> Vec<Rect> {
+    let popup = spots.iter().any(|s| s.popup);
+    spots
+        .iter()
+        .filter(|s| {
+            if popup {
+                return s.popup;
+            }
+            let r = &s.rect;
+            s.window.is_some_and(|w| {
+                walked.contains(&w)
+                    && drawn.front_window_at(r.x + r.w / 2.0, r.y + r.h / 2.0) == Some(w)
+            })
+        })
+        .map(|s| s.rect)
+        .collect()
+}
+
 impl App {
     /// Once per frame, before the UI is built: what the pad did since the last one.
     pub(crate) fn gamepad_frame(&mut self, event_loop: &ActiveEventLoop, window: WindowId) {
@@ -710,7 +734,7 @@ impl App {
         let field = self.dpad_in_field();
         self.gamepad.field_dpad = field;
         if let Some(button) = self.gamepad.arrow_due(now, !field) {
-            self.press_arrow(button);
+            self.window_arrow(event_loop, window, button);
         }
         let fresh = std::mem::take(&mut self.gamepad.fresh);
         let group = self.gamepad.group();
@@ -803,7 +827,7 @@ impl App {
             Button::Up | Button::Down | Button::Left | Button::Right
                 if !self.gamepad.field_dpad =>
             {
-                self.press_arrow(button)
+                self.window_arrow(event_loop, window, button)
             }
             _ if button.assignable().is_some() => {
                 // the back buttons wait too while a window has the pad's
@@ -854,6 +878,41 @@ impl App {
             Button::R3 if in_game => self.gamepad.reset = true,
             _ => {}
         }
+    }
+
+    /// The D-pad with a window open: its arrows, or for windows that read none (the world map, a refiner's forge,
+    /// a context menu) the cursor goes to their next button that way, for A to click
+    fn window_arrow(&mut self, event_loop: &ActiveEventLoop, window: WindowId, button: Button) {
+        match self.next_spot(button) {
+            Some(at) => {
+                self.gamepad.cursor = None;
+                self.move_cursor(event_loop, window, at);
+            }
+            None => self.press_arrow(button),
+        }
+    }
+
+    fn next_spot(&mut self, button: Button) -> Option<(f32, f32)> {
+        let heading = match button {
+            Button::Up => Heading::Up,
+            Button::Down => Heading::Down,
+            Button::Left => Heading::Left,
+            Button::Right => Heading::Right,
+            _ => return None,
+        };
+        if self.game.session.app_state != AppState::InGame
+            || self.windows.menu.is_open()
+            || self.windows.npc_shop.shop.is_open()
+            || self.gamepad.aim.is_some()
+            || self.typing()
+            || self.keys_window_open()
+        {
+            return None;
+        }
+        let walked = windows_to_walk(&mut self.windows, &mut self.game);
+        let ui = self.ui_context.as_ref()?;
+        let spots = walkable(&ui.spots, &walked, &self.ui_state_cache);
+        next_spot(&spots, (ui.mouse_x, ui.mouse_y), heading)
     }
 
     fn press_arrow(&mut self, button: Button) {
@@ -1432,8 +1491,13 @@ impl App {
             (cy + y * gain).clamp(0.0, h - 1.0),
         );
         self.gamepad.cursor = Some(next);
-        let position =
-            winit::dpi::PhysicalPosition::new((next.0 * dpi) as f64, (next.1 * dpi) as f64);
+        self.move_cursor(event_loop, window, next);
+    }
+
+    /// The cursor to `at` (logical px), as if the mouse moved there
+    fn move_cursor(&mut self, event_loop: &ActiveEventLoop, window: WindowId, at: (f32, f32)) {
+        let dpi = self.renderer.as_ref().map_or(1.0, |r| r.dpi_scale);
+        let position = winit::dpi::PhysicalPosition::new((at.0 * dpi) as f64, (at.1 * dpi) as f64);
         self.window_event(
             event_loop,
             window,
@@ -2023,5 +2087,40 @@ mod tests {
     fn deadzone_is_rest() {
         assert_eq!(dead(0.05), 0.0);
         assert_eq!(dead(-0.3), -0.3);
+    }
+
+    /// Two windows, the second over part of the first: the D-pad stops only at what shows of the ones B would
+    /// close, and at an open list's rows alone
+    #[test]
+    fn the_dpad_stops_at_what_shows_of_the_open_windows() {
+        use nostalre_ui::context::UiContext;
+        use nostalre_ui::test_support::test_frame;
+        let (under, over, hotbar) = (WidgetId(100), WidgetId(200), WidgetId(300));
+        let mut state = StateCache::new();
+        let mut ctx = UiContext::new(800.0, 600.0);
+        let mut ui = test_frame(&mut ctx, &mut state);
+        ui.window_at(under, 200.0, 200.0, 10.0, 0.0, 0.0);
+        ui.interact(under, Rect::new(0.0, 0.0, 200.0, 200.0));
+        ui.interact(WidgetId(101), Rect::new(10.0, 10.0, 20.0, 20.0));
+        ui.interact(WidgetId(102), Rect::new(150.0, 150.0, 20.0, 20.0));
+        ui.window_at(over, 200.0, 200.0, 10.0, 120.0, 120.0);
+        ui.interact(WidgetId(201), Rect::new(130.0, 200.0, 20.0, 20.0));
+        ui.window_at(hotbar, 200.0, 50.0, 10.0, 0.0, 500.0);
+        ui.interact(WidgetId(301), Rect::new(0.0, 500.0, 20.0, 20.0));
+        drop(ui);
+        let xs = |ctx: &UiContext, state: &StateCache| -> Vec<f32> {
+            let spots = walkable(&ctx.spots, &[under, over], state);
+            spots.iter().map(|r| r.x).collect()
+        };
+        assert_eq!(xs(&ctx, &state), [10.0, 130.0]);
+
+        let mut ui = test_frame(&mut ctx, &mut state);
+        ui.window_at(under, 200.0, 200.0, 10.0, 0.0, 0.0);
+        ui.interact(WidgetId(101), Rect::new(10.0, 10.0, 20.0, 20.0));
+        ui.begin_popup_layer(Rect::new(40.0, 10.0, 50.0, 50.0));
+        ui.interact(WidgetId(103), Rect::new(40.0, 10.0, 50.0, 20.0));
+        ui.end_popup_layer();
+        drop(ui);
+        assert_eq!(xs(&ctx, &state), [40.0]);
     }
 }

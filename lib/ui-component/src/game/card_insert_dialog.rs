@@ -171,6 +171,24 @@ impl InGameWindow for CardInsertDialog {
         let mut events = Vec::new();
         let grf = self.has_grf_textures;
 
+        // the arrows pick; a controller, which has no cursor over the rows, starts on the first
+        let last = self.eligible_items.len().saturating_sub(1);
+        let step = isize::from(ui.ctx.key_down) - isize::from(ui.ctx.key_up);
+        if !self.eligible_items.is_empty() {
+            if step != 0 {
+                let at = match self.selected_index {
+                    Some(at) => at.saturating_add_signed(step).min(last),
+                    None => 0,
+                };
+                self.selected_index = Some(at);
+                self.scroll_offset = self
+                    .scroll_offset
+                    .clamp((at + 1).saturating_sub(VISIBLE_ROWS), at);
+            } else if ui.ctx.pad_labels && self.selected_index.is_none() {
+                self.selected_index = Some(0);
+            }
+        }
+
         if ui.ctx.key_enter && self.selected_index.is_some() {
             let idx = self.selected_index.unwrap();
             let equip_index = self.eligible_items[idx].inventory_index;
@@ -396,6 +414,38 @@ mod tests {
                 equip_index: 1
             }
         )));
+    }
+
+    #[test]
+    fn the_arrows_pick_and_a_controller_starts_on_the_first() {
+        let mut dialog = CardInsertDialog::new();
+        let items = (0..8).map(|i| EligibleItem {
+            inventory_index: i,
+            display_name: format!("Sword {i}"),
+            icon_path: None,
+        });
+        dialog.open(10, "Poring Card".into(), items.collect());
+        let mut state = StateCache::new();
+        let mut character = Character::new();
+        let data = DataTable::new();
+        let mut frame = |dialog: &mut CardInsertDialog, set: fn(&mut UiContext)| {
+            let mut ctx = UiContext::new(800.0, 600.0);
+            ctx.pad_labels = true;
+            set(&mut ctx);
+            let mut ui = test_frame(&mut ctx, &mut state);
+            dialog.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data))
+        };
+        frame(&mut dialog, |_| {});
+        assert_eq!(dialog.selected_index, Some(0));
+        for _ in 0..6 {
+            frame(&mut dialog, |c| c.key_down = true);
+        }
+        assert_eq!((dialog.selected_index, dialog.scroll_offset), (Some(6), 2));
+        let events = frame(&mut dialog, |c| c.key_enter = true);
+        assert!(matches!(
+            events[..],
+            [GameEvent::RequestCardInsert { equip_index: 6, .. }]
+        ));
     }
 
     #[test]

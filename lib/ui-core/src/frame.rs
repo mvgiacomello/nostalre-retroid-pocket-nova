@@ -1,6 +1,7 @@
 use crate::context::UiContext;
 use crate::draw::{self, DrawCall, TextureRef};
 use crate::rect::Rect;
+use crate::spots::Spot;
 use crate::state::StateCache;
 use crate::text_input::TextInput;
 use nostalre_renderer::font_atlas::FontAtlas;
@@ -237,6 +238,16 @@ impl StateCache {
             .is_some_and(|r| covers(&r.current_rects, &r.non_interactable, x, y))
     }
 
+    /// The front window drawn at (x, y) in the last frame
+    pub fn front_window_at(&self, x: f32, y: f32) -> Option<WidgetId> {
+        let rects = self.get::<WindowRects>(WINDOW_RECTS_STATE_ID)?;
+        let z = self.get::<ZOrder>(Z_ORDER_STATE_ID)?;
+        z.sorted_ids().into_iter().rev().find(|id| {
+            !rects.non_interactable.contains(id)
+                && rects.current_rects.get(id).is_some_and(|r| r.contains(x, y))
+        })
+    }
+
     /// Where a window was drawn in the last frame, fixed popups included (`WindowState` holds only the movable
     /// windows, the ones whose layout is saved)
     pub fn drawn_window_origin(&self, id: WidgetId) -> Option<[f32; 2]> {
@@ -309,6 +320,7 @@ impl<'a> UiFrame<'a> {
             .get_or_default::<KeyboardOwner>(KEYBOARD_OWNER_STATE_ID)
             .0
             .take();
+        ctx.spots.clear();
         Self {
             ctx,
             atlas,
@@ -698,6 +710,10 @@ impl<'a> UiFrame<'a> {
     pub fn interact(&mut self, id: WidgetId, rect: Rect) -> Response {
         #[cfg(any(test, feature = "test-support"))]
         self.widgets.push((id, rect, self.draw_calls.len()));
+        // a window's own body is no place for the cursor to stop
+        if self.current_window != Some(id) {
+            self.spot(rect);
+        }
         let in_rect = rect.contains(self.ctx.mouse_x, self.ctx.mouse_y);
         let hovered = in_rect && self.pointer_available();
         if hovered {
@@ -717,6 +733,16 @@ impl<'a> UiFrame<'a> {
             hovered,
             has_focus,
         }
+    }
+
+    /// A place the controller's D-pad can put the cursor. Every widget is one; a window with places of its own
+    /// inside one widget (the world map's maps) adds them
+    pub fn spot(&mut self, rect: Rect) {
+        self.ctx.spots.push(Spot {
+            window: self.current_window,
+            popup: self.in_popup_layer,
+            rect,
+        });
     }
 
     pub fn button(

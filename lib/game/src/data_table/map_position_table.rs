@@ -85,6 +85,10 @@ impl MapPositionTable {
         self.entries.get(&crate::map_key(map)).copied()
     }
 
+    pub fn rects(&self) -> impl Iterator<Item = WorldMapRect> + '_ {
+        self.entries.values().copied()
+    }
+
     /// The map whose rect covers an image pixel. Rects do not overlap, so the
     /// smallest match is returned only to keep the result stable.
     pub fn at_pixel(&self, x: u16, y: u16) -> Option<(&str, WorldMapRect)> {

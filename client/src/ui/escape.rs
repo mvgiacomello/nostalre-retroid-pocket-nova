@@ -22,6 +22,7 @@ use nostalre_ui_component::game::homun_skill_window::HOMUN_SKILL_WINDOW_ID;
 use nostalre_ui_component::game::homun_window::HOMUN_WINDOW_ID;
 use nostalre_ui_component::game::hotkey_config_window::HOTKEY_CONFIG_WINDOW_ID;
 use nostalre_ui_component::game::inventory_window::INV_WINDOW_ID;
+use nostalre_ui_component::game::item_info_window::ITEM_INFO_WINDOW_ID;
 use nostalre_ui_component::game::mailbox_window::MAILBOX_WINDOW_ID;
 use nostalre_ui_component::game::make_item_window::MAKE_ITEM_WINDOW_ID;
 use nostalre_ui_component::game::mercenary_skill_window::MERCENARY_SKILL_WINDOW_ID;
@@ -351,6 +352,7 @@ pub fn popup_takes_keys(windows: &mut Windows, game: &mut GameState) -> bool {
         || windows.drop_quantity_dialog.is_some()
         || windows.guild_expel_dialog.is_some()
         || windows.skill_talkbox_dialog.is_some()
+        || windows.card_insert_dialog.is_some()
     {
         return true;
     }
@@ -359,6 +361,44 @@ pub fn popup_takes_keys(windows: &mut Windows, game: &mut GameState) -> bool {
         Dispatch::Trait(accessor) => accessor(windows).owns_keyboard(&ctx),
         Dispatch::VendingAvailable => false,
     })
+}
+
+/// The open windows B would close, other than those with keys of their own ([`popup_takes_keys`]): the pad's
+/// D-pad walks the cursor over what they show
+pub fn windows_to_walk(windows: &mut Windows, game: &mut GameState) -> Vec<WidgetId> {
+    let ctx = build_ctx(game);
+    let info = windows.item_info_window.wants_escape(&ctx);
+    REGISTRY
+        .iter()
+        .filter_map(|(id, dispatch)| match dispatch {
+            Dispatch::Trait(accessor) => accessor(windows).wants_escape(&ctx).then_some(*id),
+            Dispatch::VendingAvailable => None,
+        })
+        .chain(info.then_some(ITEM_INFO_WINDOW_ID))
+        .collect()
+}
+
+/// The Escape menu, or the one the player dies into. A confirmation over it takes the keys: one Enter does not
+/// answer both
+pub fn build_system_menu(
+    windows: &mut Windows,
+    ui: &mut UiFrame,
+    ctx: &mut BuildCtx,
+) -> Vec<GameEvent> {
+    let asked = windows
+        .confirm_dialog
+        .state
+        .as_ref()
+        .is_some_and(|s| !s.no_buttons);
+    if !asked {
+        return windows.system_menu.build(ui, ctx);
+    }
+    let c = &mut *ui.ctx;
+    let keys = (c.key_enter, c.key_up, c.key_down);
+    (c.key_enter, c.key_up, c.key_down) = (false, false, false);
+    let events = windows.system_menu.build(ui, ctx);
+    (ui.ctx.key_enter, ui.ctx.key_up, ui.ctx.key_down) = keys;
+    events
 }
 
 /// Whether a modal (or a window's nested input dialog) other than the frameless menu is waiting for an
@@ -738,6 +778,41 @@ mod tests {
             .warp_list_window
             .open(SkillEnum::AlWarp, vec!["Random".into()]);
         assert!(popup_takes_keys(&mut windows, &mut game));
+    }
+
+    /// An invitation comes while the player lies dead: A answers the invitation, not the death menu under it
+    #[test]
+    fn a_confirmation_over_the_death_menu_takes_enter_alone() {
+        let mut game = GameState::new();
+        let mut windows = Windows::new();
+        let mut state = StateCache::new();
+        windows.system_menu.open_dead();
+        windows.confirm_dialog.show_confirm("Accept party invite?");
+        let mut press = |windows: &mut Windows| {
+            let mut ui_ctx = UiContext::new(800.0, 600.0);
+            ui_ctx.pad_labels = true;
+            ui_ctx.key_enter = true;
+            let mut ui = test_frame(&mut ui_ctx, &mut state);
+            let events = build_system_menu(windows, &mut ui, &mut build_ctx(&mut game));
+            windows.confirm_dialog.build(&mut ui);
+            events
+        };
+        assert!(press(&mut windows).is_empty());
+        assert!(windows.confirm_dialog.take_result().is_some());
+        // the next press is the death menu's
+        assert!(!press(&mut windows).is_empty());
+    }
+
+    #[test]
+    fn the_dpad_walks_the_windows_b_would_close() {
+        let mut game = GameState::new();
+        let mut windows = Windows::new();
+        assert!(windows_to_walk(&mut windows, &mut game).is_empty());
+        windows.world_map_window.open();
+        windows.cart_select_window.open();
+        let mut walked = windows_to_walk(&mut windows, &mut game);
+        walked.sort_by_key(|id| id.0);
+        assert_eq!(walked, [CART_SELECT_WINDOW_ID, WORLD_MAP_WINDOW_ID]);
     }
 
     /// The pad's B asks before it acts: Escape only with something to close, the right-click otherwise

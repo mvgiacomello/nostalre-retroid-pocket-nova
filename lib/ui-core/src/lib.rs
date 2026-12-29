@@ -6,6 +6,7 @@ pub mod key_layout;
 pub mod layout_check;
 pub mod rect;
 pub mod rich_text;
+pub mod spots;
 pub mod state;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
