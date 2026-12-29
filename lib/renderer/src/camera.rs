@@ -66,6 +66,10 @@ const PITCH_DRAG_DEG_PER_PIXEL: f32 = 0.5;
 const DISTANCE_DRAG_PER_PIXEL: f32 = 0.5;
 const WHEEL_DISTANCE_STEP: f32 = 24.3;
 const WHEEL_PITCH_STEP_DEG: f32 = 5.0;
+/// The distances where a sprite's pixel is a whole number of the screen's: 1 (the farthest) to this many
+const SHARP_MOST: u32 = 4;
+/// How near one a zoom must end to settle on it, as a share of its distance
+const SHARP_REACH: f32 = 0.12;
 /// Distance below which the bypassed zoom clamp still refuses to go, so the
 /// projection never degenerates.
 const BYPASS_MIN_DISTANCE: f32 = 5.0;
@@ -294,6 +298,26 @@ impl Camera {
         } else {
             0.0
         };
+    }
+
+    /// A zoom that began at `from` was let go: where it ended near a distance at which a sprite's pixel covers a
+    /// whole number of the screen's, it settles there, and sprites are sharpest. Never back to where it began or
+    /// further, so a small zoom away from such a distance stays. `screen_h` in real pixels; exact for what stands
+    /// as far from the eye as the target does
+    pub fn settle_zoom(&mut self, from: f32, screen_h: f32, map_zoom: f32, control: CameraControl) {
+        let (min, max) = distance_range(control.indoor);
+        // where one covers one: `sprite_projection`'s scale, solved for the distance
+        let one = self.projection_matrix().col(1).y * screen_h / 2.0 * map_zoom / 75.0;
+        let to = self.dest_distance;
+        let near = (1..=SHARP_MOST)
+            .map(|pixels| one / pixels as f32)
+            .filter(|sharp| (min..=max).contains(sharp))
+            .filter(|sharp| (to - sharp).abs() <= sharp * SHARP_REACH)
+            .filter(|sharp| (sharp - from).abs() > 1.0 && (sharp - from) * (to - from) > 0.0)
+            .min_by(|a, b| (to - a).abs().total_cmp(&(to - b).abs()));
+        if let Some(sharp) = near {
+            self.dest_distance = sharp;
+        }
     }
 
     fn rotate(&mut self, delta_deg: f32, control: CameraControl) {
@@ -912,6 +936,49 @@ mod tests {
             "zoom must come back as the player left it, got {}",
             camera.dest_distance
         );
+    }
+
+    /// The Pocket Nova's 960 pixels, on a map of the usual 10-unit cells
+    fn settled(from: f32, to: f32, indoor: bool) -> f32 {
+        let mut camera = Camera {
+            dest_distance: to,
+            ..Default::default()
+        };
+        let control = CameraControl {
+            indoor,
+            ..Default::default()
+        };
+        camera.settle_zoom(from, 960.0, 10.0, control);
+        camera.dest_distance
+    }
+
+    #[test]
+    fn a_zoom_let_go_settles_where_sprite_pixels_are_whole() {
+        for (from, to, sharp, pixels) in [
+            (300.0, 470.0, 486.0, 1.0),
+            (300.0, 500.0, 486.0, 1.0),
+            (300.0, 255.0, 243.0, 2.0),
+            (300.0, 230.0, 243.0, 2.0),
+        ] {
+            let at = settled(from, to, false);
+            assert!((at - sharp).abs() < 1.0, "{from} to {to} settles at {at}");
+            // what is drawn there: a sprite's pixel over the screen's
+            let mut camera = Camera::default();
+            camera.distance = at;
+            let scale = camera.perspective_scale(0.0, 0.0, 0.0, 960.0) * 10.0 / 75.0;
+            assert!((scale - pixels).abs() < 1e-3, "{scale}");
+        }
+    }
+
+    #[test]
+    fn a_zoom_elsewhere_stays_where_it_was_let_go() {
+        // nowhere near one
+        assert_eq!(settled(300.0, 380.0, false), 380.0);
+        // away from one: not pulled back to it, however small the step
+        assert_eq!(settled(486.1, 470.0, false), 470.0);
+        assert_eq!(settled(470.0, 455.0, false), 455.0);
+        // the one beyond an indoor map's band
+        assert_eq!(settled(250.0, 300.0, true), 300.0);
     }
 
     #[test]

@@ -51,6 +51,8 @@ pub struct GraphicsSettings {
     pub filter_effects: bool,
     pub filter_sprites: bool,
     pub sprite_upscale: bool,
+    /// A controller's or the on-screen buttons' zoom settles where sprites are sharpest
+    pub zoom_snap: bool,
     pub hd: crate::hd::HdConfig,
 }
 

@@ -154,6 +154,7 @@ impl App {
             filter_effects,
             filter_sprites,
             sprite_upscale,
+            zoom_snap,
             hd,
         } = settings;
         let hd_changed = hd != self.config.custom.hd;
@@ -178,6 +179,7 @@ impl App {
         self.config.custom.filtering.effects = filter_effects;
         self.config.custom.filtering.sprites = filter_sprites;
         self.config.custom.filtering.sprite_upscale = sprite_upscale;
+        self.config.custom.filtering.zoom_snap = zoom_snap;
         self.game.prefs.self_config.refuse_party_invite = refuse_party_invite;
 
         if let Some(window) = &self.window {

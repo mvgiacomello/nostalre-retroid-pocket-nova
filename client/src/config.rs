@@ -36,8 +36,7 @@ pub struct DebugConfig {
     pub trace_effects: bool,
     pub trace_input: bool,
     pub trace_texture_load: bool,
-    /// Logs the sprite magnification measured on map entry, along with the
-    /// upscale factor derived from it.
+    /// Logs when the sprite upscale is turned on or off.
     pub trace_sprite_scale: bool,
 }
 
@@ -104,20 +103,30 @@ pub struct CustomFilteringConfig {
     /// Filter entity sprites. Off point-samples them, which keeps every texel
     /// hard and drops the dark rim filtering leaves on a silhouette.
     pub sprites: bool,
-    /// Upload entity sprites enlarged, so filtering only softens a fraction of a
-    /// source texel. The factor is derived from the camera on map entry and
-    /// capped at 4; memory grows with its square. Ignored while `sprites` is off.
+    /// Smooth only the seams between a sprite's pixels as it is scaled, a screen
+    /// pixel wide, and keep their insides flat. Ignored while `sprites` is off. On
+    /// by default on Android, whose screens are small and dense.
     pub sprite_upscale: bool,
+    /// Let a controller's or the on-screen buttons' zoom settle where a sprite's
+    /// pixel covers a whole number of the screen's. On by default on Android.
+    pub zoom_snap: bool,
 }
 
-impl Default for CustomFilteringConfig {
-    fn default() -> Self {
+impl CustomFilteringConfig {
+    fn on(handheld: bool) -> Self {
         Self {
             world: true,
             effects: true,
             sprites: true,
-            sprite_upscale: false,
+            sprite_upscale: handheld,
+            zoom_snap: handheld,
         }
+    }
+}
+
+impl Default for CustomFilteringConfig {
+    fn default() -> Self {
+        Self::on(cfg!(target_os = "android"))
     }
 }
 
@@ -617,6 +626,7 @@ impl Config {
             filter_effects: self.custom.filtering.effects,
             filter_sprites: self.custom.filtering.sprites,
             sprite_upscale: self.custom.filtering.sprite_upscale,
+            zoom_snap: self.custom.filtering.zoom_snap,
             hd: self.custom.hd.clone(),
         }
     }
@@ -762,6 +772,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_handheld_sharpens_sprites_unless_told_not_to() {
+        let handheld = CustomFilteringConfig::on(true);
+        assert!(handheld.sprites && handheld.sprite_upscale && handheld.zoom_snap);
+        // the launcher's Classic look writes the key: it wins over the default
+        let json = r#"{"sprite_upscale": false}"#;
+        let config: CustomFilteringConfig = serde_json::from_str(json).unwrap();
+        assert!(!config.sprite_upscale);
+    }
 
     #[test]
     fn a_rule_that_does_not_parse_is_left_out_and_saved_back_as_written() {
@@ -953,6 +973,7 @@ mod tests {
         assert!(config.custom.filtering.effects);
         assert!(config.custom.filtering.sprites);
         assert!(!config.custom.filtering.sprite_upscale);
+        assert!(!config.custom.filtering.zoom_snap);
         assert_eq!(config.custom.fog_scale, 1.0);
         assert!(config.custom.draw_missing_minimaps);
 

@@ -104,7 +104,7 @@ have no toggle.
 | `debug.trace_effects` | Log effect creation and lifetime. | `false` | No |
 | `debug.trace_input` | Log keyboard and mouse input dispatch. | `false` | No |
 | `debug.trace_texture_load` | Log every texture load and its resolved GRF key. | `false` | No |
-| `debug.trace_sprite_scale` | On map entry, log how many screen pixels one sprite texel covers, and the upscale factor derived from it. See [Texture filtering](#texture-filtering). | `false` | No |
+| `debug.trace_sprite_scale` | Log when sprite upscale is turned on or off. See [Texture filtering](#texture-filtering). | `false` | No |
 
 ## accessibility
 
@@ -208,7 +208,8 @@ behaviour is the enabled one.
 | `custom.filtering.world`                  | Filter ground and model textures, over a mip chain. Off point-samples them. See [Texture filtering](#texture-filtering).                                                                                                           | `true`        | No        |
 | `custom.filtering.effects`                | Filter effect textures, both the STR ones and the primitive ones. See [Texture filtering](#texture-filtering).                                                                                                                     | `true`        | No        |
 | `custom.filtering.sprites`                | Filter entity sprites. See [Texture filtering](#texture-filtering).                                                                                                                                                                | `true`        | No        |
-| `custom.filtering.sprite_upscale`         | Enlarge entity sprites before upload so filtering softens a fraction of a source texel. Ignored while `custom.filtering.sprites` is off. See [Sprite upscale](#sprite-upscale).                                                    | `false`       | No        |
+| `custom.filtering.sprite_upscale`         | Smooth only the seams between a scaled sprite's pixels, one screen pixel wide. Ignored while `custom.filtering.sprites` is off. See [Sprite upscale](#sprite-upscale). | `false`; `true` on Android | No |
+| `custom.filtering.zoom_snap`              | Let a zoom from a controller (Select+Up/Down) or the on-screen buttons settle, when let go nearby, where a sprite's pixel covers a whole number of the screen's. See [Zoom snap](#zoom-snap). | `false`; `true` on Android | No |
 
 ## Fog scale
 
@@ -293,55 +294,40 @@ filter they were uploaded with until the next login.
 
 ## Sprite upscale
 
-`custom.filtering.sprite_upscale` enlarges each sprite frame before upload, with
-a nearest filter so the interior stays pixel exact. The bilinear tap then only
-softens the boundary between enlarged texels, which narrows the blurred edge and
-the dark rim to one enlarged texel. It does nothing while
-`custom.filtering.sprites` is off, since point sampling has no edge to narrow.
+`custom.filtering.sprite_upscale` keeps sprite pixels crisp while they are drawn
+larger than they are. The sprite shader (`sharp_tex_coord` in
+`lib/renderer/src/shaders/sprite.wgsl`) moves each texture coordinate to the
+middle of its sprite pixel, except within half a screen pixel of a seam, where the
+bilinear tap still blends the two. The inside of a pixel is flat, and the blurred
+edge and the dark rim are one screen pixel wide. It does nothing while
+`custom.filtering.sprites` is off, since point sampling has no edge to narrow, nor
+where sprites are drawn smaller than they are.
 
-The factor is not a setting. On map entry the client measures the magnification
-its own camera produces and rounds it up:
+It costs a few instructions a pixel: sprites are uploaded as they are, with no
+more texture memory. (An earlier version enlarged each frame before upload.)
 
-```text
-ratio  = perspective_scale(camera.target) * map.zoom / 75 * dpi_scale
-factor = clamp(ceil(ratio), 1, 4)
-```
+It is off by default on a desktop, as the original game has nothing like it, and
+on by default on Android. `Sprite upscale` in the menu's Graphics settings, or the
+checkbox below the filtering row in the graphic options window, changes it live.
 
-`perspective_scale` is the function the render path itself calls, so the measured
-ratio cannot drift from what is drawn. Rounding up keeps the softened edge under
-one screen pixel. The cost of that guarantee is that a ratio of `1.05` rounds to
-`2`, which is four times the memory for a five percent overshoot.
-`debug.trace_sprite_scale` prints the measurement and the chosen factor on every
-map entry, so we can see when that happens:
+## Zoom snap
 
-```text
-[sprite-scale] texel_to_pixel=1.24 dpi=1.00 camera_distance=200 upscale=2
-```
-
-Memory grows with the square of the factor and upload time grows with it as well.
-Measured on `검사_남.spr`, the male swordman body, 118 frames:
-
-| Factor | Resize time | Texture memory |
-| --- | --- | --- |
-| 1 | 0 ms | 1.23 MiB |
-| 2 | 17.2 ms | 4.93 MiB |
-| 3 | 30.8 ms | 11.09 MiB |
-| 4 | 48.0 ms | 19.72 MiB |
-
-That cost is paid once per sprite file per login: the sprite cache is keyed by
-path and shared between entities, and it is cleared on logout, not on map change.
-
-`Sprite upscale` is the checkbox below the filtering row in the graphic options
-window. Ticking it re-derives the factor from the current camera, reloads the
-sprites the same way the `Sprites` box does, and reports the factor it chose in
-the chat window:
+How many screen pixels one sprite pixel covers follows from the camera's distance:
 
 ```text
-Sprite upscale: 2x
+ratio = projection.y * screen_height / 2 * map.zoom / 75 / distance
 ```
 
-While `custom.filtering.sprites` is off the message says so instead, since there
-is nothing for the upscale to sharpen.
+At a ratio of 1 or 2 a sprite standing where the camera looks is drawn pixel for
+pixel. On a 960 pixel high screen (the Pocket Nova) and a map with the usual zoom
+of 10 that is a distance of 486 or 243; the camera starts at 300, a ratio of 1.62.
+
+With `custom.filtering.zoom_snap` a zoom made with a controller or the on-screen
+buttons settles on such a distance when it is let go within 12% of it. It never
+goes back to where the zoom began, so a small zoom away from one stays, and it
+stays within what the map allows: indoor maps stop at 300, so 486 is for outdoors.
+The mouse wheel does not snap. Sprites nearer or farther than the player are off
+the exact ratio by a little, which is what Sprite upscale is for.
 
 ## Forced level select
 

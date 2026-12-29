@@ -270,6 +270,8 @@ pub(crate) struct Gamepad {
     set: u8,
     /// Seconds the camera readout still shows
     readout: f32,
+    /// How far the camera was when the zoom held now began
+    zoom_from: Option<f32>,
     /// R3 was pressed: the starting view, next frame
     reset: bool,
     /// Last walk request: when, and the octant it went.
@@ -843,10 +845,21 @@ impl App {
             self.gamepad.readout = READOUT_LINGER;
         }
         let control = self.camera_control();
+        let map_zoom = self.game.session.map_coords.as_ref().map(|c| c.zoom());
         let Some(renderer) = &mut self.renderer else {
             return;
         };
+        let screen_h = renderer.device.surface_config.height as f32;
         let camera = &mut renderer.camera;
+        if zoom != 0.0 && playing {
+            self.gamepad.zoom_from.get_or_insert(camera.dest_distance);
+        } else if let Some(from) = self.gamepad.zoom_from.take()
+            && let Some(map_zoom) = map_zoom
+            && self.config.custom.filtering.zoom_snap
+            && !reset
+        {
+            camera.settle_zoom(from, screen_h, map_zoom, control);
+        }
         self.windows.hud.input.camera = (playing && self.gamepad.readout > 0.0).then(|| {
             nostalre_ui_component::hud::CameraReadout {
                 turn_deg: camera.yaw.to_degrees().rem_euclid(360.0),

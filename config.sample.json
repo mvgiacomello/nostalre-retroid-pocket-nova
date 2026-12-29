@@ -68,7 +68,8 @@
       "world": true,
       "effects": true,
       "sprites": true,
-      "sprite_upscale": false
+      "sprite_upscale": false,
+      "zoom_snap": false
     }
   }
 }
