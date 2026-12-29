@@ -108,6 +108,20 @@ impl DataTable {
         }
     }
 
+    /// What the tables hold, in one line for the start of the log: a 0 is a file missing or unread
+    pub fn summary(&self) -> String {
+        format!(
+            "{} item names, {} quests, {} map titles, {} pop-ups, {} title names",
+            self.item_name.as_ref().map_or(0, ItemNameTable::len),
+            self.quest_display
+                .as_ref()
+                .map_or(0, QuestDisplayTable::len),
+            self.map_titles.len(),
+            self.special_popups.len(),
+            self.titles.len()
+        )
+    }
+
     /// An item's display name, "Item #id" when no table names it; an unidentified item's is its unidentified one
     /// A skill's name as the tables give it, its aegis name when they lack it
     pub fn skill_name_for(&self, skill: SkillEnum) -> &str {
@@ -463,6 +477,21 @@ mod tests {
         assert_eq!(data.titles.name(7), "Seventh");
         std::fs::remove_dir_all(install).unwrap();
         std::fs::remove_dir_all(english).unwrap();
+    }
+
+    #[test]
+    fn the_summary_counts_what_loaded() {
+        let mut data = DataTable::new();
+        data.item_name = Some(crate::data_table::item_name_table::ItemNameTable::from_entries(
+            HashMap::from([(501, "Red Potion".to_string())]),
+            HashMap::new(),
+        ));
+        data.titles =
+            crate::title::TitleTables::parse(Some(b"title_tbl = { [7] = \"Seventh\" }"), None);
+        assert_eq!(
+            data.summary(),
+            "1 item names, 0 quests, 0 map titles, 0 pop-ups, 1 title names"
+        );
     }
 
     #[test]

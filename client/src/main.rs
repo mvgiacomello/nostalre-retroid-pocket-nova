@@ -1009,6 +1009,13 @@ impl ApplicationHandler for App {
                         self.bgm_table =
                             nostalre_game::sound::bgm_table::parse_mp3_name_table(&text);
                     }
+                    tracing::info!(
+                        "game data: {} of {} archive(s), loose files {}, {}",
+                        grf.archive_count(),
+                        self.config.grf_paths.len(),
+                        if self.config.data_dir.is_some() { "yes" } else { "no" },
+                        self.game.data_table.summary()
+                    );
                     let arts = map_transition::loading_arts(&grf);
                     tracing::info!("loading screen: {} art(s)", arts.len());
                     self.transition.screen = Box::new(

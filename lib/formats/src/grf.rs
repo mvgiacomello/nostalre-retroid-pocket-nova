@@ -494,6 +494,11 @@ impl GrfArchive {
                 .any(|o| o.entries.contains_key(&name_lower))
     }
 
+    /// How many archives are open: the primary one and its overlays
+    pub fn archive_count(&self) -> usize {
+        1 + self.overlays.len()
+    }
+
     /// Counts only the primary archive; overlays and `data_dir` are not
     /// included. The same holds for the other listing methods below.
     pub fn file_count(&self) -> usize {

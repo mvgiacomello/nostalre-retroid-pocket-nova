@@ -29,7 +29,26 @@ pub struct StrEffectCache {
     /// Names that failed to resolve once. Re-requesting one returns `false`
     /// without retrying the load or re-emitting the warning — stress spawns and
     /// per-frame respawns of asset-missing effects would otherwise flood the log.
-    missing: std::collections::HashSet<String>,
+    missing: MissingStrs,
+}
+
+/// The effects no archive has, and whether a warning said so. Loading every effect ahead of time meets ones
+/// the game may never play: those are for the log's information, a warning is for one it did play.
+#[derive(Default)]
+struct MissingStrs {
+    warned: HashMap<String, bool>,
+}
+
+impl MissingStrs {
+    fn contains(&self, name: &str) -> bool {
+        self.warned.contains_key(name)
+    }
+
+    /// `name` was looked for and is not there; true when that is worth a warning, once a name
+    fn asked(&mut self, name: &str, ahead: bool) -> bool {
+        let warned = self.warned.entry(name.to_string()).or_default();
+        !ahead && !std::mem::replace(warned, true)
+    }
 }
 
 impl Default for StrEffectCache {
@@ -43,7 +62,7 @@ impl StrEffectCache {
         Self {
             entries: HashMap::new(),
             filtering: true,
-            missing: std::collections::HashSet::new(),
+            missing: MissingStrs::default(),
         }
     }
 
@@ -66,10 +85,40 @@ impl StrEffectCache {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
     ) -> bool {
+        self.load_for(false, name, aliases, grf, texture_cache, device, queue)
+    }
+
+    /// [`Self::load`] before anything plays the effect: a missing one is no warning
+    pub fn load_ahead(
+        &mut self,
+        name: &str,
+        aliases: &[&str],
+        grf: &GrfArchive,
+        texture_cache: &mut TextureCache,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> bool {
+        self.load_for(true, name, aliases, grf, texture_cache, device, queue)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn load_for(
+        &mut self,
+        ahead: bool,
+        name: &str,
+        aliases: &[&str],
+        grf: &GrfArchive,
+        texture_cache: &mut TextureCache,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> bool {
         if self.entries.contains_key(name) {
             return true;
         }
         if self.missing.contains(name) {
+            if self.missing.asked(name, ahead) {
+                tracing::warn!("STR file missing: {name}");
+            }
             return false;
         }
         let mut last_err: Option<String> = None;
@@ -85,13 +134,17 @@ impl StrEffectCache {
                 Err(e) => last_err = Some(e),
             }
         }
-        tracing::warn!(
+        let message = format!(
             "STR file missing (tried {} name(s)): {} ({})",
             1 + aliases.len(),
             name,
             last_err.unwrap_or_default()
         );
-        self.missing.insert(name.to_string());
+        if self.missing.asked(name, ahead) {
+            tracing::warn!("{message}");
+        } else {
+            tracing::info!("{message}");
+        }
         false
     }
 
@@ -578,9 +631,19 @@ mod tests {
     use nostalre_formats::str_effect::{EffectFrame, EffectLayer};
 
     use super::{
-        Camera, StrTurn, calculate_layer_anim, layer_blend, layer_offset, layer_quad_color,
+        Camera, MissingStrs, StrTurn, calculate_layer_anim, layer_blend, layer_offset, layer_quad_color,
         str_angle_to_radians, turn_degrees,
     };
+
+    #[test]
+    fn a_missing_effect_warns_once_and_only_when_played() {
+        let mut missing = MissingStrs::default();
+        assert!(!missing.asked("ring4", true), "loaded ahead of time");
+        assert!(missing.contains("ring4"));
+        assert!(missing.asked("ring4", false), "then played");
+        assert!(!missing.asked("ring4", false), "and again");
+        assert!(missing.asked("ro2year", false), "played first");
+    }
 
     #[test]
     fn an_str_turns_toward_its_point_as_kro_aims_0_right_90_down() {

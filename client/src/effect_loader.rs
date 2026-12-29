@@ -131,7 +131,7 @@ impl App {
                     );
                 }
                 Asset::Str(names) => {
-                    self.str_effects.load(
+                    self.str_effects.load_ahead(
                         names[0],
                         &names[1..],
                         grf,

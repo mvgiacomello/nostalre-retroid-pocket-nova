@@ -51,6 +51,14 @@ impl ItemNameTable {
         }
     }
 
+    pub fn len(&self) -> usize {
+        self.identified_entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.identified_entries.is_empty()
+    }
+
     /// Names for the items the text tables do not have (newer than them: the 32-bit ids)
     pub fn fill_from_item_info(&mut self, items: &HashMap<u32, ItemInfo>) {
         fill_missing(&mut self.identified_entries, items, |i| &i.identified_name);
