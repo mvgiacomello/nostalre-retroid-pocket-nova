@@ -178,6 +178,24 @@ Enter uses the same idea with the existing keyboard block: after the Escape chai
 must lose to a modal - today the chat activate and send paths - reads
 `enter_pressed()`.
 
+### Dialogs on the frameless HUD
+
+While `UiContext::frameless` is set (the frameless HUD, from `build_in_game_ui`),
+NPC talk, the NPC shop, the storage and every amount prompt (`InputDialog`) draw
+as large dark panels instead of kRO's windows. The pieces are in
+`lib/ui-component/src/game/panel.rs`: the panel, 36-unit rows, item rows, scroll
+arrows, and a bar of buttons that name the key pressing them, a controller's
+(`pad_caps`, after the player's remapping) or the keyboard's. One tap on a row
+takes it. The original HUD keeps the kRO windows; both looks share the state and
+the events.
+
+Drawing a panel sets `UiContext::panel_up`. The controller's buttons are then the
+panel's keys (A Enter, B Escape, L1/R1 Page Up/Down) instead of the mouse's, and
+the touch controls let go of the screen. An amount is stepped with buttons or
+the D-pad; Android's keyboard comes up only for a tap on the number.
+
+`game/panel_tests.rs` checks them at the sizes below.
+
 ### Text editing
 
 A text field owns a `TextInput` (`text_input.rs`). Its `process_keys(ctx)`

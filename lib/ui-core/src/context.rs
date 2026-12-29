@@ -96,6 +96,11 @@ pub struct UiContext {
     pub lock_account_windows: bool,
     /// The last key came from a controller: hints name its buttons (A, B, L1...) instead of the keyboard's
     pub pad_labels: bool,
+    /// The HUD is the frameless one: dialogs draw as its large panels, not kRO's small windows
+    pub frameless: bool,
+    /// One of those panels was drawn, last frame while this one's keys are read: a controller's buttons are its
+    /// keys, and a finger on it is not the touch controls'
+    pub panel_up: bool,
     /// Rows the controller's right stick scrolls this frame while the menu is open, down positive: the menu's
     /// text that scrolls takes them (`UiFrame::take_pad_scroll`)
     pub pad_scroll: i32,
@@ -150,6 +155,8 @@ impl UiContext {
             dpi_scale: 1.0,
             lock_account_windows: false,
             pad_labels: false,
+            frameless: false,
+            panel_up: false,
             pad_scroll: 0,
             pad_caps: PadCaps::default(),
             fingers: Vec::new(),

@@ -1,3 +1,5 @@
+mod large;
+
 use super::input_dialog::{InputDialog, InputDialogConfig, InputDialogLayout, InputDialogResult};
 use super::item_info_window::ITEM_INFO_WINDOW_ID;
 use crate::helper::CHECKBOX;
@@ -29,6 +31,8 @@ const OUT_SCROLL_DOWN_ID: WidgetId = WidgetId(712);
 const OUT_SCROLL_THUMB_ID: WidgetId = WidgetId(713);
 const INPUT_RESIZE_ID: WidgetId = WidgetId(714);
 const DRAG_ALL_CHECK_ID: WidgetId = WidgetId(715);
+/// The panel's button that moves the picked line across
+const MOVE_BTN_ID: WidgetId = WidgetId(716);
 const ITEM_BASE_ID: u32 = 720;
 const BASKET_BASE_ID: u32 = 780;
 
@@ -117,6 +121,8 @@ pub struct NpcShop {
     basket_pick: usize,
     /// Where the picked line stands in the list, for when it leaves ([`NpcShop::keep_list_pick`])
     list_pick: usize,
+    /// Drawn as the frameless HUD's panel: the rows each side of it shows
+    panel_rows: Option<usize>,
 }
 
 /// The basket line the keys picked, while a controller is in use
@@ -155,6 +161,7 @@ impl NpcShop {
             focus: Focus::List,
             basket_pick: 0,
             list_pick: 0,
+            panel_rows: None,
         }
     }
 
@@ -218,6 +225,13 @@ impl InGameWindow for NpcShop {
         if !self.shop.is_open() {
             return;
         }
+        // the panel lies under its amount prompt, not beside it: only the prompt takes the taps
+        if let Some((_, dialog)) = &self.qty_popup
+            && ui.ctx.frameless
+        {
+            ui.set_modal(&[dialog.win_id()]);
+            return;
+        }
         let mut modal_ids = vec![INPUT_WIN_ID, OUTPUT_WIN_ID, ITEM_INFO_WINDOW_ID];
         if let Some((_, ref dialog)) = self.qty_popup {
             modal_ids.push(dialog.win_id());
@@ -243,6 +257,10 @@ impl InGameWindow for NpcShop {
         }
 
         let mut events = Vec::new();
+        self.panel_rows = None;
+        if ui.ctx.frameless {
+            self.set_panel_rows(ui);
+        }
         // the amount popup takes the keys while it is up; the Enter that opened it is not its answer too
         if self.qty_popup.is_none() {
             self.keys(ui, ctx, &mut events);
@@ -253,6 +271,15 @@ impl InGameWindow for NpcShop {
 
         let prev_grf = ui.has_grf_textures;
         ui.has_grf_textures = self.has_grf_textures;
+
+        if ui.ctx.frameless {
+            self.build_large(ui, ctx, &mut events);
+            if self.qty_popup.is_some() {
+                self.build_quantity_popup(ui);
+            }
+            ui.has_grf_textures = prev_grf;
+            return events;
+        }
 
         let input_default_x = 100.0;
         let input_default_y = 100.0;
@@ -302,6 +329,14 @@ impl InGameWindow for NpcShop {
 
 impl NpcShop {
     fn layout(&self) -> ListLayout {
+        if let Some(rows) = self.panel_rows {
+            return ListLayout {
+                win_w: WIN_W,
+                row_h: ITEM_ROW_H,
+                input_rows: rows,
+                output_rows: rows,
+            };
+        }
         if self.shop.is_barter() {
             return ListLayout {
                 win_w: BARTER_WIN_W,
@@ -985,7 +1020,8 @@ impl NpcShop {
         let default_qty = available
             .filter(|_| !buying)
             .map(|remaining| remaining.to_string())
-            .unwrap_or_default();
+            // the panel's amount is stepped, not typed: it starts at one
+            .unwrap_or_else(|| self.panel_rows.map_or_else(String::new, |_| "1".into()));
         let mut dialog = InputDialog::new(
             InputDialogConfig {
                 layout: InputDialogLayout::ItemCount {

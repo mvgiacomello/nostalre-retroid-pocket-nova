@@ -81,6 +81,7 @@ pub const ID_BLOCKS: &[IdBlock] = &[
     block("hud/touch.rs", 7010, 7039),
     block("game/select_package_window.rs", 7100, 7199),
     block("game/upgrade_window.rs", 7200, 7299),
+    block("game/input_dialog.rs", 7300, 7309),
 ];
 
 #[cfg(test)]
@@ -130,6 +131,10 @@ mod tests {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
+            // a module of tests alone, whose `#[cfg(test)]` stands in its parent
+            if module.ends_with("_tests.rs") {
+                continue;
+            }
             let text = fs::read_to_string(&file).unwrap();
             for (i, line) in text.lines().enumerate() {
                 if line.starts_with("#[cfg(test)]") {

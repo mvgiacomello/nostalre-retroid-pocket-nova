@@ -262,6 +262,18 @@ pub fn caret_left(ui: &mut UiFrame, x: f32, y: f32, size: f32, color: [f32; 4]) 
     triangle(ui, x, y, size, color, true);
 }
 
+/// A triangle around (`cx`, `cy`) pointing up or down: a list that goes on that way
+pub fn arrow(ui: &mut UiFrame, cx: f32, cy: f32, size: f32, up: bool, color: [f32; 4]) {
+    let (half, tip) = (size * 0.5, if up { -size * 0.3 } else { size * 0.3 });
+    let corner = |x: f32, y: f32| UiVertex {
+        position: [cx + x, cy + y],
+        tex_coord: [0.0, 0.0],
+        color,
+    };
+    let corners = vec![corner(-half, -tip), corner(half, -tip), corner(0.0, tip)];
+    push_white(ui, (corners, vec![0, 1, 2]));
+}
+
 fn triangle(ui: &mut UiFrame, x: f32, y: f32, size: f32, color: [f32; 4], left: bool) {
     let w = (size * 0.8).round();
     let (back, tip) = if left { (x + w, x) } else { (x, x + w) };

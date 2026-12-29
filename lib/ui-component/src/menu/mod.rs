@@ -20,6 +20,7 @@ use crate::{BuildCtx, InGameWindow, Window};
 use bar_picker::BarPicker;
 pub(crate) use frame::HANDHELD;
 use frame::Keys;
+pub(crate) use frame::wheel_step;
 use nostalre_game::event::GameEvent;
 use nostalre_game::keybinding::{HotkeyAction, KeyBindings, KeyChord};
 use nostalre_ui::frame::{UiFrame, WidgetId, WindowOrder};

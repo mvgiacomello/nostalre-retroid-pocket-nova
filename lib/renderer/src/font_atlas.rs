@@ -47,6 +47,14 @@ pub fn hud_char(c: char) -> char {
     }
 }
 
+/// The HUD-size rendering of a char in either weight: a [`bold_char`] stays bold
+pub fn hud_sized(c: char) -> char {
+    match (c as u32).checked_sub(BOLD_PUA_BASE) {
+        Some(u @ 0x20..0x7f) => char::from_u32(HUD_BOLD_PUA_BASE + u).unwrap(),
+        _ => hud_char(c),
+    }
+}
+
 /// The HUD-size bold of an ASCII char; other chars as [`hud_char`]
 pub fn hud_bold_char(c: char) -> char {
     let u = c as u32;

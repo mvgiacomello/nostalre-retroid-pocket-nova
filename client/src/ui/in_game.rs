@@ -41,6 +41,8 @@ pub fn build_in_game_ui(
 ) -> Vec<GameEvent> {
     let mut events = Vec::new();
 
+    ui.ctx.frameless = windows.hud.is_modern();
+    ui.ctx.panel_up = false;
     windows.npc_shop.setup_modal(ui);
 
     // The server never sends our own HP via party, and same-map members' HP only

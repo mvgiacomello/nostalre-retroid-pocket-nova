@@ -1,3 +1,5 @@
+mod large;
+
 use super::cart_window::CART_WINDOW_ID;
 use super::input_dialog::{InputDialog, InputDialogConfig, InputDialogLayout, InputDialogResult};
 use super::inventory_window::INV_WINDOW_ID;
@@ -25,7 +27,13 @@ const SCROLL_THUMB_ID: WidgetId = WidgetId(3804);
 const RESIZE_ID: WidgetId = WidgetId(3805);
 const NUM_DIALOG_BASE: u32 = 3806; // uses 3806..3809
 const TAB_BASE_ID: u32 = 3810; // 3810..3816, 7 tabs
+                               // the panel's own: its buttons, and the player's side
+const MOVE_BTN_ID: WidgetId = WidgetId(3816);
+const SWAP_BTN_ID: WidgetId = WidgetId(3817);
+const OWN_SCROLL_UP_ID: WidgetId = WidgetId(3818);
+const OWN_SCROLL_DOWN_ID: WidgetId = WidgetId(3819);
 const ROW_BASE_ID: u32 = 3820;
+const OWN_ROW_BASE_ID: u32 = 3850;
 
 const CLOSE_BTN: ButtonTextures = ButtonTextures {
     normal: nostalre_resources::ui::basic::BTN_CLOSE,
@@ -60,6 +68,20 @@ enum PendingMove {
     Withdraw { index: u16 },
     DepositBody { index: u16 },
     DepositCart { index: u16 },
+    WithdrawToCart { index: u16 },
+}
+
+impl PendingMove {
+    fn event(&self, count: i16) -> GameEvent {
+        match *self {
+            Self::Withdraw { index } => GameEvent::RequestMoveItemStoreToBody { index, count },
+            Self::DepositBody { index } => GameEvent::RequestMoveItemBodyToStore { index, count },
+            Self::DepositCart { index } => GameEvent::RequestMoveItemCartToStore { index, count },
+            Self::WithdrawToCart { index } => {
+                GameEvent::RequestMoveItemStoreToCart { index, count }
+            }
+        }
+    }
 }
 
 pub struct StorageWindow {
@@ -72,6 +94,9 @@ pub struct StorageWindow {
     resize_start: Option<usize>,
     container: DialogContainer,
     qty_dialog: Option<(PendingMove, InputDialog)>,
+    sides: large::Sides,
+    /// Drawn as the frameless HUD's panel, whose keys these are
+    panel_up: bool,
 }
 
 impl Default for StorageWindow {
@@ -92,6 +117,8 @@ impl StorageWindow {
             resize_start: None,
             container: DialogContainer::new(),
             qty_dialog: None,
+            sides: Default::default(),
+            panel_up: false,
         }
     }
 
@@ -131,6 +158,23 @@ impl StorageWindow {
         );
         dialog.init_container(&self.container);
         self.qty_dialog = Some((kind, dialog));
+    }
+
+    fn answer_qty(&mut self, ui: &mut UiFrame, events: &mut Vec<GameEvent>) {
+        let Some((kind, dialog)) = &mut self.qty_dialog else {
+            return;
+        };
+        match dialog.build(ui) {
+            InputDialogResult::Submitted => {
+                let qty = dialog.value_i16().unwrap_or(0);
+                if qty > 0 {
+                    events.push(kind.event(qty));
+                }
+                self.qty_dialog = None;
+            }
+            InputDialogResult::Cancel => self.qty_dialog = None,
+            InputDialogResult::None => {}
+        }
     }
 }
 
@@ -175,7 +219,7 @@ impl Window for StorageWindow {
 
 impl InGameWindow for StorageWindow {
     fn owns_keyboard(&self, _ctx: &BuildCtx) -> bool {
-        self.qty_dialog.is_some()
+        self.qty_dialog.is_some() || self.panel_up
     }
 
     fn wants_escape(&self, ctx: &BuildCtx) -> bool {
@@ -196,7 +240,20 @@ impl InGameWindow for StorageWindow {
         let data = ctx.data;
         if !character.storage.is_open() {
             self.qty_dialog = None;
+            self.panel_up = false;
+            self.sides = Default::default();
             return Vec::new();
+        }
+        self.panel_up = ui.ctx.frameless;
+        if ui.ctx.frameless {
+            if let Some((_, dialog)) = &self.qty_dialog {
+                ui.set_modal(&[dialog.win_id()]);
+            }
+            let prev_grf = std::mem::replace(&mut ui.has_grf_textures, self.has_grf_textures);
+            let mut events = self.build_large(ui, character, data);
+            self.answer_qty(ui, &mut events);
+            ui.has_grf_textures = prev_grf;
+            return events;
         }
         let mut events = Vec::new();
         let slot_count_table = data.item_slot_count.as_ref();
@@ -462,40 +519,7 @@ impl InGameWindow for StorageWindow {
         }
 
         // --- Quantity dialog (modal) ---
-        if let Some((kind, dialog)) = &mut self.qty_dialog {
-            match dialog.build(ui) {
-                InputDialogResult::Submitted => {
-                    let qty = dialog.value_i16().unwrap_or(0);
-                    if qty > 0 {
-                        match kind {
-                            PendingMove::Withdraw { index } => {
-                                events.push(GameEvent::RequestMoveItemStoreToBody {
-                                    index: *index,
-                                    count: qty,
-                                });
-                            }
-                            PendingMove::DepositBody { index } => {
-                                events.push(GameEvent::RequestMoveItemBodyToStore {
-                                    index: *index,
-                                    count: qty,
-                                });
-                            }
-                            PendingMove::DepositCart { index } => {
-                                events.push(GameEvent::RequestMoveItemCartToStore {
-                                    index: *index,
-                                    count: qty,
-                                });
-                            }
-                        }
-                    }
-                    self.qty_dialog = None;
-                }
-                InputDialogResult::Cancel => {
-                    self.qty_dialog = None;
-                }
-                InputDialogResult::None => {}
-            }
-        }
+        self.answer_qty(ui, &mut events);
 
         if close.clicked() {
             events.push(GameEvent::RequestCloseStorage);

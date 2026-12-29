@@ -1,12 +1,15 @@
 use super::input_dialog::{InputDialog, InputDialogConfig, InputDialogLayout, InputDialogResult};
+use super::panel::{self, Press};
 use crate::helper::dialog_container::DialogContainer;
 use crate::helper::scrollbar::{self, ScrollbarIds};
 use crate::helper::window_chrome::draw_textured_quad;
+use crate::hud::style;
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::data_table::DataTable;
 use nostalre_game::event::GameEvent;
 use nostalre_game::npc_dialog::{NpcDialogData, NpcDialogState};
 use nostalre_game::npc_text::{self, NpcLink, NpcTextPart};
+use nostalre_renderer::font_atlas::hud_sized;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{ButtonTextures, TextInputBg, UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
@@ -30,6 +33,8 @@ const MENU_BASE_ID: u32 = 620;
 const SCROLL_UP_ID: WidgetId = WidgetId(640);
 const SCROLL_DOWN_ID: WidgetId = WidgetId(641);
 const SCROLL_THUMB_ID: WidgetId = WidgetId(642);
+const TEXT_UP_ID: WidgetId = WidgetId(643);
+const TEXT_DOWN_ID: WidgetId = WidgetId(644);
 /// A link in the say window's text; links past the module's last id share it (`interact` keeps no state by id)
 const LINK_BASE_ID: u32 = 650;
 const LAST_LINK_ID: u32 = 699;
@@ -53,6 +58,19 @@ const LINK_COLOR: [f32; 4] = [74.0 / 255.0, 148.0 / 255.0, 247.0 / 255.0, 1.0];
 const UNDERLINE_DROP: f32 = 3.0;
 /// An item icon in NPC text (`^i[id]`) at its own size, its line as tall (the 2025 rig)
 const TEXT_ICON: f32 = 24.0;
+
+/// The frameless panel: lines the text always has room for, so the panel keeps its size from page to page; the
+/// choices shown at once, under a text and alone
+const PANEL_LINES: usize = 4;
+const PANEL_ROWS_UNDER_TEXT: usize = 5;
+const PANEL_ROWS: usize = 8;
+/// The most of the screen's height the panel takes
+const PANEL_SHARE: f32 = 0.82;
+const PANEL_LINE_GAP: f32 = 2.0;
+const PANEL_GAP: f32 = 10.0;
+const STRING_FIELD_H: f32 = 24.0;
+/// A choice's words, from its row's left: room for the highlight's caret
+const CHOICE_TEXT: f32 = 24.0;
 
 const NEXT_BTN: ButtonTextures = ButtonTextures {
     normal: nostalre_resources::ui::BTN_NEXT,
@@ -116,6 +134,11 @@ pub struct NpcDialog {
     say_text: SayText,
     /// The deal popup's button the keys picked, as they stand: 0 Buy, 1 Sell, 2 Cancel
     deal_choice: usize,
+    /// The choices shown at once
+    menu_rows: usize,
+    /// The panel's text is scrolled down this many lines
+    text_scroll: usize,
+    text_goes_on: bool,
 }
 
 /// The say window's text laid out, kept while its text, width and font stay
@@ -128,11 +151,17 @@ struct SayText {
     links: Vec<NpcLink>,
     /// An item icon's texture, by link
     icons: Vec<Option<String>>,
+    /// At the HUD's size, on the frameless panel
+    hud: bool,
 }
 
 impl SayText {
     fn update(&mut self, text: &str, width: f32, color: [f32; 4], ui: &UiFrame, data: &DataTable) {
-        let line_height = ui.atlas.line_height;
+        let line_height = if self.hud {
+            ui.atlas.hud_line_height + PANEL_LINE_GAP
+        } else {
+            ui.atlas.line_height
+        };
         if self.text == text && self.width == width && self.line_height == line_height {
             return;
         }
@@ -164,7 +193,13 @@ impl SayText {
         self.layout = rich_text::layout(
             &spans,
             width,
-            |t| ui.atlas.measure_text(t),
+            |t| {
+                if self.hud {
+                    ui.atlas.measure_text(&at_hud_size(t))
+                } else {
+                    ui.atlas.measure_text(t)
+                }
+            },
             TEXT_ICON,
             color,
         );
@@ -173,37 +208,85 @@ impl SayText {
         self.line_height = line_height;
     }
 
+    /// A line's height, and one's that holds an icon
+    fn line_heights(&self) -> (f32, f32) {
+        if self.hud {
+            (self.line_height, TEXT_ICON.max(self.line_height))
+        } else {
+            (TEXT_LINE_HEIGHT, TEXT_ICON)
+        }
+    }
+
     /// The text's height
     fn height(&self) -> f32 {
-        self.layout.height(TEXT_LINE_HEIGHT, TEXT_ICON)
+        let (line, icon) = self.line_heights();
+        self.layout.height(line, icon)
+    }
+
+    /// The first line past `first` that ends below `h` of room from there
+    fn lines_in(&self, first: usize, h: f32) -> usize {
+        let (line, icon) = self.line_heights();
+        let top = self.layout.line_top(first, line, icon);
+        (first + 1..=self.layout.lines)
+            .take_while(|&end| self.layout.line_top(end, line, icon) - top <= h + 0.5)
+            .last()
+            .unwrap_or(first + 1)
     }
 
     /// Draws the text from `top`, then the underlines, then the icons: the renderer merges neighbouring draws of
     /// one texture, so the text stays one draw however many links it has. A line holding an icon is the icon's
     /// height, its text at the bottom. A click on a link gives what it opens.
     fn draw(&self, ui: &mut UiFrame, data: &DataTable, x: f32, top: f32) -> Option<GameEvent> {
+        self.draw_lines(ui, data, x, top, 0..self.layout.lines)
+    }
+
+    /// [`SayText::draw`] of some lines only, the first of them at `top`
+    fn draw_lines(
+        &self,
+        ui: &mut UiFrame,
+        data: &DataTable,
+        x: f32,
+        top: f32,
+        lines: std::ops::Range<usize>,
+    ) -> Option<GameEvent> {
+        let (line_h, icon_h) = self.line_heights();
+        let top = top - self.layout.line_top(lines.start, line_h, icon_h);
         let mut opened = None;
         let mut underlines = Vec::new();
         let mut icons = Vec::new();
         for run in &self.layout.runs {
+            if !lines.contains(&run.line) {
+                continue;
+            }
             let run_x = x + run.x;
-            let line_top = top + self.layout.line_top(run.line, TEXT_LINE_HEIGHT, TEXT_ICON);
+            let line_top = top + self.layout.line_top(run.line, line_h, icon_h);
             let taller = if self.layout.image_lines.contains(&run.line) {
-                TEXT_ICON - TEXT_LINE_HEIGHT
+                icon_h - line_h
             } else {
                 0.0
             };
-            let run_baseline = line_top + taller + ui.atlas.line_height;
             let top = line_top + taller;
+            let run_baseline = if self.hud {
+                style::baseline(ui, top)
+            } else {
+                top + ui.atlas.line_height
+            };
+            let words = |ui: &mut UiFrame, color| {
+                if self.hud {
+                    hud_words(ui, (run_x, run_baseline), f32::MAX, &run.text, color);
+                } else {
+                    ui.colored_text(run_x, run_baseline, &run.text, color);
+                }
+            };
             let link = match run.kind {
                 RunKind::Text => {
-                    ui.colored_text(run_x, run_baseline, &run.text, run.color);
+                    words(ui, run.color);
                     continue;
                 }
                 RunKind::Link(link) | RunKind::Image(link) => link,
             };
             let id = (LINK_BASE_ID as usize + link).min(LAST_LINK_ID as usize) as u32;
-            let rect = Rect::new(run_x, top, run.width, TEXT_LINE_HEIGHT);
+            let rect = Rect::new(run_x, top, run.width, line_h);
             let response = ui.interact(WidgetId(id), rect);
             if response.hovered() {
                 ui.any_interactive_hovered = true;
@@ -213,7 +296,7 @@ impl SayText {
                     icons.push((run_x, line_top, path));
                 }
             } else {
-                ui.colored_text(run_x, run_baseline, &run.text, LINK_COLOR);
+                words(ui, LINK_COLOR);
                 let (v, i) = draw::quad_vertices(
                     run_x,
                     run_baseline + UNDERLINE_DROP,
@@ -236,6 +319,31 @@ impl SayText {
             draw_textured_quad(ui, x, y, TEXT_ICON, TEXT_ICON, path.clone());
         }
         opened
+    }
+}
+
+/// NPC text's glyphs at the HUD's size, bold ones staying bold
+fn at_hud_size(text: &str) -> String {
+    text.chars().map(hud_sized).collect()
+}
+
+/// NPC text on the panel, in the colours its script gives it and cut to fit `max_w`
+fn hud_words(ui: &mut UiFrame, (x, baseline): (f32, f32), max_w: f32, text: &str, color: [f32; 4]) {
+    let end = x + max_w;
+    let mut x = x;
+    for span in draw::parse_color_codes(text, color) {
+        let words = at_hud_size(span.text);
+        let shown = style::fit(ui, &words, end - x);
+        ui.text(
+            x,
+            baseline,
+            &at_hud_size(&shown),
+            panel::readable(span.color),
+        );
+        if shown != words {
+            return;
+        }
+        x += ui.atlas.measure_text(&words);
     }
 }
 
@@ -271,6 +379,9 @@ impl NpcDialog {
             win_size: (280.0, 120.0),
             say_text: SayText::default(),
             deal_choice: 0,
+            menu_rows: MENU_VISIBLE_ROWS,
+            text_scroll: 0,
+            text_goes_on: false,
         }
     }
 }
@@ -372,6 +483,9 @@ impl InGameWindow for NpcDialog {
 
         let menu_up = state == NpcDialogState::WaitingForMenu;
 
+        if !ui.ctx.frameless {
+            self.menu_rows = MENU_VISIBLE_ROWS;
+        }
         if ui.ctx.key_enter && !menu_up && self.dialog.next_button {
             events.push(GameEvent::RequestNpcNext {
                 npc_id: self.dialog.npc_id,
@@ -397,15 +511,16 @@ impl InGameWindow for NpcDialog {
                     self.dialog.selected_menu_index += 1;
                 }
                 if ui.ctx.key_up || ui.ctx.key_down {
+                    let rows = self.menu_rows;
                     let offset = &mut self.dialog.menu_scroll_offset;
                     if *offset > self.dialog.selected_menu_index {
                         *offset = self.dialog.selected_menu_index;
-                    } else if self.dialog.selected_menu_index >= *offset + MENU_VISIBLE_ROWS
-                        && total_items > MENU_VISIBLE_ROWS
+                    } else if self.dialog.selected_menu_index >= *offset + rows
+                        && total_items > rows
                     {
-                        *offset = self.dialog.selected_menu_index + 1 - MENU_VISIBLE_ROWS;
+                        *offset = self.dialog.selected_menu_index + 1 - rows;
                     }
-                    let max_offset = total_items.saturating_sub(MENU_VISIBLE_ROWS);
+                    let max_offset = total_items.saturating_sub(rows);
                     *offset = (*offset).min(max_offset);
                 }
                 if ui.ctx.key_enter {
@@ -445,6 +560,16 @@ impl InGameWindow for NpcDialog {
         if state != NpcDialogState::WaitingForDealType {
             self.deal_choice = 0;
         }
+        if ui.ctx.frameless {
+            if state == NpcDialogState::WaitingForDealType {
+                self.build_deal_panel(ui, &mut events);
+            } else {
+                self.build_panel(ui, ctx.data, &mut events);
+            }
+            ui.has_grf_textures = prev_grf;
+            return events;
+        }
+        self.say_text.hud = false;
         if state == NpcDialogState::WaitingForDealType {
             let result = self.build_deal_type_popup(ui);
             ui.has_grf_textures = prev_grf;
@@ -499,10 +624,7 @@ impl InGameWindow for NpcDialog {
             );
 
             let first_baseline = dy + padding + ui.atlas.line_height;
-            events.extend(
-                self.say_text
-                    .draw(ui, ctx.data, dx + padding, dy + padding),
-            );
+            events.extend(self.say_text.draw(ui, ctx.data, dx + padding, dy + padding));
             let text_y = first_baseline + text_h;
 
             if state == NpcDialogState::WaitingForStringInput {
@@ -582,7 +704,22 @@ impl InGameWindow for NpcDialog {
             events.extend(menu_events);
         }
 
-        if state == NpcDialogState::WaitingForNumberInput {
+        self.ask_number(ui, &mut events);
+
+        ui.has_grf_textures = prev_grf;
+        events
+    }
+}
+
+impl NpcDialog {
+    /// The panel's text goes on past what is in sight: the controller's right stick scrolls it
+    pub fn text_scrolls(&self) -> bool {
+        self.dialog.is_open() && self.text_goes_on
+    }
+
+    /// The amount a script waits for, typed in a prompt of its own
+    fn ask_number(&mut self, ui: &mut UiFrame, events: &mut Vec<GameEvent>) {
+        if self.dialog.state == NpcDialogState::WaitingForNumberInput {
             if self.number_input_dialog.is_none() {
                 let mut dialog = InputDialog::new(
                     InputDialogConfig {
@@ -615,13 +752,320 @@ impl InGameWindow for NpcDialog {
         } else {
             self.number_input_dialog = None;
         }
-
-        ui.has_grf_textures = prev_grf;
-        events
     }
-}
 
-impl NpcDialog {
+    /// The text typed for a script goes to it
+    fn send_string(&mut self, events: &mut Vec<GameEvent>) {
+        events.push(GameEvent::RequestNpcInputString {
+            npc_id: self.dialog.npc_id,
+            text: std::mem::take(&mut self.string_input.text),
+        });
+        self.string_input.cursor_pos = 0;
+        self.dialog.close();
+    }
+
+    fn choose(&mut self, index: usize, events: &mut Vec<GameEvent>) {
+        events.push(GameEvent::RequestNpcMenuSelect {
+            npc_id: self.dialog.npc_id,
+            choice: (index + 1) as u8,
+        });
+        self.dialog.close_menu();
+    }
+
+    fn cancel_menu(&mut self, events: &mut Vec<GameEvent>) {
+        events.push(GameEvent::RequestNpcMenuSelect {
+            npc_id: self.dialog.npc_id,
+            choice: 255,
+        });
+        self.dialog.close();
+    }
+
+    /// The talk as the frameless HUD draws it, along the bottom of the screen: the words, the choices under them
+    /// as rows to press, then the buttons with the keys that press them. The portraits stay in sight above
+    fn build_panel(&mut self, ui: &mut UiFrame, data: &DataTable, events: &mut Vec<GameEvent>) {
+        self.text_goes_on = false;
+        let state = self.dialog.state;
+        let asks_menu = state == NpcDialogState::WaitingForMenu;
+        let asks_text = state == NpcDialogState::WaitingForStringInput;
+        let asks_number = state == NpcDialogState::WaitingForNumberInput;
+        let says = (self.dialog.say_visible || asks_text) && self.dialog.has_text();
+        if !(says || asks_menu || asks_text) {
+            self.ask_number(ui, events);
+            return;
+        }
+
+        let text_w = panel::width(ui) - 2.0 * panel::PAD - panel::ARROWS_W;
+        let continues = self.dialog.text.starts_with(&self.say_text.text);
+        self.say_text.hud = true;
+        self.say_text
+            .update(&self.dialog.text, text_w, style::TEXT, ui, data);
+        // another page starts from its top; words added to this one leave it where it is
+        if !continues {
+            self.text_scroll = 0;
+        }
+
+        // the text gets what the choices and the buttons leave, the choices scrolling before it does
+        let bar_h = if asks_number {
+            0.0
+        } else {
+            panel::BAR_GAP + panel::BAR_H
+        };
+        // the number's prompt is over the top of the screen, and what the NPC asked stays readable under it
+        let most = if asks_number {
+            ui.ctx.screen_height - InputDialog::panel_bottom(ui) - panel::EDGE - PANEL_GAP
+        } else {
+            (ui.ctx.screen_height * PANEL_SHARE).floor()
+        };
+        let room = most - 2.0 * panel::PAD - bar_h;
+        let total = self.dialog.menu_items.len();
+        let (rows, rows_h) = if asks_menu {
+            let line_h = self.say_text.line_heights().0;
+            let (shown, least_text) = if says {
+                let least = line_h * PANEL_LINES as f32 + PANEL_GAP;
+                (PANEL_ROWS_UNDER_TEXT, least)
+            } else {
+                (PANEL_ROWS, 0.0)
+            };
+            let fit = ((room - least_text) / panel::ROW_H).floor().max(1.0) as usize;
+            let rows = total.min(shown).min(fit);
+            (rows, rows as f32 * panel::ROW_H)
+        } else {
+            (0, 0.0)
+        };
+        self.menu_rows = rows.max(1);
+        let field_h = if asks_text { STRING_FIELD_H } else { 0.0 };
+        let below = rows_h + field_h;
+        let gap = if says && below > 0.0 { PANEL_GAP } else { 0.0 };
+        let text_h = if says {
+            let least = self.say_text.line_heights().0 * PANEL_LINES as f32;
+            self.say_text.height().max(least).min(room - below - gap)
+        } else {
+            0.0
+        };
+        let h = 2.0 * panel::PAD + text_h + gap + below + bar_h;
+        // what is typed stays above Android's keyboard
+        let rect = if asks_text {
+            let r = panel::at_bottom(ui, h);
+            Rect::new(r.x, panel::EDGE, r.w, r.h)
+        } else {
+            panel::at_bottom(ui, h)
+        };
+        let win = if asks_menu && !says {
+            NPC_MENU_WINDOW_ID
+        } else {
+            NPC_DIALOG_WINDOW_ID
+        };
+        let inner = panel::frame(ui, win, rect);
+        let mut y = inner.y;
+
+        if says {
+            let area = Rect::new(inner.x, y, inner.w, text_h);
+            events.extend(self.build_words(ui, data, area));
+            y += text_h + gap;
+        }
+        let mut chosen = None;
+        if asks_menu {
+            chosen = self.build_choices(ui, Rect::new(inner.x, y, inner.w, rows_h), rows);
+        }
+        if asks_text {
+            let field = Rect::new(inner.x, y, inner.w, field_h);
+            if ui.focused() != Some(INPUT_ID) {
+                ui.set_focus(INPUT_ID);
+            }
+            ui.text_input(
+                INPUT_ID,
+                field,
+                &mut self.string_input,
+                TextInputBg::Default,
+            );
+        }
+
+        let bar = Rect::new(
+            inner.x,
+            inner.y + inner.h - panel::BAR_H,
+            inner.w,
+            panel::BAR_H,
+        );
+        let button = panel::Button::new;
+        if let Some(index) = chosen {
+            self.choose(index, events);
+        } else if asks_menu {
+            let buttons = [
+                button(MENU_OK_BTN_ID, Press::Confirm, "Choose"),
+                button(CANCEL_BTN_ID, Press::Cancel, "Cancel"),
+            ];
+            match panel::bar(ui, bar, &buttons) {
+                Some(0) => self.choose(self.dialog.selected_menu_index, events),
+                Some(_) => self.cancel_menu(events),
+                None => {}
+            }
+        } else if asks_text {
+            let ok = button(OK_BTN_ID, Press::Confirm, "OK");
+            if panel::bar(ui, bar, &[ok]).is_some() {
+                self.send_string(events);
+            }
+        } else if self.dialog.next_button {
+            // a script that has ended with a page to go shows both, as kRO's window: Next comes first
+            let next = button(NEXT_BTN_ID, Press::Confirm, "Next");
+            if panel::bar(ui, bar, &[next]).is_some() {
+                events.push(GameEvent::RequestNpcNext {
+                    npc_id: self.dialog.npc_id,
+                });
+                self.dialog.advance_next();
+            }
+        } else if self.dialog.close_button {
+            let close = button(CLOSE_BTN_ID, Press::Confirm, "Close");
+            if panel::bar(ui, bar, &[close]).is_some() {
+                events.push(GameEvent::RequestNpcClose {
+                    npc_id: self.dialog.npc_id,
+                });
+                self.dialog.close();
+            }
+        }
+        self.ask_number(ui, events);
+    }
+
+    /// The words in `area`, and the arrows beside them while there are more than fit: they, the wheel and the
+    /// controller's right stick scroll it
+    fn build_words(&mut self, ui: &mut UiFrame, data: &DataTable, area: Rect) -> Option<GameEvent> {
+        let total = self.say_text.layout.lines;
+        let wheel = crate::menu::wheel_step(ui, area) + ui.take_pad_scroll() as isize;
+        let last_page = (0..total)
+            .find(|&first| self.say_text.lines_in(first, area.h) >= total)
+            .unwrap_or(0);
+        self.text_goes_on = last_page > 0;
+        let side = Rect::new(
+            area.x + area.w - panel::ARROWS_W,
+            area.y,
+            panel::ARROWS_W,
+            area.h,
+        );
+        let ends = (self.text_scroll > 0, self.text_scroll < last_page);
+        let pressed = panel::arrows(ui, side, (TEXT_UP_ID, TEXT_DOWN_ID), ends);
+        self.text_scroll = self
+            .text_scroll
+            .saturating_add_signed(wheel + 3 * pressed)
+            .min(last_page);
+        let first = self.text_scroll;
+        let end = self.say_text.lines_in(first, area.h);
+        self.say_text
+            .draw_lines(ui, data, area.x, area.y, first..end)
+    }
+
+    /// The choices, `rows` at once; a tap takes one. Returns the one taken
+    fn build_choices(&mut self, ui: &mut UiFrame, area: Rect, rows: usize) -> Option<usize> {
+        let total = self.dialog.menu_items.len();
+        let last_page = total.saturating_sub(rows);
+        let scrolls = last_page > 0;
+        let offset = self.dialog.menu_scroll_offset.min(last_page);
+        let mut step = crate::menu::wheel_step(ui, area);
+        if scrolls {
+            let side = Rect::new(
+                area.x + area.w - panel::ARROWS_W,
+                area.y,
+                panel::ARROWS_W,
+                area.h,
+            );
+            let ends = (offset > 0, offset < last_page);
+            step += panel::arrows(ui, side, (SCROLL_UP_ID, SCROLL_DOWN_ID), ends);
+        }
+        let offset = offset.saturating_add_signed(step).min(last_page);
+        self.dialog.menu_scroll_offset = offset;
+
+        let row_w = if scrolls {
+            area.w - panel::ARROWS_W
+        } else {
+            area.w
+        };
+        let mut taken = None;
+        for (row, index) in (offset..(offset + rows).min(total)).enumerate() {
+            let r = Rect::new(
+                area.x,
+                area.y + row as f32 * panel::ROW_H,
+                row_w,
+                panel::ROW_H,
+            );
+            let picked = index == self.dialog.selected_menu_index;
+            // shown rows at most: the ids stay in the block however long the list is
+            let id = WidgetId(MENU_BASE_ID + row as u32);
+            if panel::row(ui, id, r, picked).clicked() {
+                self.dialog.selected_menu_index = index;
+                taken = Some(index);
+            }
+            let x = r.x + CHOICE_TEXT;
+            let label = &self.dialog.menu_items[index];
+            let baseline = panel::row_baseline(ui, r);
+            hud_words(
+                ui,
+                (x, baseline),
+                r.w - CHOICE_TEXT - 8.0,
+                label,
+                style::TEXT,
+            );
+        }
+        taken
+    }
+
+    /// Buy, sell or neither, as the choices of a talk
+    fn build_deal_panel(&mut self, ui: &mut UiFrame, events: &mut Vec<GameEvent>) {
+        const DEALS: [(WidgetId, &str); 3] = [
+            (BUY_BTN_ID, "Buy"),
+            (SELL_BTN_ID, "Sell"),
+            (DEAL_CANCEL_BTN_ID, "Cancel"),
+        ];
+        let c = &ui.ctx;
+        if c.key_up || c.key_left {
+            self.deal_choice = self.deal_choice.saturating_sub(1);
+        }
+        if c.key_down || c.key_right {
+            self.deal_choice = (self.deal_choice + 1).min(DEALS.len() - 1);
+        }
+        let mut chosen = c.key_enter.then_some(self.deal_choice);
+
+        let line = style::line(ui);
+        let rows_h = DEALS.len() as f32 * panel::ROW_H;
+        let bar_h = panel::BAR_GAP + panel::BAR_H;
+        let h = 2.0 * panel::PAD + line + PANEL_GAP + rows_h + bar_h;
+        let rect = panel::at_bottom(ui, h);
+        let inner = panel::frame(ui, NPC_DEAL_WINDOW_ID, rect);
+        let baseline = style::baseline(ui, inner.y);
+        let question = "What would you like to do?";
+        style::text(ui, inner.x, baseline, question, style::TEXT);
+        for (i, (id, label)) in DEALS.into_iter().enumerate() {
+            let y = inner.y + line + PANEL_GAP + i as f32 * panel::ROW_H;
+            let r = Rect::new(inner.x, y, inner.w, panel::ROW_H);
+            if panel::row(ui, id, r, i == self.deal_choice).clicked() {
+                chosen = Some(i);
+            }
+            let baseline = panel::row_baseline(ui, r);
+            style::text(ui, r.x + CHOICE_TEXT, baseline, label, style::TEXT);
+        }
+        let bar = Rect::new(
+            inner.x,
+            inner.y + inner.h - panel::BAR_H,
+            inner.w,
+            panel::BAR_H,
+        );
+        let buttons = [
+            panel::Button::new(MENU_OK_BTN_ID, Press::Confirm, "Choose"),
+            panel::Button::new(CANCEL_BTN_ID, Press::Cancel, "Cancel"),
+        ];
+        match panel::bar(ui, bar, &buttons) {
+            Some(0) => chosen = Some(self.deal_choice),
+            Some(_) => chosen = Some(2),
+            None => {}
+        }
+        if let Some(choice) = chosen {
+            if choice < 2 {
+                events.push(GameEvent::RequestNpcDealType {
+                    npc_id: self.dialog.npc_id,
+                    deal_type: choice as u8,
+                });
+            }
+            self.dialog.close();
+        }
+    }
+
     fn build_menu_window(&mut self, ui: &mut UiFrame) -> Vec<GameEvent> {
         let mut events = Vec::new();
         let mut submit = false;

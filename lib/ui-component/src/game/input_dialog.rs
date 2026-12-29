@@ -1,5 +1,7 @@
+use super::panel::{self, Press};
 use crate::Window;
 use crate::helper::dialog_container::DialogContainer;
+use crate::hud::style;
 use nostalre_ui::frame::{ButtonTextures, TextInputBg, UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
 use nostalre_ui::text_input::TextInput;
@@ -35,6 +37,20 @@ const COUNT_BTN_BOTTOM: f32 = 32.0;
 /// The frame border; everything else starts below it, so a drag never lands on
 /// the input or the button.
 const COUNT_DRAG_H: f32 = 14.0;
+
+/// The panel's buttons that step a number: one prompt is up at a time
+const STEP_BASE_ID: u32 = 7300;
+const STEPS: [(&str, i32); 4] = [("-10", -10), ("-1", -1), ("+1", 1), ("+10", 10)];
+const ALL_ID: WidgetId = WidgetId(7304);
+const PANEL_W: f32 = 460.0;
+const FIELD_H: f32 = 44.0;
+/// A text field, whose text is the small one
+const TEXT_H: f32 = 24.0;
+const STEP_W: f32 = 52.0;
+const STEP_GAP: f32 = 8.0;
+const UNDER: [f32; 4] = style::shade(0.45);
+/// How far down the screen the panel starts: high enough that Android's keyboard leaves it in sight
+const PANEL_TOP: f32 = 0.1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputDialogResult {
@@ -73,6 +89,8 @@ pub struct InputDialog {
     max_value: Option<i32>,
     /// A number: the keys step it ([`InputDialog::step`])
     numeric: bool,
+    /// The panel's number was tapped: it is typed, with the on-screen keyboard up
+    editing: bool,
     base_id: WidgetId,
     container: DialogContainer,
 }
@@ -102,6 +120,7 @@ impl InputDialog {
             label,
             max_value: config.max_value,
             numeric: config.numeric_only,
+            editing: false,
             base_id,
             container: DialogContainer::new(),
         }
@@ -163,6 +182,10 @@ impl InputDialog {
         if c.pad_labels {
             step += 10 * (i32::from(c.key_right) - i32::from(c.key_left));
         }
+        self.add(step);
+    }
+
+    fn add(&mut self, step: i32) {
         if !self.numeric || step == 0 {
             return;
         }
@@ -188,6 +211,9 @@ impl InputDialog {
     pub fn build(&mut self, ui: &mut UiFrame) -> InputDialogResult {
         if self.escape_cancels && ui.take_escape() {
             return InputDialogResult::Cancel;
+        }
+        if ui.ctx.frameless {
+            return self.build_panel(ui);
         }
         // on top every frame: the id is reused, so a prompt opened again would come back where the last one was,
         // under a window clicked since, and take no clicks (a shop's or a vendor's list reaches the centre)
@@ -296,6 +322,132 @@ impl InputDialog {
         }
 
         InputDialogResult::None
+    }
+}
+
+impl InputDialog {
+    /// The panel's height on this screen: its top and how far it reaches
+    pub(crate) fn panel_bottom(ui: &UiFrame) -> f32 {
+        let rows = 2.0 * style::line(ui) + FIELD_H + panel::BAR_GAP + panel::BAR_H;
+        (ui.ctx.screen_height * PANEL_TOP).floor() + rows + 10.0 + 2.0 * panel::PAD
+    }
+
+    /// The prompt as the frameless HUD draws it: what is asked, the field, and for a number the buttons that step
+    /// it, so a controller or a thumb needs no keyboard
+    fn build_panel(&mut self, ui: &mut UiFrame) -> InputDialogResult {
+        let line = style::line(ui);
+        let w = PANEL_W.min(panel::width(ui));
+        let title = self.label.clone().unwrap_or_default();
+        let title: Vec<String> = style::wrap_bold(ui, &title, w - 2.0 * panel::PAD)
+            .into_iter()
+            .take(2)
+            .collect();
+        let title_h = title.len() as f32 * line + 10.0;
+        let h = 2.0 * panel::PAD + title_h + FIELD_H + panel::BAR_GAP + panel::BAR_H;
+        let x = ((ui.ctx.screen_width - w) / 2.0).floor();
+        let y = (ui.ctx.screen_height * PANEL_TOP).floor();
+        // what is under it waits: a shop's lines beside the prompt are not to be read as its own
+        let (sw, sh) = (ui.ctx.screen_width, ui.ctx.screen_height);
+        style::fill(ui, Rect::new(0.0, 0.0, sw, sh), UNDER);
+        let inner = panel::frame(ui, self.win_id(), Rect::new(x, y, w, h));
+        ui.bring_to_front(self.win_id());
+
+        for (i, row) in title.iter().enumerate() {
+            let row = style::fit_bold(ui, row, inner.w);
+            let baseline = style::baseline(ui, inner.y + i as f32 * line);
+            style::text_bold(ui, inner.x, baseline, &row, style::TEXT);
+        }
+        let field = Rect::new(inner.x, inner.y + title_h, inner.w, FIELD_H);
+        if self.numeric {
+            self.step(ui);
+            self.number_row(ui, field);
+        } else {
+            let id = self.input_id();
+            if ui.focused() != Some(id) {
+                ui.set_focus(id);
+            }
+            let field = Rect::new(field.x, field.y + (FIELD_H - TEXT_H) / 2.0, field.w, TEXT_H);
+            ui.text_input(id, field, &mut self.input, TextInputBg::Default);
+        }
+
+        let bar = Rect::new(
+            inner.x,
+            inner.y + inner.h - panel::BAR_H,
+            inner.w,
+            panel::BAR_H,
+        );
+        let mut buttons = vec![panel::Button::new(self.ok_id(), Press::Confirm, "OK")];
+        // an NPC's number has no way out: its script waits for one
+        if self.is_item_count || self.show_cancel || self.escape_cancels {
+            let cancel = panel::Button::new(self.cancel_id(), Press::Cancel, "Cancel");
+            buttons.push(cancel);
+        }
+        match panel::bar(ui, bar, &buttons) {
+            Some(1) => InputDialogResult::Cancel,
+            pressed if pressed.is_some() || ui.ctx.key_enter => {
+                self.clamp_to_max();
+                InputDialogResult::Submitted
+            }
+            _ => InputDialogResult::None,
+        }
+    }
+
+    /// The number between its step buttons, and "All" when there is a most. Typed digits go in as they come; the
+    /// on-screen keyboard only comes up for a tap on the number
+    fn number_row(&mut self, ui: &mut UiFrame, r: Rect) {
+        let mut step = 0;
+        let all_w = if self.max_value.is_some() {
+            STEP_W + STEP_GAP
+        } else {
+            0.0
+        };
+        let pitch = STEP_W + STEP_GAP;
+        let field = Rect::new(r.x + 2.0 * pitch, r.y, r.w - 4.0 * pitch - all_w, r.h);
+        for (i, (label, by)) in STEPS.into_iter().enumerate() {
+            let x = if i < 2 {
+                r.x + i as f32 * pitch
+            } else {
+                field.x + field.w + STEP_GAP + (i - 2) as f32 * pitch
+            };
+            let b = panel::Button {
+                id: WidgetId(STEP_BASE_ID + i as u32),
+                press: None,
+                label,
+                picked: false,
+                off: false,
+            };
+            if panel::button(ui, Rect::new(x, r.y, STEP_W, r.h), &b) {
+                step = by;
+            }
+        }
+        self.add(step);
+        if let Some(max) = self.max_value {
+            let b = panel::Button {
+                id: ALL_ID,
+                press: None,
+                label: "All",
+                picked: false,
+                off: false,
+            };
+            if panel::button(ui, Rect::new(r.x + r.w - STEP_W, r.y, STEP_W, r.h), &b) {
+                self.set_input_text(&max.to_string());
+            }
+        }
+
+        let id = self.input_id();
+        let resp = ui.interact(id, field);
+        self.editing |= resp.clicked();
+        if self.editing {
+            ui.typing(resp.clicked());
+        }
+        ui.own_keys(id);
+        self.input.process_keys(ui.ctx);
+        style::slot(ui, field, resp.hovered() || self.editing);
+        let text = style::fit_bold(ui, &self.input.text, field.w - 12.0);
+        let w = style::measure_bold(ui, &text);
+        let x = field.x + ((field.w - w) / 2.0).floor();
+        let baseline = panel::row_baseline(ui, field);
+        style::text_bold(ui, x, baseline, &text, style::TEXT);
     }
 }
 

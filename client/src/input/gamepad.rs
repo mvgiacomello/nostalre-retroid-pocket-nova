@@ -733,8 +733,10 @@ impl App {
     }
 
     fn start_pressed(&mut self, select: bool) {
+        // a panel's answer is Start's too, as a typed line's
+        let answers = self.soft_keyboard.is_typing() || self.panel_up();
         let windows = &mut self.windows;
-        match start_key(windows, self.soft_keyboard.is_typing(), select) {
+        match start_key(windows, answers, select) {
             StartKey::Enter => self.with_ui(|ui| ui.key_enter = true),
             StartKey::OpenMenu if windows.hud.is_modern() => windows.menu.open(),
             StartKey::OpenMenu => windows.system_menu.open = true,
@@ -770,6 +772,12 @@ impl App {
         self.windows.npc_dialog.dialog.is_open()
             || self.windows.system_menu.open
             || self.windows.warp_list_window.is_open()
+            || self.panel_up()
+    }
+
+    /// One of the frameless HUD's dialogs (a talk, a shop, the storage, an amount) was on the last frame
+    fn panel_up(&self) -> bool {
+        self.ui_context.as_ref().is_some_and(|ui| ui.panel_up)
     }
 
     /// Such a window's buttons: the D-pad picks (arrow keys), A takes the pick or goes on (Enter), B backs
@@ -779,6 +787,14 @@ impl App {
         match button {
             Button::A => self.with_ui(|ui| ui.key_enter = true),
             Button::B => self.with_ui(|ui| ui.key_escape = true),
+            // the storage's panel: its other side, its kinds of item
+            Button::X if self.panel_up() => self.with_ui(|ui| ui.pressed_codes.push(KeyCode::KeyX)),
+            Button::L1 if self.panel_up() => {
+                self.with_ui(|ui| ui.pressed_codes.push(KeyCode::PageUp))
+            }
+            Button::R1 if self.panel_up() => {
+                self.with_ui(|ui| ui.pressed_codes.push(KeyCode::PageDown))
+            }
             Button::X | Button::Y => {}
             _ => return false,
         }
@@ -1138,10 +1154,13 @@ impl App {
 
     /// Right stick: the cursor, as if the mouse moved (the UI and the world both see it). Frozen in aim mode,
     /// and while Select is held alone (the stick is the wheel's). In the menu, which the D-pad and buttons
-    /// drive, it scrolls the text shown instead (an item's description, a quest's, a skill's).
+    /// drive, it scrolls the text shown instead (an item's description, a quest's, a skill's); so it does
+    /// a talk too long for its panel.
     fn gamepad_cursor(&mut self, event_loop: &ActiveEventLoop, window: WindowId, dt: f32) {
         let (x, y) = self.gamepad.stick(axis::Z, axis::RZ);
-        if self.windows.menu.is_open() {
+        if self.windows.menu.is_open()
+            || (self.panel_up() && self.windows.npc_dialog.text_scrolls())
+        {
             self.gamepad.cursor = None;
             let rows = self.gamepad.menu_scroll(y, dt);
             self.with_ui(|ui| ui.pad_scroll = rows);

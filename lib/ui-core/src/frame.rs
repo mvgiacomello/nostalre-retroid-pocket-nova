@@ -837,9 +837,7 @@ impl<'a> UiFrame<'a> {
         if response.has_focus {
             self.typing(response.clicked);
             state.process_keys(self.ctx);
-            self.state
-                .get_or_default::<KeyboardOwner>(KEYBOARD_OWNER_STATE_ID)
-                .0 = Some(id);
+            self.own_keys(id);
         }
 
         if response.clicked {
@@ -1082,6 +1080,14 @@ impl<'a> UiFrame<'a> {
     pub fn typing(&mut self, tapped: bool) {
         self.typing = true;
         self.typing_tapped |= tapped;
+    }
+
+    /// `id` reads the keys itself this frame, without a text field: other windows leave them alone, and no
+    /// on-screen keyboard comes up
+    pub fn own_keys(&mut self, id: WidgetId) {
+        self.state
+            .get_or_default::<KeyboardOwner>(KEYBOARD_OWNER_STATE_ID)
+            .0 = Some(id);
     }
 
     pub fn set_focus(&mut self, id: WidgetId) {

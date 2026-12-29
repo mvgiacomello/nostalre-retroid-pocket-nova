@@ -58,6 +58,8 @@ pub struct Shot {
     shapes: Vec<Shape>,
     /// Every widget that asked for the pointer, in the order they asked
     widgets: Vec<(WidgetId, Rect, usize)>,
+    /// A text field had the keys: Android's keyboard would come up
+    pub typing: bool,
 }
 
 fn bounds(vertices: &[UiVertex]) -> Rect {
@@ -112,6 +114,7 @@ impl Shot {
         let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
         let widgets = ui.widgets.clone();
         let out = ui.finish();
+        let typing = out.typing;
         let calls = out.draw_calls;
         let characters = characters(atlas);
         let mut texts = Vec::new();
@@ -159,6 +162,7 @@ impl Shot {
             texts,
             shapes,
             widgets,
+            typing,
         }
     }
 
