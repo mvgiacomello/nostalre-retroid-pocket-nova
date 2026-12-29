@@ -1,0 +1,184 @@
+//! The HUD at the screens it must fit, its on-screen controls drawn: nothing on the hotbar or the gauges.
+//! `NOSTALRE_UI_SHOTS=<folder>` saves the pictures.
+use super::*;
+use crate::InGameWindow;
+use crate::game::hotkey_bar::{HotkeyBarWindow, dock_height};
+use crate::menu::layouts::SCREENS;
+use nostalre_game::character::Character;
+use nostalre_game::data_table::DataTable;
+use nostalre_ui::context::UiContext;
+use nostalre_ui::frame::WidgetId;
+use nostalre_ui::layout_check::{Shot, atlas_at, meet};
+use nostalre_ui::state::StateCache;
+use nostalre_ui::test_support::frame_at;
+
+const HOTBAR_SLOT: u32 = 1310;
+
+struct Stage {
+    ctx: UiContext,
+    state: StateCache,
+    character: Character,
+    hud: Hud,
+    bar: HotkeyBarWindow,
+    dpi: f32,
+}
+
+impl Stage {
+    fn at((w, h, dpi): (f32, f32, f32)) -> Self {
+        let mut character = Character::new();
+        character.hotkeys.set_visible_rows(1);
+        (character.hp, character.max_hp) = (1_234_567, 1_234_567);
+        (character.sp, character.max_sp) = (12_345, 12_345);
+        character.base_level = 250;
+        character.inventory.zeny = 2_147_483_647;
+        let hud = Hud {
+            layout: HudLayout::Modern,
+            touch_controls: true,
+            input: HudInput {
+                ping_ms: Some(12),
+                place: Some(Place {
+                    map: "prontera".into(),
+                    x: 156,
+                    y: 191,
+                }),
+                player_cast: Some(CastInfo {
+                    name: "Storm Gust".into(),
+                    remaining: 1.0,
+                    total: 4.0,
+                }),
+                touch_slots: TouchSlots {
+                    talk: Some("Kafra Employee".into()),
+                    sit: Some(false),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        Self {
+            ctx: UiContext::new(w, h),
+            state: StateCache::new(),
+            character,
+            hud,
+            bar: HotkeyBarWindow::new(),
+            dpi,
+        }
+    }
+
+    fn frame(&mut self) -> Shot {
+        let atlas = atlas_at(self.dpi);
+        let data = DataTable::new();
+        let mut ui = frame_at(&mut self.ctx, &mut self.state, atlas);
+        let mut ctx = BuildCtx::test(&mut self.character, &data);
+        let placed = self.hud.build(&mut ui, &ctx, dock_height(1));
+        self.bar.dock = Some(placed.hotkeys);
+        self.bar.hidden = placed.hotkeys_hidden;
+        self.bar.build(&mut ui, &mut ctx);
+        Shot::take(ui, atlas)
+    }
+}
+
+/// The widgets of the on-screen controls
+fn controls(shot: &Shot) -> Vec<Rect> {
+    (7010..7040)
+        .filter_map(|id| shot.widget(WidgetId(id)))
+        .collect()
+}
+
+#[test]
+fn the_on_screen_controls_stand_clear_of_the_hotbar_and_the_gauges() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        let shot = stage.frame();
+        shot.save(&format!(
+            "hud-touch-{}x{}",
+            screen.0 as u32, screen.1 as u32
+        ));
+        // the round buttons' boxes may meet at a corner where they do not (`touch.rs` measures those)
+        let problems: Vec<_> = shot
+            .problems()
+            .into_iter()
+            .filter(|p| !p.starts_with("widget"))
+            .collect();
+        assert!(problems.is_empty(), "{screen:?}: {problems:#?}");
+        let controls = controls(&shot);
+        assert!(controls.len() > 15, "every control is drawn");
+        let slots = (0..9).filter_map(|i| shot.widget(WidgetId(HOTBAR_SLOT + i)));
+        for slot in slots {
+            for c in &controls {
+                assert!(
+                    !meet(slot, *c),
+                    "{screen:?}: {c:?} on the hotbar's {slot:?}"
+                );
+            }
+        }
+        for c in &controls {
+            let on_screen =
+                c.x >= 0.0 && c.y >= 0.0 && c.x + c.w <= screen.0 && c.y + c.h <= screen.1;
+            assert!(on_screen, "{screen:?}: {c:?}");
+        }
+        for words in [
+            "HP",
+            "BaseLv",
+            "JobLv",
+            "StormGust",
+            "Weight",
+            "Prontera",
+            "prontera",
+        ] {
+            for t in shot
+                .texts
+                .iter()
+                .filter(|t| t.text.replace(' ', "").contains(words))
+            {
+                for c in &controls {
+                    assert!(!meet(t.rect, *c), "{screen:?}: {c:?} on {t:?}");
+                }
+            }
+        }
+    }
+}
+
+/// With a controller in hand its row is drawn, and a finger on a slot is the slot's; off it, the first finger back
+/// lands on the control that comes up there
+#[test]
+fn a_tap_on_the_controllers_row_is_not_the_hidden_sticks() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        stage.ctx.pad_labels = true;
+        let shot = stage.frame();
+        shot.check(&format!("hud-pad-{}x{}", screen.0 as u32, screen.1 as u32));
+        let zones = stage.hud.touch_zones().to_vec();
+        for i in 0..9 {
+            let slot = shot.widget(WidgetId(HOTBAR_SLOT + i)).unwrap();
+            let taken = zones.iter().any(|z| meet(slot, *z));
+            assert!(!taken, "{screen:?}: slot {} is under a control", i + 1);
+        }
+        stage.ctx.pad_labels = false;
+        let stick = stage.frame().widget(WidgetId(7010)).unwrap();
+        let top = (stick.x + stick.w / 2.0, stick.y + 8.0);
+        assert!(zones.iter().any(|z| z.contains(top.0, top.1)));
+    }
+}
+
+#[test]
+fn a_dialogs_panel_takes_the_controls_away() {
+    let mut stage = Stage::at(SCREENS[1]);
+    stage.frame();
+    assert!(!stage.hud.touch_zones().is_empty());
+    stage.hud.input.panel_up = true;
+    let shot = stage.frame();
+    assert!(controls(&shot).is_empty() && stage.hud.touch_zones().is_empty());
+}
+
+#[test]
+fn the_chat_keeps_above_the_turn_buttons() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        let shot = stage.frame();
+        let turn = shot.widget(WidgetId(7011)).unwrap();
+        let atlas = atlas_at(stage.dpi);
+        let ui = frame_at(&mut stage.ctx, &mut stage.state, atlas);
+        assert!(screen.1 - stage.hud.touch_left_column_h(&ui) <= turn.y);
+    }
+}

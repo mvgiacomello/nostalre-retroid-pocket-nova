@@ -7,6 +7,8 @@ mod player;
 pub mod style;
 mod target;
 mod touch;
+#[cfg(test)]
+mod layout_tests;
 mod wheel;
 
 use crate::BuildCtx;
@@ -16,7 +18,7 @@ use nostalre_game::data_table::DataTable;
 pub use nostalre_game::display::HudLayout;
 use nostalre_ui::frame::UiFrame;
 use nostalre_ui::rect::Rect;
-pub use touch::{LEFT_COLUMN_H as TOUCH_LEFT_COLUMN_H, SlotFace, TouchInput, TouchSlots};
+pub use touch::{SlotFace, TouchInput, TouchSlots};
 pub use wheel::{WheelEntry, WheelView, icon_textures, wheel_textures};
 
 /// A cast in progress, read from the caster's entity
@@ -93,6 +95,8 @@ pub struct HudInput {
     pub wheel: Option<WheelView>,
     /// The slot letting go of Select opened, for the wheel's closing; taken when the wheel is drawn
     pub wheel_chosen: Option<usize>,
+    /// One of the large dialogs is up (`UiContext::panel_up`)
+    pub panel_up: bool,
 }
 
 /// The windows the HUD draws in its own places: the skill rows (or the controller's row), the minimap; a tap
@@ -100,6 +104,8 @@ pub struct HudInput {
 #[derive(Debug, Clone, Copy)]
 pub struct HudPlacement {
     pub hotkeys: HotkeyDock,
+    /// The on-screen controls are drawn where the skill rows would be
+    pub hotkeys_hidden: bool,
     pub minimap: Rect,
     /// "Esc  Menu" was tapped
     pub menu_tapped: bool,
@@ -126,6 +132,20 @@ impl Hud {
     /// The on-screen controls are drawn: a frameless HUD on a touch screen, no controller used last
     pub fn shows_touch(&self, pad_labels: bool) -> bool {
         self.is_modern() && self.touch_controls && !pad_labels
+    }
+
+    /// The on-screen controls take the skill rows' place: the screen has no room for both
+    fn crowded(&self, ui: &UiFrame) -> Option<touch::Room> {
+        let (w, h) = (ui.ctx.screen_width, ui.ctx.screen_height);
+        touch::Room::on(w, h, player::gauges_h(ui))
+    }
+
+    /// The room the on-screen controls take at the bottom left; none while they are not drawn
+    pub fn touch_left_column_h(&self, ui: &UiFrame) -> f32 {
+        if !self.shows_touch(ui.ctx.pad_labels) {
+            return 0.0;
+        }
+        touch::left_column_h(ui.ctx.screen_height, self.crowded(ui))
     }
 
     /// What the on-screen controls asked in the last frame the HUD was drawn; nothing once it is not
@@ -156,11 +176,15 @@ impl Hud {
         if let Some(chat) = self.input.chat {
             style::corner_scrim(ui, chat);
         }
+        let crowded = self.crowded(ui);
+        let room = crowded.filter(|_| self.shows_touch(ui.ctx.pad_labels));
+        let dock_h = if room.is_some() { 0.0 } else { dock_h };
         party::build(ui, ctx, &self.input.attackers);
         let plate = target::build(ui, self.input.target.as_ref(), &mut self.target_trail);
-        let minimap = corner::build(ui, ctx, &self.input);
-        let menu_tapped = corner::wallet(ui, ctx);
-        let hotkeys = player::build(ui, ctx, &self.input, dock_h, &mut self.hp_trail);
+        let minimap = corner::build(ui, ctx, &self.input, room);
+        let (menu_tapped, wallet) = corner::wallet(ui, ctx);
+        let around = player::Around { wallet, room };
+        let hotkeys = player::build(ui, ctx, &self.input, dock_h, around, &mut self.hp_trail);
         if let Some(readout) = &self.input.camera {
             camera::readout(ui, readout, plate);
         }
@@ -168,16 +192,20 @@ impl Hud {
         let dock_h = ui.ctx.screen_height - hotkeys.y;
         let dock = Rect::new(hotkeys.x, hotkeys.y, DOCK_W, dock_h);
         self.touch_input = TouchInput::default();
-        if self.shows_touch(ui.ctx.pad_labels) {
+        if self.input.panel_up {
+            // under a dialog no thumb steers: a finger is the panel's
+            self.touch.hide();
+        } else if self.shows_touch(ui.ctx.pad_labels) {
             let slots = &self.input.touch_slots;
-            self.touch_input = self.touch.build(ui, minimap, dock, slots);
+            self.touch_input = self.touch.build(ui, minimap, dock, slots, room);
         } else if self.touch_controls {
-            self.touch.rest(ui, minimap, dock);
+            self.touch.rest(ui, minimap, dock, crowded);
         } else {
             self.touch.hide();
         }
         HudPlacement {
             hotkeys,
+            hotkeys_hidden: room.is_some(),
             minimap,
             menu_tapped,
         }

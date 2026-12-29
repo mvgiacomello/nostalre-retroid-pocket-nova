@@ -42,7 +42,7 @@ pub fn build_in_game_ui(
     let mut events = Vec::new();
 
     ui.ctx.frameless = windows.hud.is_modern();
-    ui.ctx.panel_up = false;
+    windows.hud.input.panel_up = std::mem::take(&mut ui.ctx.panel_up);
     windows.npc_shop.setup_modal(ui);
 
     // The server never sends our own HP via party, and same-map members' HP only
@@ -60,11 +60,7 @@ pub fn build_in_game_ui(
         input.chat = windows.chat_window.bounds();
     }
     windows.chat_window.frameless = windows.hud.is_modern();
-    windows.chat_window.bottom_reserve = if windows.hud.shows_touch(ui.ctx.pad_labels) {
-        nostalre_ui_component::hud::TOUCH_LEFT_COLUMN_H
-    } else {
-        0.0
-    };
+    windows.chat_window.bottom_reserve = windows.hud.touch_left_column_h(ui);
     windows.chat_window.max_width = windows.hud.is_modern().then(|| {
         ((ui.ctx.screen_width - DOCK_W) / 2.0 - CHAT_GAP)
             .floor()
@@ -160,6 +156,7 @@ pub fn build_in_game_ui(
         windows.hud.build(ui, &ctx, dock_h)
     });
     windows.hotkey_bar.dock = placement.map(|p| p.hotkeys);
+    windows.hotkey_bar.hidden = placement.is_some_and(|p| p.hotkeys_hidden);
     windows.minimap_window.round = placement.map(|p| p.minimap);
     if placement.is_some_and(|p| p.menu_tapped) {
         windows.menu.open();

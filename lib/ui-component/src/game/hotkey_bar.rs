@@ -297,6 +297,9 @@ pub struct HotkeyBarWindow {
     pub top_margin: f32,
     /// Set each frame by the frameless HUD: the rows draw there, without the window
     pub dock: Option<HotkeyDock>,
+    /// Set each frame by the client: the on-screen controls have the bar's place, and its slots on their own
+    /// buttons; only the keyboard's keys work here
+    pub hidden: bool,
     /// Set each frame by the client: the controller's row draws in the dock instead of the rows while a
     /// controller was used last
     pub pad: Option<PadBarView>,
@@ -322,6 +325,7 @@ impl HotkeyBarWindow {
             companion_skills: Vec::new(),
             top_margin: 0.0,
             dock: None,
+            hidden: false,
             pad: None,
             pad_anim: pad::PadAnim::default(),
             bg_size: (0.0, 0.0),
@@ -698,6 +702,11 @@ impl InGameWindow for HotkeyBarWindow {
         // presses meant for the controller's row, while it is not drawn: none waits for it to come back
         self.pad_anim.pressed.clear();
         if visible_rows == 0 {
+            return events;
+        }
+        if self.hidden {
+            self.described_skill = None;
+            self.keyboard_slots(ui, character, data, visible_rows, &mut events);
             return events;
         }
 

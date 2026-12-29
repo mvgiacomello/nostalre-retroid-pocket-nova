@@ -1,6 +1,7 @@
 //! Top right: ping, the round minimap, where you are, the quests you follow.
 use super::HudInput;
 use super::style;
+use super::touch::Room;
 use crate::BuildCtx;
 use crate::helper::format::format_thousands;
 use nostalre_ui::frame::{UiFrame, WidgetId};
@@ -16,8 +17,9 @@ const OBJECTIVE_INDENT: f32 = 16.0;
 const DOT: f32 = 6.0;
 const MENU_BTN_ID: WidgetId = WidgetId(7000);
 
-/// Draws the corner and returns the minimap's square
-pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, input: &HudInput) -> Rect {
+/// Draws the corner and returns the minimap's square; the on-screen controls of a narrow screen want a smaller
+/// one, and leave the quests no place
+pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, input: &HudInput, room: Option<Room>) -> Rect {
     let line = style::line(ui);
     let right = ui.ctx.screen_width - RIGHT;
     let mut y = TOP;
@@ -32,8 +34,9 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, input: &HudInput) -> Rect {
     }
     y += line + 4.0;
 
-    let map = Rect::new(right - MAP, y, MAP, MAP);
-    y += MAP + 4.0;
+    let size = room.map_or(MAP, |room| (MAP * room.scale * 0.85).floor());
+    let map = Rect::new(right - size, y, size, size);
+    y += size + 4.0;
     if let Some(place) = &input.place {
         let name = super::place_name(ctx.data, &place.map);
         let coords = format!("{}, {}", place.x, place.y);
@@ -46,7 +49,7 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, input: &HudInput) -> Rect {
     }
 
     let active: Vec<_> = ctx.quest_log.quests.iter().filter(|q| q.active).collect();
-    if active.is_empty() {
+    if active.is_empty() || room.is_some() {
         return map;
     }
     y += 16.0;
@@ -105,8 +108,9 @@ fn menu_hint(ctx: &nostalre_ui::context::UiContext) -> String {
     format!("{key}  Menu")
 }
 
-/// Bottom right: zeny, weight, slots and the menu's key, which a tap opens too; true when tapped
-pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> bool {
+/// Bottom right: zeny, weight, slots and the menu's key, which a tap opens too; true when tapped,
+/// and the left edge of it all
+pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> (bool, f32) {
     let inv = &ctx.character.inventory;
     let line = style::line(ui);
     let right = ui.ctx.screen_width - RIGHT;
@@ -140,7 +144,11 @@ pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> bool {
     y -= line;
     let zeny = format!("{} z", format_thousands(i64::from(inv.zeny)));
     style::text_right(ui, right, style::baseline(ui, y), &zeny, style::TEXT);
-    menu.clicked()
+    let widest = [&zeny, &weight, &menu_line]
+        .into_iter()
+        .map(|text| style::measure(ui, text))
+        .fold(0.0, f32::max);
+    (menu.clicked(), right - widest)
 }
 
 #[cfg(test)]

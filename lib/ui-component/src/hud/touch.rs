@@ -7,6 +7,7 @@
 //! controls' until it lifts: the client never makes it the mouse (`touch_zones`), and only such fingers press
 //! the controls, so a finger walking the world does not press what it slides over.
 use super::style;
+use crate::game::hotkey_bar::DOCK_W;
 use nostalre_game::hotkey::{HotkeySlotContent, PAD_SET_SLOTS, PAD_SETS};
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{UiFrame, WidgetId};
@@ -68,7 +69,54 @@ const STICK_BASE: [f32; 4] = style::shade(0.3);
 pub const SLOT_BUTTONS: usize = 7;
 
 /// The room the stick and the turn buttons over it take at the bottom left: the chat goes above
-pub const LEFT_COLUMN_H: f32 = STICK_BOTTOM + 2.0 * STICK_R + GAP + TURN_SIZE + GAP;
+const LEFT_COLUMN_H: f32 = STICK_BOTTOM + 2.0 * STICK_R + GAP + TURN_SIZE + GAP;
+
+/// A screen too narrow for the skill rows between the stick and the arc: the controls keep the size they have
+/// under a thumb where larger text makes the screen smaller, stand clear of the gauges, and take the place of the
+/// skill rows, whose slots their buttons have
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Room {
+    /// The controls' size, 1 on a screen `CROWDED_H` high or higher
+    pub scale: f32,
+    /// What is free between the stick and the arc, down to the slot row's top
+    pub left: f32,
+    pub right: f32,
+    pub top: f32,
+    /// The gauges' top
+    gauges: f32,
+}
+
+/// The slots' reach from the screen's right edge, from Attack's middle to the arc's first skill
+const ARC_REACH: f32 = ATTACK_RIGHT + ATTACK_SIZE / 2.0 + ARC_R + SKILL_SIZE / 2.0;
+/// The Pocket Nova's height at Android's 150%, where the sizes above are a thumb's
+const CROWDED_H: f32 = 640.0;
+
+impl Room {
+    /// None where the skill rows fit beside the controls. `gauges_h`: the gauges' height from the bottom
+    pub fn on(w: f32, h: f32, gauges_h: f32) -> Option<Self> {
+        let side = (STICK_MARGIN + 2.0 * STICK_R).max(ARC_REACH) + GAP;
+        if (w - DOCK_W) / 2.0 >= side {
+            return None;
+        }
+        let scale = (h / CROWDED_H).clamp(0.7, 1.0);
+        let gauges = h - gauges_h;
+        Some(Self {
+            scale,
+            left: (MARGIN + 2.0 * STICK_R) * scale + GAP,
+            right: w - ARC_REACH * scale - GAP,
+            top: gauges - GAP - (ITEM_SIZE * scale).floor(),
+            gauges,
+        })
+    }
+}
+
+/// How high the stick and the turn buttons over it reach at the bottom left: the chat goes above
+pub fn left_column_h(h: f32, room: Option<Room>) -> f32 {
+    room.map_or(LEFT_COLUMN_H, |room| {
+        let column = 2.0 * STICK_R + GAP + TURN_SIZE + GAP;
+        h - room.gauges + GAP + column * room.scale
+    })
+}
 
 /// A hotbar slot as an on-screen button shows it
 #[derive(Debug, Clone, PartialEq)]
@@ -133,6 +181,7 @@ struct Pointer {
 /// Where each control goes on this screen
 struct Layout {
     stick: (f32, f32),
+    stick_r: f32,
     turn_left: Rect,
     turn_right: Rect,
     zoom_in: Rect,
@@ -150,22 +199,40 @@ struct Layout {
 
 impl Layout {
     /// `minimap`: where the HUD drew it; `dock`: the skill rows' rectangle, which the slot row keeps clear of;
-    /// `talk`: an NPC is in reach; `sit`: the player can sit or stand
-    fn new(w: f32, h: f32, minimap: Rect, dock: Rect, talk: bool, sit: bool) -> Self {
-        let stick = (STICK_MARGIN + STICK_R, h - STICK_BOTTOM - STICK_R);
-        let turn_top = stick.1 - STICK_R - GAP - TURN_SIZE;
-        let column = minimap.x - GAP - SMALL_SIZE;
+    /// `talk`: an NPC is in reach; `sit`: the player can sit or stand; `room`: the screen is a narrow one
+    fn new(
+        (w, h): (f32, f32),
+        minimap: Rect,
+        dock: Rect,
+        talk: bool,
+        sit: bool,
+        room: Option<Room>,
+    ) -> Self {
+        let scale = room.map_or(1.0, |room| room.scale);
+        let px = |size: f32| (size * scale).floor();
+        let stick_r = px(STICK_R);
+        // in to the edge and up off the gauges, which reach under it on a narrow screen
+        let (stick_left, stick_bottom) = match room {
+            Some(room) => (px(MARGIN), room.gauges - GAP),
+            None => (STICK_MARGIN, h - STICK_BOTTOM),
+        };
+        let stick = (stick_left + stick_r, stick_bottom - stick_r);
+        let turn = px(TURN_SIZE);
+        let turn_top = stick.1 - stick_r - GAP - turn;
+        let small_size = px(SMALL_SIZE);
+        let small_gap = if room.is_some() { GAP / 2.0 } else { GAP };
+        let column = minimap.x - GAP - small_size;
         let small = |i: f32| {
-            let y = minimap.y + i * (SMALL_SIZE + GAP);
-            Rect::new(column, y, SMALL_SIZE, SMALL_SIZE)
+            let y = minimap.y + i * (small_size + small_gap);
+            Rect::new(column, y, small_size, small_size)
         };
         let (ax, ay) = (
-            w - ATTACK_RIGHT - ATTACK_SIZE / 2.0,
-            h - ATTACK_BOTTOM - ATTACK_SIZE / 2.0,
+            w - (ATTACK_RIGHT + ATTACK_SIZE / 2.0) * scale,
+            h - ATTACK_BOTTOM - ATTACK_SIZE / 2.0 * scale,
         );
         let round = |deg: f32, r: f32, size: f32| {
             let (sin, cos) = deg.to_radians().sin_cos();
-            centred(ax + r * cos, ay - r * sin, size)
+            centred(ax + r * scale * cos, ay - r * scale * sin, px(size))
         };
         let mut slots = [Rect::new(0.0, 0.0, 0.0, 0.0); SLOT_BUTTONS];
         for (slot, deg) in slots.iter_mut().zip(ARC_DEG) {
@@ -173,53 +240,53 @@ impl Layout {
         }
         // the three beside the arc, right to left; above the skill rows when they would meet them
         let first = slots[0].x - GAP;
+        let item = px(ITEM_SIZE);
         let row_y = ay + ATTACK_SIZE / 2.0 - ITEM_SIZE;
-        let leftmost = first - 3.0 * (ITEM_SIZE + GAP) + GAP;
-        let row_y = if leftmost < dock.x + dock.w + GAP && row_y + ITEM_SIZE > dock.y {
+        let leftmost = first - 3.0 * (item + GAP) + GAP;
+        let row_y = if let Some(room) = room {
+            room.top
+        } else if leftmost < dock.x + dock.w + GAP && row_y + ITEM_SIZE > dock.y {
             dock.y - GAP - ITEM_SIZE
         } else {
             row_y
         };
         for (i, slot) in slots[4..].iter_mut().enumerate() {
-            let x = first - (i as f32 + 1.0) * (ITEM_SIZE + GAP) + GAP;
-            *slot = Rect::new(x, row_y, ITEM_SIZE, ITEM_SIZE);
+            let x = first - (i as f32 + 1.0) * (item + GAP) + GAP;
+            *slot = Rect::new(x, row_y, item, item);
         }
         // over the arc's top skill, at Attack's right edge
-        let arc_top = ay - ARC_R * ARC_DEG[3].to_radians().sin() - SKILL_SIZE / 2.0;
+        let arc_top = slots[3].y;
+        let (talk_w, talk_h) = (px(TALK_W), px(TALK_H));
         let talk = talk.then(|| {
             Rect::new(
-                w - ATTACK_RIGHT - TALK_W,
-                (arc_top - GAP - TALK_H).floor(),
-                TALK_W,
-                TALK_H,
+                (w - ATTACK_RIGHT * scale - talk_w).floor(),
+                (arc_top - GAP - talk_h).floor(),
+                talk_w,
+                talk_h,
             )
         });
         let set = round(SET_DEG, SET_R, SET_SIZE);
         // over the set, clear of the Talk pill
-        let sit = sit.then(|| Rect::new(set.x, set.y - SET_SIZE - SIT_GAP, SET_SIZE, SET_SIZE));
+        let sit = sit.then(|| Rect::new(set.x, set.y - set.h - SIT_GAP, set.w, set.h));
         Self {
             talk,
             sit,
             stick,
-            turn_left: Rect::new(STICK_MARGIN, turn_top, TURN_SIZE, TURN_SIZE),
-            turn_right: Rect::new(
-                STICK_MARGIN + 2.0 * STICK_R - TURN_SIZE,
-                turn_top,
-                TURN_SIZE,
-                TURN_SIZE,
-            ),
+            stick_r,
+            turn_left: Rect::new(stick_left, turn_top, turn, turn),
+            turn_right: Rect::new(stick_left + 2.0 * stick_r - turn, turn_top, turn, turn),
             zoom_in: small(0.0),
             zoom_out: small(1.0),
             reset: small(2.0),
             chat: small(3.0),
-            attack: centred(ax, ay, ATTACK_SIZE),
+            attack: centred(ax, ay, px(ATTACK_SIZE)),
             set,
             slots,
         }
     }
 
     fn stick_base(&self) -> Rect {
-        centred(self.stick.0, self.stick.1, 2.0 * STICK_R)
+        centred(self.stick.0, self.stick.1, 2.0 * self.stick_r)
     }
 
     fn zones(&self) -> impl Iterator<Item = Rect> + '_ {
@@ -265,20 +332,16 @@ impl TouchControls {
         self.zones.clear();
     }
 
-    /// A controller is in use: the controls are not drawn, but their places stay known
-    pub fn rest(&mut self, ui: &UiFrame, minimap: Rect, dock: Rect) {
-        let layout = Layout::new(
-            ui.ctx.screen_width,
-            ui.ctx.screen_height,
-            minimap,
-            dock,
-            false,
-            false,
-        );
+    /// A controller is in use: the controls are not drawn, but their places stay known, except where the
+    /// controller's row is drawn: a tap on its slots is the slots'
+    pub fn rest(&mut self, ui: &UiFrame, minimap: Rect, dock: Rect, room: Option<Room>) {
+        let screen = (ui.ctx.screen_width, ui.ctx.screen_height);
+        let layout = Layout::new(screen, minimap, dock, false, false, room);
         self.owned.clear();
         self.stick = None;
         self.zones.clear();
-        self.zones.extend(layout.zones());
+        let off_dock = layout.zones().flat_map(|zone| without(zone, dock));
+        self.zones.extend(off_dock);
     }
 
     pub fn build(
@@ -287,16 +350,11 @@ impl TouchControls {
         minimap: Rect,
         dock: Rect,
         slots: &TouchSlots,
+        room: Option<Room>,
     ) -> TouchInput {
-        let (w, h) = (ui.ctx.screen_width, ui.ctx.screen_height);
-        let layout = Layout::new(
-            w,
-            h,
-            minimap,
-            dock,
-            slots.talk.is_some(),
-            slots.sit.is_some(),
-        );
+        let screen = (ui.ctx.screen_width, ui.ctx.screen_height);
+        let (talk, sit) = (slots.talk.is_some(), slots.sit.is_some());
+        let layout = Layout::new(screen, minimap, dock, talk, sit, room);
         self.zones.clear();
         self.zones.extend(layout.zones());
         let (ptrs, count) = self.pointers(ui);
@@ -304,7 +362,7 @@ impl TouchControls {
         let mut out = TouchInput::default();
 
         // shapes first, then the icons, then the text: few texture changes, few draw calls
-        out.stick = self.stick(ui, layout.stick, ptrs);
+        out.stick = self.stick(ui, layout.stick, layout.stick_r, ptrs);
         let press = |ui: &mut UiFrame, id, r| self.press(ui, id, r, ptrs);
         let turn_left = press(ui, TURN_LEFT_ID, layout.turn_left);
         let turn_right = press(ui, TURN_RIGHT_ID, layout.turn_right);
@@ -445,8 +503,14 @@ impl TouchControls {
     }
 
     /// The stick: a finger that lands on it holds it until lifted, wherever it goes; returns where it points
-    fn stick(&mut self, ui: &mut UiFrame, (cx, cy): (f32, f32), ptrs: &[Pointer]) -> (f32, f32) {
-        let base = centred(cx, cy, 2.0 * STICK_R);
+    fn stick(
+        &mut self,
+        ui: &mut UiFrame,
+        (cx, cy): (f32, f32),
+        radius: f32,
+        ptrs: &[Pointer],
+    ) -> (f32, f32) {
+        let base = centred(cx, cy, 2.0 * radius);
         ui.interact(STICK_ID, base);
         let held = self
             .stick
@@ -454,11 +518,11 @@ impl TouchControls {
             .or_else(|| ptrs.iter().find(|p| p.landed && base.contains(p.x, p.y)));
         self.stick = held.map(|p| p.id);
         let v = held.map_or((0.0, 0.0), |p| {
-            unit((p.x - cx) / STICK_R, (p.y - cy) / STICK_R)
+            unit((p.x - cx) / radius, (p.y - cy) / radius)
         });
         style::push_white(ui, circle(base, STICK_RING));
         style::push_white(ui, circle(inset(base), STICK_BASE));
-        let travel = STICK_R - KNOB_R;
+        let travel = radius - KNOB_R;
         let knob = centred(cx + v.0 * travel, cy + v.1 * travel, 2.0 * KNOB_R);
         round_button(ui, knob, held.is_some());
         v
@@ -498,6 +562,24 @@ fn unit(x: f32, y: f32) -> (f32, f32) {
 fn centred(cx: f32, cy: f32, size: f32) -> Rect {
     let corner = |c: f32| (c - size / 2.0).floor();
     Rect::new(corner(cx), corner(cy), size, size)
+}
+
+/// What is left of `zone` left of, right of and above `dock`, which reaches the screen's bottom
+fn without(zone: Rect, dock: Rect) -> impl Iterator<Item = Rect> {
+    let right = zone.x + zone.w;
+    let meets = zone.x < dock.x + dock.w && dock.x < right && dock.y < zone.y + zone.h;
+    let pieces = if meets {
+        let beyond = zone.x.max(dock.x + dock.w);
+        [
+            Rect::new(zone.x, zone.y, dock.x - zone.x, zone.h),
+            Rect::new(beyond, zone.y, right - beyond, zone.h),
+            Rect::new(zone.x, zone.y, zone.w, dock.y - zone.y),
+        ]
+    } else {
+        let none = Rect::new(0.0, 0.0, 0.0, 0.0);
+        [zone, none, none]
+    };
+    pieces.into_iter().filter(|r| r.w > 0.0 && r.h > 0.0)
 }
 
 fn inset(r: Rect) -> Rect {
@@ -594,7 +676,7 @@ mod tests {
     fn layout() -> Layout {
         let minimap = Rect::new(1300.0, 14.0, 190.0, 190.0);
         let dock = Rect::new(500.0, 700.0, 534.0, 50.0);
-        Layout::new(1536.0, 864.0, minimap, dock, true, true)
+        Layout::new((1536.0, 864.0), minimap, dock, true, true, None)
     }
 
     #[test]
@@ -625,7 +707,27 @@ mod tests {
         // a 1080p handheld at Android's 150%, its minimap and skill rows where the HUD draws them there
         let minimap = Rect::new(1077.0, 40.0, 187.0, 187.0);
         let dock = Rect::new(390.0, 583.0, 500.0, 137.0);
-        no_overlap(Layout::new(1280.0, 720.0, minimap, dock, true, true));
+        no_overlap(Layout::new(
+            (1280.0, 720.0),
+            minimap,
+            dock,
+            true,
+            true,
+            None,
+        ));
+    }
+
+    #[test]
+    fn no_two_controls_overlap_on_a_narrow_handheld() {
+        // the Pocket Nova at 150% and 175%; the minimap where the HUD draws it there
+        for (w, h, map) in [(853.0, 640.0, 161.0), (731.0, 549.0, 138.0)] {
+            let room = Room::on(w, h, 78.0);
+            assert!(room.is_some());
+            let minimap = Rect::new(w - 16.0 - map, 38.0, map, map);
+            let dock = Rect::new((w - DOCK_W) / 2.0, h - 78.0, DOCK_W, 78.0);
+            no_overlap(Layout::new((w, h), minimap, dock, true, true, room));
+        }
+        assert_eq!(Room::on(1280.0, 720.0, 78.0), None);
     }
 
     fn no_overlap(layout: Layout) {
@@ -658,7 +760,7 @@ mod tests {
     fn the_slot_row_keeps_off_the_skill_rows() {
         let minimap = Rect::new(800.0, 14.0, 150.0, 150.0);
         let dock = Rect::new(280.0, 400.0, 534.0, 150.0);
-        let l = Layout::new(1100.0, 600.0, minimap, dock, true, true);
+        let l = Layout::new((1100.0, 600.0), minimap, dock, true, true, None);
         for r in &l.slots[4..] {
             assert!(r.y + r.h <= dock.y, "{r:?}");
         }

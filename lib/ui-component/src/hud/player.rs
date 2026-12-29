@@ -1,5 +1,6 @@
 //! Bottom centre, built up from the screen's edge as FF14's parameter bar: EXP, HP / SP (and AP), the
 //! skill rows, buffs, the cast bar.
+use super::touch::Room;
 use super::HudInput;
 use super::style::{self, Fill, Trail};
 use crate::BuildCtx;
@@ -13,6 +14,7 @@ use nostalre_ui::rect::Rect;
 
 const BOTTOM: f32 = 6.0;
 const GAP: f32 = 8.0;
+const WALLET_GAP: f32 = 14.0;
 const LABEL_GAP: f32 = 3.0;
 const EXP_H: f32 = 7.0;
 const BAR_H: f32 = 11.0;
@@ -28,17 +30,28 @@ struct Gauge {
     fill: Fill,
 }
 
+/// What stands beside the block: the wallet's left edge, and the on-screen controls on a narrow screen
+pub struct Around {
+    pub wallet: f32,
+    pub room: Option<Room>,
+}
+
 pub fn build(
     ui: &mut UiFrame,
     ctx: &BuildCtx,
     input: &HudInput,
     dock_h: f32,
+    around: Around,
     hp_trail: &mut Trail,
 ) -> HotkeyDock {
     let c = &*ctx.character;
     let line = style::line(ui);
     let w = DOCK_W;
-    let x = ((ui.ctx.screen_width - w) / 2.0).floor();
+    // centred, but for a screen so narrow that the wallet's lines would run into the bars
+    let x = ((ui.ctx.screen_width - w) / 2.0)
+        .min(around.wallet - WALLET_GAP - w)
+        .max(BOTTOM)
+        .floor();
     let mut y = ui.ctx.screen_height - BOTTOM - line;
 
     let half = ((w - GAP) / 2.0).floor();
@@ -118,6 +131,14 @@ pub fn build(
     }
     y -= LABEL_GAP + line + GAP;
 
+    // the status icons and the cast bar, between the on-screen controls where those stand
+    let (x, w) = match around.room {
+        Some(room) => {
+            y = room.top - GAP;
+            (room.left, room.right - room.left)
+        }
+        None => (x, w),
+    };
     y -= dock_h;
     let dock = HotkeyDock { x, y };
     if dock_h > 0.0 {
@@ -146,21 +167,27 @@ pub fn build(
     y -= GAP;
 
     if let Some(cast) = &input.player_cast {
-        let cx = x + ((w - CAST_W) / 2.0).floor();
+        let cast_w = CAST_W.min(w);
+        let cx = x + ((w - cast_w) / 2.0).floor();
         y -= CAST_H;
         style::bar(
             ui,
-            Rect::new(cx, y, CAST_W, CAST_H),
+            Rect::new(cx, y, cast_w, CAST_H),
             cast.progress(),
             style::CAST,
         );
         let baseline = style::baseline(ui, y - LABEL_GAP - line);
         style::text(ui, cx, baseline, &cast.name, style::TEXT);
         let left = format!("{:.1}s", cast.remaining.max(0.0));
-        style::text_right(ui, cx + CAST_W, baseline, &left, style::DIM);
+        style::text_right(ui, cx + cast_w, baseline, &left, style::DIM);
     }
 
     dock
+}
+
+/// How high the gauges and the levels under them stand from the screen's bottom
+pub fn gauges_h(ui: &UiFrame) -> f32 {
+    BOTTOM + 3.0 * style::line(ui) + 2.0 * LABEL_GAP + EXP_H + GAP + BAR_H
 }
 
 /// A ratio as a percentage cut to one decimal, as kRO's basic info shows it
