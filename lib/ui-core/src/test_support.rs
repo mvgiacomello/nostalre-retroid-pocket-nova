@@ -23,6 +23,16 @@ pub fn test_frame<'a>(ctx: &'a mut UiContext, state: &'a mut StateCache) -> UiFr
     UiFrame::new(ctx, atlas(), state, 0.0, false, None, no_positions())
 }
 
+/// A frame with the font of a given UI scale (`layout_check::atlas_at`)
+pub fn frame_at<'a>(
+    ctx: &'a mut UiContext,
+    state: &'a mut StateCache,
+    atlas: &'static FontAtlas,
+) -> UiFrame<'a> {
+    ctx.dpi_scale = atlas.dpi_scale;
+    UiFrame::new(ctx, atlas, state, 0.0, false, None, no_positions())
+}
+
 pub struct TestFrame {
     elapsed: f32,
     focus: Option<WidgetId>,

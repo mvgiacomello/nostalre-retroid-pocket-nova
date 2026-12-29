@@ -39,6 +39,9 @@ pub struct UiFrame<'a> {
     keyboard_owner: Option<WidgetId>,
     typing: bool,
     typing_tapped: bool,
+    /// Every widget that asked for the pointer and what was drawn before it, for the layout checks
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) widgets: Vec<(WidgetId, Rect, usize)>,
 }
 
 #[derive(Default)]
@@ -328,6 +331,8 @@ impl<'a> UiFrame<'a> {
             keyboard_owner,
             typing: false,
             typing_tapped: false,
+            #[cfg(any(test, feature = "test-support"))]
+            widgets: Vec::new(),
         }
     }
 
@@ -684,6 +689,8 @@ impl<'a> UiFrame<'a> {
     }
 
     pub fn interact(&mut self, id: WidgetId, rect: Rect) -> Response {
+        #[cfg(any(test, feature = "test-support"))]
+        self.widgets.push((id, rect, self.draw_calls.len()));
         let in_rect = rect.contains(self.ctx.mouse_x, self.ctx.mouse_y);
         let hovered = in_rect && self.pointer_available();
         if hovered {

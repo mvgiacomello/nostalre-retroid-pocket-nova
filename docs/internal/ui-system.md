@@ -512,3 +512,29 @@ values.
    `client/src/ui/windows.rs`.
 6. Preload textures at startup and query their sizes for layout.
 7. Write tests with `UiContext` plus `StateCache` plus `UiFrame`, no GPU.
+
+## Checking a layout without the game
+
+`UiFrame` only produces triangles, so a test can look at a finished frame on any
+machine, with no GPU and no game files. `nostalre_ui::layout_check` (feature
+`test-support`) takes one apart:
+
+- `Shot::take(ui, atlas)` reads back every text with the box its ink fills,
+  every shape, and every rectangle that asked for the pointer. Build the frame
+  with `test_support::frame_at` and `layout_check::atlas_at(scale)`, the
+  client's own font size at that interface scale.
+- `Shot::problems()` lists text cut by the screen's edge, text on text, text
+  half on a bar, switch or button, and controls half on each other. What a
+  question's shade covers does not count.
+- `Shot::save(name)` writes the picture as a PNG when `NOSTALRE_UI_SHOTS` names
+  a folder. Textures from the archives are plain boxes in it.
+
+```sh
+NOSTALRE_UI_SHOTS=/tmp/shots cargo test -p nostalre-ui-component --lib layouts
+```
+
+`lib/ui-component/src/menu/tests/layouts.rs` runs every page of the menu this
+way at 1280x720, and at 853x640 and 731x549: a 1280x960 handheld at 150% and
+175%. Add a page there when you add one to the menu. Under 1000 units wide the
+menu lays out compactly (`menu/frame.rs`, `Layout`): the commands show on the
+first page only, and the help line has a row of its own.

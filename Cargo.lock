@@ -2531,6 +2531,7 @@ name = "nostalre-ui"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "image",
  "nostalre-renderer",
  "nostalre-resources",
  "wayland-client",
