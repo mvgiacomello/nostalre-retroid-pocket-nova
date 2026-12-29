@@ -42,6 +42,7 @@ pub mod upgrade_package;
 #[rustfmt::skip] // generated (scripts/upgrade-tables.py)
 pub mod upgrade_tables;
 pub mod skill_tree;
+mod skill_tree_classic;
 #[rustfmt::skip] // generated (scripts/skill-tree.py)
 pub mod skill_tree_tables;
 pub use cursor::RenderEntry;
@@ -50,6 +51,7 @@ pub mod entity;
 pub mod entity_collection;
 pub mod equip_switch;
 pub mod equipment_properties;
+pub mod era;
 pub mod event;
 pub mod floor_item;
 pub mod friends;

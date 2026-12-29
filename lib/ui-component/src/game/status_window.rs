@@ -7,6 +7,7 @@ use crate::helper::window_chrome::{
 };
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::character::{Character, TRAIT_STAT_FIRST_ID, is_fourth_job};
+use nostalre_game::era::Era;
 use nostalre_game::event::GameEvent;
 use nostalre_resources::ui::{basic, statuswnd};
 use nostalre_ui::draw::strip_color_codes;
@@ -132,11 +133,15 @@ pub(crate) fn raise(row: &StatRow, is_trait: bool) -> GameEvent {
 }
 
 /// What the stats add up to, as the window shows them: ATK, MATK, HIT, CRIT, then DEF, MDEF, FLEE, ASPD
-pub(crate) fn combat(c: &Character) -> [String; 8] {
+/// Classic's MATK is the least and the most a spell rolls, no sum (`pc_leftside_matk` in rAthena's `pc.hpp`)
+pub(crate) fn combat(c: &Character, era: Era) -> [String; 8] {
     let aspd = (200.0 - c.aspd as f32 / 10.0).max(0.0).floor() as i32;
     [
         format!("{} {}", c.atk1, fmt_signed(c.atk2)),
-        format!("{} {}", c.matk2, fmt_signed(c.matk1)),
+        match era {
+            Era::Renewal => format!("{} {}", c.matk2, fmt_signed(c.matk1)),
+            Era::Classic => format!("{} ~ {}", c.matk2, c.matk1),
+        },
         c.hit.to_string(),
         c.critical.to_string(),
         format!("{} {}", c.def1, fmt_signed(c.def2)),
@@ -412,7 +417,9 @@ impl InGameWindow for StatusWindow {
         if !self.visible {
             return Vec::new();
         }
-        let expanded = *self.expanded.get_or_insert(is_fourth_job(ctx.job_class));
+        // Classic has no traits: no panel, no strip
+        let traits_known = ctx.era.has_traits();
+        let expanded = traits_known && *self.expanded.get_or_insert(is_fourth_job(ctx.job_class));
         let prev_grf = ui.has_grf_textures;
         ui.has_grf_textures = self.has_grf_textures;
         let mut events = Vec::new();
@@ -499,7 +506,7 @@ impl InGameWindow for StatusWindow {
         let trait_rows = trait_rows(character);
         let traits = &character.traits;
         let status_point = character.status_point;
-        let [atk, matk, hit, crit, def, mdef, flee, aspd] = combat(character);
+        let [atk, matk, hit, crit, def, mdef, flee, aspd] = combat(character, ctx.era);
         let col1 = [atk, matk, hit, crit];
         let guild = ctx.guild.map(|g| g.name.clone()).unwrap_or_default();
         let col2 = [def, mdef, flee, aspd, status_point.to_string(), guild];
@@ -517,30 +524,32 @@ impl InGameWindow for StatusWindow {
         Self::build_column(ui, x + COL1_RIGHT, top, &col1, grf);
         Self::build_column(ui, x + COL2_RIGHT, top, &col2, grf);
 
-        let toggle_rect = Rect::new(x + TOGGLE_LEFT, top + TOGGLE_TOP, TOGGLE_W, TOGGLE_H);
-        let toggle = ui.interact(TRAIT_TOGGLE_ID, toggle_rect);
-        if toggle.hovered() {
-            ui.any_interactive_hovered = true;
-        }
-        if grf {
-            let pressed = toggle.hovered() && ui.ctx.mouse_down;
-            let tex = match (expanded, pressed) {
-                (false, false) => statuswnd::EXPAND_ON_NORMAL,
-                (false, true) => statuswnd::EXPAND_ON_PRESS,
-                (true, false) => statuswnd::EXPAND_OFF_NORMAL,
-                (true, true) => statuswnd::EXPAND_OFF_PRESS,
-            };
-            draw_textured_quad(ui, toggle_rect.x, toggle_rect.y, TOGGLE_W, TOGGLE_H, tex);
-        }
-        let label = ctx
-            .data
-            .msg_string
-            .as_ref()
-            .and_then(|t| t.get(MSG_TRAIT_STATUS))
-            .unwrap_or("Trait Status");
-        ui.text(x + TOGGLE_TEXT_LEFT, toggle_rect.y + 13.0, label, tc);
-        if toggle.clicked() {
-            self.expanded = Some(!expanded);
+        if traits_known {
+            let toggle_rect = Rect::new(x + TOGGLE_LEFT, top + TOGGLE_TOP, TOGGLE_W, TOGGLE_H);
+            let toggle = ui.interact(TRAIT_TOGGLE_ID, toggle_rect);
+            if toggle.hovered() {
+                ui.any_interactive_hovered = true;
+            }
+            if grf {
+                let pressed = toggle.hovered() && ui.ctx.mouse_down;
+                let tex = match (expanded, pressed) {
+                    (false, false) => statuswnd::EXPAND_ON_NORMAL,
+                    (false, true) => statuswnd::EXPAND_ON_PRESS,
+                    (true, false) => statuswnd::EXPAND_OFF_NORMAL,
+                    (true, true) => statuswnd::EXPAND_OFF_PRESS,
+                };
+                draw_textured_quad(ui, toggle_rect.x, toggle_rect.y, TOGGLE_W, TOGGLE_H, tex);
+            }
+            let label = ctx
+                .data
+                .msg_string
+                .as_ref()
+                .and_then(|t| t.get(MSG_TRAIT_STATUS))
+                .unwrap_or("Trait Status");
+            ui.text(x + TOGGLE_TEXT_LEFT, toggle_rect.y + 13.0, label, tc);
+            if toggle.clicked() {
+                self.expanded = Some(!expanded);
+            }
         }
 
         if expanded {
@@ -639,6 +648,33 @@ mod tests {
         assert!(win.is_expanded());
         click(&mut win, &mut character, 0, Some(strip));
         assert!(!win.is_expanded());
+    }
+
+    #[test]
+    fn matk_is_a_sum_in_renewal_and_a_range_in_classic() {
+        let mut c = Character::new();
+        (c.matk2, c.matk1) = (120, 180);
+        assert_eq!(combat(&c, Era::Renewal)[1], "120 + 180");
+        assert_eq!(combat(&c, Era::Classic)[1], "120 ~ 180");
+    }
+
+    #[test]
+    fn classic_has_no_trait_panel_to_open() {
+        let mut win = StatusWindow::new();
+        win.open();
+        let (mut character, data) = (Character::new(), DataTable::new());
+        for at in [None, Some((X + 100.0, TOP + TOGGLE_TOP + 5.0))] {
+            let mut ctx = UiContext::new(1024.0, 768.0);
+            if let Some((x, y)) = at {
+                (ctx.mouse_x, ctx.mouse_y, ctx.mouse_clicked) = (x, y, true);
+            }
+            let mut state = StateCache::new();
+            let mut ui = test_frame(&mut ctx, &mut state);
+            let mut build = crate::BuildCtx::test(&mut character, &data);
+            build.era = Era::Classic;
+            win.build(&mut ui, &mut build);
+            assert!(!win.is_expanded());
+        }
     }
 
     #[test]

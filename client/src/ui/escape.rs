@@ -335,6 +335,7 @@ fn build_ctx(game: &mut GameState) -> BuildCtx<'_> {
         job_class: game.world.entities.player_job(),
         local_aid,
         local_gid: local_aid,
+        era: game.era,
     }
 }
 
@@ -516,6 +517,7 @@ mod tests {
                 job_class: 0,
                 local_aid: 0,
                 local_gid: 0,
+                era: Default::default(),
             };
             route_escape(
                 &mut ui,
@@ -565,6 +567,7 @@ mod tests {
                 job_class: 0,
                 local_aid: 0,
                 local_gid: 0,
+                era: Default::default(),
             };
             if modal_besides_menu(windows, &ui, &ctx) {
                 ui.block_keyboard();

@@ -26,6 +26,7 @@ are lost on the next save.
 | `solo` | Set by Ragnarok Solo's hub: `{"username", "password", "char_id"}`, log in and enter that character directly, skipping the login and character select screens. | none | No |
 | `player_commands` | Whether the server takes this account's `@` commands. The menu's Commands page lists them (`@go`, `@autoloot`...) only then. Unset, it does when `solo` is there. | none | No |
 | `auto_reconnect` | When the connection is lost in the game, log in again and enter the same character by itself, with a screen that says so and a Leave button. Needs `solo`, whose account it uses. Not after another login, a GM's kick or a refused password. | `true` with `solo` | No |
+| `era` | The game the server was built as: `renewal` or `classic` (before 2010). See [Classic](#classic). | `renewal` | No |
 | `screen_width` | Requested initial window width, in logical pixels. Multiplied by the OS scale factor, not by `dpi_scale`. Only a request, and rewritten on exit: see [Window size](#window-size). | `1024` | No |
 | `screen_height` | Requested initial window height, in logical pixels. Same handling as `screen_width`. | `768` | No |
 | `fullscreen` | Start borderless fullscreen. Also toggled from the graphic options window. | `false` | No |
@@ -69,6 +70,16 @@ are lost on the next save.
 | `debug` | Trace toggles. See [debug](#debug). | `{"trace_packet": "none", "trace_effects": false, "trace_input": false, "trace_texture_load": false, "trace_sprite_scale": false}` | No |
 | `accessibility` | Name plate weight, and the geometry and colours of the overhead HP, monster HP, SP and cast bars. See [accessibility](#accessibility). | see [accessibility](#accessibility) | No |
 | `custom` | Behaviour the original game has no counterpart for. See [custom](#custom). | see [custom](#custom) | No |
+
+### Classic
+
+With `era` set to `classic` the client leaves out the trait stats, shows MATK as a range, and the skill trees of a
+pre-renewal server. The packets are the same for both, and the item tables cover Classic. Not told apart yet:
+
+- Names and descriptions are the game files' own, Renewal's for most, unless `table_dirs` names a folder with others.
+- The equipment window's set and item properties, which kRO's files hold, are Renewal's.
+- The Classic skill trees are kept by hand (`lib/game/src/skill_tree_classic.rs`): `scripts/skill-tree.py` reads
+  Renewal only.
 
 ### Off the screen (Android)
 

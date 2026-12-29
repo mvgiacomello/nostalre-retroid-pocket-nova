@@ -484,6 +484,8 @@ pub struct Config {
     /// Whether the server takes this account's `@` commands: the menu lists them then. Unset, it does when `solo`
     /// is there (the hub's own accounts may use them unless it says otherwise).
     pub player_commands: Option<bool>,
+    /// Which of rAthena's games the server was built as
+    pub era: nostalre_game::era::Era,
     /// Go back in by itself when the connection is lost in the game (`reconnect`). Only the hub's account can:
     /// unset, it does when `solo` is there.
     pub auto_reconnect: Option<bool>,
@@ -671,6 +673,7 @@ impl Default for Config {
             solo: None,
             player_commands: None,
             auto_reconnect: None,
+            era: Default::default(),
             login_servers: vec![LoginServer::default()],
             keep_login_id: false,
             saved_username: String::new(),
@@ -1119,6 +1122,21 @@ mod tests {
         assert_eq!(set.pad_keys.get(PadKey::M1), PadAction::Hotbar(4));
         assert_eq!(set.pad_combat.x, PadAttack::LockFirst);
         assert!(!set.pad_combat.quick_cast);
+    }
+
+    #[test]
+    fn the_era_is_renewal_unless_it_says_classic() {
+        use nostalre_game::era::Era;
+        let era = |json: &str| serde_json::from_str::<Config>(json).unwrap().era;
+        assert_eq!(era("{}"), Era::Renewal);
+        assert_eq!(era(r#"{"era": "classic"}"#), Era::Classic);
+        assert_eq!(era(r#"{"era": "future"}"#), Era::Renewal);
+        // saved as it is read
+        let saved = serde_json::to_string(&Config {
+            era: Era::Classic,
+            ..Config::default()
+        });
+        assert_eq!(era(&saved.unwrap()), Era::Classic);
     }
 
     #[test]

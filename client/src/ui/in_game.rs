@@ -90,6 +90,7 @@ pub fn build_in_game_ui(
         job_class,
         local_aid,
         local_gid,
+        era: game.era,
     };
 
     if windows.world_map_window.is_open() {

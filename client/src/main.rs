@@ -205,6 +205,7 @@ impl App {
             .map(|(&id, entry)| (id, entry.position))
             .collect();
         let mut game = GameState::new();
+        game.era = config.era;
         let mut windows = ui::Windows::new();
         windows.sound_options.set_values(config.sound());
         windows

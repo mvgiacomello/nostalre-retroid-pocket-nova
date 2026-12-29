@@ -9,6 +9,7 @@ use crate::game::hotkey_bar::skill_fits;
 use crate::hud::style;
 use nostalre_game::character::job_class_name;
 use nostalre_game::data_table::skill_name_table::format_skill_display_name;
+use nostalre_game::era::Era;
 use nostalre_game::event::GameEvent;
 use nostalre_game::skill::{SkillEnum, SkillList, skill_icon_path};
 use nostalre_game::skill_tree::{self, TreeSkill};
@@ -175,11 +176,11 @@ fn met(list: &SkillList, node: &Node) -> bool {
 
 impl Skills {
     /// The pages laid out again when the job changed; their icons asked for once
-    fn refresh(&mut self, job: u16, textures: &mut Textures) {
+    fn refresh(&mut self, job: u16, era: Era, textures: &mut Textures) {
         if self.job == Some(job) {
             return;
         }
-        let tree = skill_tree::tree(job);
+        let tree = skill_tree::tree(job, era);
         self.pages = skill_tree::pages(job, &tree)
             .into_iter()
             .map(|page| (page, layout(&tree, page)))
@@ -267,7 +268,7 @@ impl Skills {
         to_bar: &mut Option<ToBar>,
         events: &mut Vec<GameEvent>,
     ) {
-        self.refresh(ctx.job_class, textures);
+        self.refresh(ctx.job_class, ctx.era, textures);
         let clicked = frame::tabs(ui, area.x, area.y, &self.labels, self.page);
         let page = frame::switch_tab(keys, self.page, self.pages.len(), clicked);
         if page != self.page {
@@ -633,7 +634,7 @@ mod tests {
 
     #[test]
     fn a_skill_sits_right_of_what_it_needs_and_earlier_skills_come_first() {
-        let tree = skill_tree::tree(KNIGHT);
+        let tree = skill_tree::tree(KNIGHT, Era::Renewal);
         let nodes = layout(&tree, KNIGHT);
         let find = |s| nodes.iter().find(|n| n.skill == s).unwrap();
         let bash = find(SkillEnum::SmBash);
@@ -656,8 +657,12 @@ mod tests {
 
     #[test]
     fn every_job_page_lays_out() {
-        for job in [0, 1, 7, 4008, 4054, 4252] {
-            let tree = skill_tree::tree(job);
+        for (job, era) in [0, 1, 7, 4008, 4054, 4252]
+            .map(|job| (job, Era::Renewal))
+            .into_iter()
+            .chain([24, 4008, 4019, 4020, 4021, 4049].map(|job| (job, Era::Classic)))
+        {
+            let tree = skill_tree::tree(job, era);
             for page in skill_tree::pages(job, &tree) {
                 assert!(!layout(&tree, page).is_empty(), "job {job} page {page}");
             }

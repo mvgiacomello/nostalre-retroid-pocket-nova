@@ -2762,6 +2762,7 @@ impl HotCtxDefaults {
             job_class: JobName::Swordsman.value() as u16,
             local_aid: 0,
             local_gid: 0,
+            era: Default::default(),
         }
     }
 }

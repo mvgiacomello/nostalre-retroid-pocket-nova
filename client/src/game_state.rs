@@ -705,6 +705,8 @@ pub struct GameState {
     pub pending_casts: PendingCasts,
     pub combat: CombatState,
     pub prefs: Prefs,
+    /// The server's game, from the config
+    pub era: nostalre_game::era::Era,
     pub party: Option<Party>,
     pub guild: Option<nostalre_game::guild::Guild>,
     pub guild_menu_flag: i32,
@@ -848,6 +850,7 @@ impl GameState {
             pending_casts: PendingCasts::default(),
             combat: CombatState::new(),
             prefs: Prefs::new(),
+            era: Default::default(),
             party: None,
             guild: None,
             guild_menu_flag: 0,

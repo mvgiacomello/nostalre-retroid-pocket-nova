@@ -10,6 +10,7 @@ use nostalre_ai::config::CompanionAiConfig;
 use nostalre_game::character::Character;
 use nostalre_game::companion::{HomunculusState, MercenaryState};
 use nostalre_game::data_table::DataTable;
+use nostalre_game::era::Era;
 use nostalre_game::event::GameEvent;
 use nostalre_game::friends::FriendList;
 use nostalre_game::guild::Guild;
@@ -39,6 +40,8 @@ pub struct BuildCtx<'a> {
     pub job_class: u16,
     pub local_aid: u32,
     pub local_gid: u32,
+    /// The server's game: Classic has no trait stats and other skill trees
+    pub era: Era,
 }
 
 #[cfg(test)]
@@ -60,6 +63,7 @@ impl<'a> BuildCtx<'a> {
             job_class: 0,
             local_aid: 0,
             local_gid: 0,
+            era: Era::Renewal,
         }
     }
 }

@@ -1,9 +1,11 @@
 //! A job's skill tree as rAthena merges it (`SkillTreeDatabase::loadingFinished`): the job's own skills, then
 //! those of the jobs it inherits that it does not list itself (a later inheritance replacing an earlier one, an
 //! excluded skill not passed on), skills at level 0 dropped.
+use crate::era::Era;
 use crate::skill::SkillEnum;
+use crate::skill_tree_classic::{CHANGED, RENEWAL_ONLY};
 pub use crate::skill_tree_tables::TreeEntry;
-use crate::skill_tree_tables::{inherits, own_tree};
+use crate::skill_tree_tables::inherits;
 
 /// A skill of the merged tree, and the job whose page it goes on: the first job in the line that has it, so a
 /// skill a later job lists again (Rune Knight T's Berserk) stays with the job that brought it
@@ -12,11 +14,26 @@ pub struct TreeSkill {
     pub page: u16,
 }
 
-pub fn tree(job: u16) -> Vec<TreeSkill> {
-    let own = own_tree(job);
-    let mut entries: Vec<&'static TreeEntry> = own.iter().collect();
+/// `job`'s own tree in `era`: the generated Renewal one, with Classic's differences
+fn own_tree(job: u16, era: Era) -> Vec<&'static TreeEntry> {
+    let mut entries: Vec<_> = crate::skill_tree_tables::own_tree(job).iter().collect();
+    if era == Era::Classic {
+        entries.retain(|e| !RENEWAL_ONLY.contains(&(job, e.skill)));
+        for (_, entry) in CHANGED.iter().filter(|(j, _)| *j == job) {
+            match entries.iter_mut().find(|e| e.skill == entry.skill) {
+                Some(slot) => *slot = entry,
+                None => entries.push(entry),
+            }
+        }
+    }
+    entries
+}
+
+pub fn tree(job: u16, era: Era) -> Vec<TreeSkill> {
+    let own = own_tree(job, era);
+    let mut entries = own.clone();
     for &from in inherits(job) {
-        for entry in own_tree(from).iter().filter(|e| !e.exclude) {
+        for entry in own_tree(from, era).into_iter().filter(|e| !e.exclude) {
             if own.iter().any(|o| o.skill == entry.skill) {
                 continue;
             }
@@ -31,7 +48,7 @@ pub fn tree(job: u16) -> Vec<TreeSkill> {
         .filter(|e| e.max_level > 0)
         .map(|entry| TreeSkill {
             entry,
-            page: page_of(job, entry.skill),
+            page: page_of(job, entry.skill, era),
         })
         .collect()
 }
@@ -48,12 +65,12 @@ pub fn pages(job: u16, skills: &[TreeSkill]) -> Vec<u16> {
 }
 
 /// The first job in the line that passes `skill` on: one that excludes it or lists it at level 0 does not
-fn page_of(job: u16, skill: SkillEnum) -> u16 {
+fn page_of(job: u16, skill: SkillEnum, era: Era) -> u16 {
     inherits(job)
         .iter()
         .copied()
         .find(|&from| {
-            own_tree(from)
+            own_tree(from, era)
                 .iter()
                 .any(|e| e.skill == skill && !e.exclude && e.max_level > 0)
         })
@@ -70,7 +87,9 @@ mod tests {
     const RUNE_KNIGHT_T: u16 = 4060;
 
     fn find(job: u16, skill: SkillEnum) -> Option<TreeSkill> {
-        tree(job).into_iter().find(|s| s.entry.skill == skill)
+        tree(job, Era::Renewal)
+            .into_iter()
+            .find(|s| s.entry.skill == skill)
     }
 
     #[test]
@@ -80,7 +99,50 @@ mod tests {
         let bowling = find(KNIGHT, SkillEnum::KnBowlingbash).unwrap();
         assert_eq!(bowling.page, KNIGHT);
         assert!(bowling.entry.requires.contains(&(SkillEnum::SmBash, 10)));
-        assert_eq!(pages(KNIGHT, &tree(KNIGHT)), [0, SWORDMAN, KNIGHT]);
+        assert_eq!(pages(KNIGHT, &tree(KNIGHT, Era::Renewal)), [
+            0, SWORDMAN, KNIGHT
+        ]);
+    }
+
+    #[test]
+    fn classic_has_its_own_skills_and_needs() {
+        let find = |job, skill, era| tree(job, era).into_iter().find(|s| s.entry.skill == skill);
+        let (creator, clown, high_priest) = (4019, 4020, 4009);
+        for (job, skill) in [
+            (creator, SkillEnum::CrCultivation),
+            (clown, SkillEnum::CgLongingfreedom),
+        ] {
+            assert_eq!(find(job, skill, Era::Classic).unwrap().page, job);
+            assert!(find(job, skill, Era::Renewal).is_none());
+        }
+        assert!(find(clown, SkillEnum::CgSpecialsinger, Era::Classic).is_none());
+        assert!(find(clown, SkillEnum::CgSpecialsinger, Era::Renewal).is_some());
+        let poison = find(high_priest, SkillEnum::PrSlowpoison, Era::Classic).unwrap();
+        assert_eq!(poison.entry.requires, [(SkillEnum::PrStrecovery, 1)]);
+        // the rest of the line stays
+        let (a, b) = (tree(clown, Era::Classic), tree(clown, Era::Renewal));
+        assert_eq!(a.len(), b.len());
+        assert_eq!(pages(clown, &a), pages(clown, &b));
+    }
+
+    #[test]
+    fn classics_differences_are_differences() {
+        for (job, entry) in CHANGED {
+            let renewal = crate::skill_tree_tables::own_tree(*job)
+                .iter()
+                .find(|e| e.skill == entry.skill);
+            assert!(
+                renewal.is_none_or(|r| {
+                    r.requires != entry.requires || r.max_level != entry.max_level
+                }),
+                "{job} {:?}: the same in both",
+                entry.skill
+            );
+        }
+        for &(job, skill) in RENEWAL_ONLY {
+            let own = crate::skill_tree_tables::own_tree(job);
+            assert!(own.iter().any(|e| e.skill == skill), "{job} {skill:?}");
+        }
     }
 
     #[test]

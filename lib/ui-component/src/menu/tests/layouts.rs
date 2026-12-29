@@ -8,6 +8,7 @@ use nostalre_game::companion::{HomunculusState, MercenaryState};
 use nostalre_game::data_table::DataTable;
 use nostalre_game::data_table::item_description_table::ItemDescriptionTable;
 use nostalre_game::data_table::item_slot_count_table::ItemSlotCountTable;
+use nostalre_game::era::Era;
 use nostalre_game::inventory::{EquipmentLocation, InventoryData};
 use nostalre_game::item::{Item, ItemType};
 use nostalre_game::party::{Party, PartyMember};
@@ -213,6 +214,8 @@ struct Stage {
     mercenary: MercenaryState,
     pet: PetState,
     screen: (f32, f32, f32),
+    /// The character's job, and the server's era
+    job: (u16, Era),
     problems: Vec<String>,
 }
 
@@ -249,6 +252,7 @@ impl Stage {
             mercenary,
             pet,
             screen,
+            job: (DRAGON_KNIGHT, Era::Renewal),
             problems: Vec::new(),
         }
     }
@@ -261,7 +265,7 @@ impl Stage {
         ctx.homunculus = Some(&self.homunculus);
         ctx.mercenary = Some(&self.mercenary);
         ctx.pet = &self.pet;
-        ctx.job_class = DRAGON_KNIGHT;
+        (ctx.job_class, ctx.era) = self.job;
         ctx.local_aid = 1;
         let mut state = StateCache::new();
         let mut ui_ctx = UiContext::new(w, h);
@@ -416,6 +420,24 @@ fn skills_and_the_skill_bar_picker_fit() {
         s.frame(|ui| ui.pressed_codes.push(Code::KeyS));
         assert!(s.menu.picker.is_some());
         s.check("picker");
+    });
+}
+
+#[test]
+fn classic_shows_no_traits_and_its_own_skill_tree() {
+    const LORD_KNIGHT: u16 = 4008;
+    on_every_screen(|s| {
+        s.job = (LORD_KNIGHT, Era::Classic);
+        s.menu.toggle_for(HotkeyAction::ToggleStatus);
+        s.check("status-classic");
+        let shot = s.frame(|_| {});
+        assert!(shot.text("STR").is_some() && shot.text("TRAITS").is_none());
+        s.menu.toggle_for(HotkeyAction::ToggleSkillTree);
+        s.check("skills-classic");
+        // the same job in Renewal is told where trait points come from
+        s.job.1 = Era::Renewal;
+        s.menu.toggle_for(HotkeyAction::ToggleStatus);
+        assert!(s.frame(|_| {}).text("TRAITS").is_some());
     });
 }
 

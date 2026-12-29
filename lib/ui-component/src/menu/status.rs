@@ -69,7 +69,7 @@ impl Status {
         events: &mut Vec<GameEvent>,
     ) {
         let c = &*ctx.character;
-        let has_traits = is_fourth_job(ctx.job_class);
+        let has_traits = ctx.era.has_traits() && is_fourth_job(ctx.job_class);
         let rows = if has_traits { 12 } else { 6 };
         self.picked = frame::step(keys, self.picked, rows);
         let left_w = LEFT_W.min(area.w * 0.5);
@@ -89,11 +89,15 @@ impl Status {
         ) {
             raised = Some(i);
         }
-        let mut y = y + 6.0 * row_h + SECTION_GAP;
-        y = frame::section(ui, area.x, y, left_w, "Traits");
+        let traits_y = y + 6.0 * row_h + SECTION_GAP;
         let traits = trait_rows(c);
-        if has_traits {
-            if let Some(i) = self.rows(
+        // Classic has none for anybody: nothing to say about them
+        if ctx.era.has_traits() {
+            let y = frame::section(ui, area.x, traits_y, left_w, "Traits");
+            if !has_traits {
+                let line = "Trait points come with the 4th job.";
+                style::text(ui, area.x, style::baseline(ui, y), line, style::DIM);
+            } else if let Some(i) = self.rows(
                 ui,
                 (area.x, y),
                 (left_w, row_h),
@@ -104,9 +108,6 @@ impl Status {
             ) {
                 raised = Some(i);
             }
-        } else {
-            let line = "Trait points come with the 4th job.";
-            style::text(ui, area.x, style::baseline(ui, y), line, style::DIM);
         }
 
         if keys.enter {
@@ -126,7 +127,7 @@ impl Status {
         let x = area.x + left_w + COLUMN_GAP;
         let w = area.w - left_w - COLUMN_GAP;
         let y = frame::section(ui, x, area.y, w, "Combat");
-        let values = combat(c);
+        let values = combat(c, ctx.era);
         grid(ui, (x, y), (w, row_h), &COMBAT, &values);
         if has_traits {
             let t = &c.traits;
