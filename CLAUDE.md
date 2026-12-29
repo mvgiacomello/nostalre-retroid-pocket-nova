@@ -22,5 +22,6 @@ the `client/` submodule of its launcher, which has the Makefile, the servers and
 - No game files or anything extracted from them, screenshots with game art included. Record third-party code in `NOTICE`.
 - Keep the diff against upstream (`si-klyde/nostalre`) small; comments say why.
 
-Before a commit: `cargo fmt --all`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`. Changes to packets also need
-the launcher's `make test-integration`, which logs in to real servers.
+Before a commit: `cargo test --workspace`, then `scripts/lint.sh rustfmt clippy` in the launcher. That checks the format of what
+changed and only clippy's errors: upstream's code has many warnings, which are not ours to clean up. Changes to packets also
+need the launcher's `make test-integration`, which logs in to real servers.
