@@ -440,9 +440,12 @@ impl Gamepad {
     }
 
     /// Under the loading screen: the presses since the last frame are dropped, and so is their release (no
-    /// click let go that never went down); the releases wait for `take_releases`
+    /// click let go that never went down); the releases wait for `take_releases`. The wheel closes unused, and
+    /// Select still held after the warp does not open it: that takes a new press
     fn cover(&mut self) {
         self.walk = None;
+        self.wheel = None;
+        self.select_alone = None;
         self.menu_presses.extend(self.fresh.drain(..));
     }
 
@@ -533,6 +536,7 @@ impl App {
             // under the loading screen: no walking, and no button acts on the map left behind or the one loading;
             // a button let go still lets go of its click, or A pressed before a warp walks on by itself after it
             self.gamepad.cover();
+            self.windows.hud.input.wheel = None;
             self.gamepad_releases(event_loop, window);
             return;
         }
@@ -1505,6 +1509,32 @@ mod tests {
         pad.press(Button::Select);
         wheel_frame(&mut pad, t, false);
         wheel_frame(&mut pad, t + WHEEL_DELAY, false);
+        assert_eq!(pad.wheel, None);
+    }
+
+    #[test]
+    fn a_warp_closes_the_wheel_and_a_held_select_does_not_reopen_it() {
+        let t = Instant::now();
+        let mut pad = Gamepad::default();
+        pad.press(Button::Select);
+        wheel_frame(&mut pad, t, true);
+        pad.axis(axis::Z, 1.0);
+        wheel_frame(&mut pad, t + WHEEL_DELAY, true);
+        assert_eq!(pad.wheel, Some(Some(2)));
+
+        pad.cover();
+        assert_eq!(pad.wheel, None);
+        // the new map shows, Select still down: no wheel, and letting go opens nothing
+        assert_eq!(wheel_frame(&mut pad, t + WHEEL_DELAY * 4, true), None);
+        assert_eq!(pad.wheel, None);
+        pad.release(Button::Select);
+        assert_eq!(wheel_frame(&mut pad, t + WHEEL_DELAY * 5, true), None);
+
+        // Select pressed as the warp arrives is not timed across it either
+        pad.press(Button::Select);
+        wheel_frame(&mut pad, t, true);
+        pad.cover();
+        wheel_frame(&mut pad, t + WHEEL_DELAY * 4, true);
         assert_eq!(pad.wheel, None);
     }
 
