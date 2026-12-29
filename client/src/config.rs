@@ -768,7 +768,7 @@ impl Config {
 
     pub fn save(&self, path: &str) {
         if let Ok(json) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, json);
+            write_whole(path, &json);
         }
     }
 
@@ -781,6 +781,8 @@ impl Config {
             });
             let mut config: Config = serde_json::from_str(&content).unwrap_or_else(|e| {
                 tracing::warn!("Failed to parse config: {e}, using defaults");
+                // the next save writes the defaults over it: what the player had set stays to be found
+                let _ = std::fs::copy(path, path.with_extension("json.bad"));
                 Config::default()
             });
             config.keybindings.fill_missing_from_defaults();
@@ -795,6 +797,16 @@ impl Config {
             }
             config
         }
+    }
+}
+
+/// Android may end the process in the middle of a write, and half a config is read as none: the file is there
+/// whole, before or after
+fn write_whole(path: &str, json: &str) {
+    let new = format!("{path}.new");
+    let written = std::fs::write(&new, json).and_then(|()| std::fs::rename(&new, path));
+    if let Err(e) = written {
+        tracing::warn!("Failed to save {path}: {e}");
     }
 }
 
@@ -1100,6 +1112,24 @@ mod tests {
         assert!(config.accessibility.bold_name_plates);
         assert!(!serde_json::to_string(&config).unwrap().contains(r#""accessibility":true"#));
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_config_that_cannot_be_read_is_kept_beside_the_defaults() {
+        let dir = std::env::temp_dir().join(format!("nostalre_bad_config_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        let broken = r#"{"pad_keys": {"M1": "FromALaterVersion"}}"#;
+        std::fs::write(&path, broken).unwrap();
+        let config = Config::load_or_default(path.to_str().unwrap());
+        config.save(path.to_str().unwrap());
+        let bad = std::fs::read_to_string(dir.join("config.json.bad")).unwrap();
+        assert_eq!(bad, broken);
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(serde_json::from_str::<Config>(&saved).is_ok());
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().collect();
+        assert_eq!(left.len(), 2, "nothing half written stays behind");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
