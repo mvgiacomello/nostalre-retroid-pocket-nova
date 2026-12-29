@@ -92,26 +92,34 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, input: &HudInput) -> Rect {
 
 const BOTTOM: f32 = 10.0;
 
+/// What opens the menu: the controller's Start, by the button the player put it on, once one is in use; else a
+/// handheld's Back button or Escape
+fn menu_hint(ctx: &nostalre_ui::context::UiContext) -> String {
+    let key = if ctx.pad_labels {
+        ctx.pad_caps.start
+    } else if crate::menu::HANDHELD {
+        "Back"
+    } else {
+        "Esc"
+    };
+    format!("{key}  Menu")
+}
+
 /// Bottom right: zeny, weight, slots and the menu's key, which a tap opens too; true when tapped
 pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> bool {
     let inv = &ctx.character.inventory;
     let line = style::line(ui);
     let right = ui.ctx.screen_width - RIGHT;
     let mut y = ui.ctx.screen_height - BOTTOM - line;
-    // a handheld's Back button opens it beside the pad
-    let menu_line = if ui.ctx.pad_labels || crate::menu::HANDHELD {
-        "Back  Menu"
-    } else {
-        "Esc  Menu"
-    };
-    let menu_w = style::measure(ui, menu_line);
+    let menu_line = menu_hint(ui.ctx);
+    let menu_w = style::measure(ui, &menu_line);
     let menu = ui.interact(MENU_BTN_ID, Rect::new(right - menu_w, y, menu_w, line));
     let color = if menu.hovered() {
         style::TEXT
     } else {
         style::DIM
     };
-    style::text_right(ui, right, style::baseline(ui, y), menu_line, color);
+    style::text_right(ui, right, style::baseline(ui, y), &menu_line, color);
     y -= line + 4.0;
     let percent = if inv.max_weight > 0 {
         inv.weight * 100 / inv.max_weight
@@ -133,4 +141,20 @@ pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> bool {
     let zeny = format!("{} z", format_thousands(i64::from(inv.zeny)));
     style::text_right(ui, right, style::baseline(ui, y), &zeny, style::TEXT);
     menu.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::menu_hint;
+    use nostalre_ui::context::UiContext;
+
+    #[test]
+    fn the_menu_hint_names_the_button_start_is_on() {
+        let mut ctx = UiContext::new(800.0, 600.0);
+        assert!(!menu_hint(&ctx).starts_with("Start"));
+        ctx.pad_labels = true;
+        assert_eq!(menu_hint(&ctx), "Start  Menu");
+        ctx.pad_caps.start = "Select";
+        assert_eq!(menu_hint(&ctx), "Select  Menu");
+    }
 }

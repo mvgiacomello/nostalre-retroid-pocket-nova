@@ -75,6 +75,7 @@ impl App {
                 y: name(PadButton::Y),
                 l1: name(PadButton::L1),
                 r1: name(PadButton::R1),
+                start: name(PadButton::Start),
             };
         }
     }

@@ -73,7 +73,7 @@ impl PadButton {
             Self::R2 => "Turn right",
             Self::L3 => "Sit / Stand",
             Self::R3 => "Camera reset",
-            Self::Start => "Enter / Buy",
+            Self::Start => "Menu / Enter / Buy",
             Self::Select => "Modifier / Wheel",
         }
     }

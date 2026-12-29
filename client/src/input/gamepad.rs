@@ -3,8 +3,8 @@
 //! a dialog A goes on and B cancels; in a shop A moves a line across, Start buys). L1, R1 or both held with a face
 //! button use a hotbar slot, in one of three sets (Select+L1/R1). The camera is ours (the design canvas,
 //! "Camera on controller and touch"): L2/R2 turn it, with Select held they tilt it, Select+Up/Down zooms, R3
-//! puts the starting view back. L3 sits down or stands up. Start is Enter, Select+Start Escape, the D-pad alone
-//! the arrow keys. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`). Select held
+//! puts the starting view back. L3 sits down or stands up. Start opens and closes the menu, or is Enter where
+//! something waits for one, Select+Start opens the chat line (`start_key`), the D-pad alone is the arrow keys. While the HUD's menu is open, A, B, X, Y, L1 and R1 are its keys (`menu_press`). Select held
 //! alone opens the wheel: the right stick picks one of eight entries, letting Select go opens it
 //! (`gamepad_wheel`).
 //!
@@ -24,6 +24,7 @@ use winit::keyboard::{Key, KeyCode, NativeKey, PhysicalKey};
 use winit::window::WindowId;
 
 use crate::App;
+use crate::ui::Windows;
 use crate::ui::escape::escape_would_close;
 use models::enums::skill_enums::SkillEnum;
 use nostalre_game::aim::{
@@ -167,6 +168,53 @@ fn hotbar_slot(group: Group, face: Button, set: u8) -> Option<usize> {
         _ => return None,
     };
     Some(pad_slot(set, group.index(), face))
+}
+
+/// What Start does in the game
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum StartKey {
+    /// The line being typed, or the dialog up, takes it
+    Enter,
+    OpenMenu,
+    CloseMenu,
+    /// The chat line opens
+    Chat,
+}
+
+/// `typing`: a text field read the keys last frame. With `select` the chat line, which Start alone was once;
+/// dead too, where there is no menu to open and @revive is typed
+fn start_key(windows: &Windows, typing: bool, select: bool) -> StartKey {
+    if typing || windows.chat_window.is_active() || windows.menu.is_editing_text() {
+        return StartKey::Enter;
+    }
+    if windows.confirm_dialog.state.is_some()
+        || windows.npc_dialog.dialog.is_open()
+        || windows.npc_shop.shop.is_open()
+        || windows.warp_list_window.is_open()
+        || windows.item_list_selection_window.is_open()
+        || windows.select_package_window.is_open()
+        || windows.drop_quantity_dialog.is_some()
+        || windows.card_insert_dialog.is_some()
+        || windows.guild_expel_dialog.is_some()
+        || windows.skill_talkbox_dialog.is_some()
+    {
+        return StartKey::Enter;
+    }
+    if windows.system_menu.dead {
+        // its "Are you sure?" waits for an answer
+        return if windows.system_menu.death_menu_shown() {
+            StartKey::Chat
+        } else {
+            StartKey::Enter
+        };
+    }
+    if select {
+        StartKey::Chat
+    } else if windows.menu.is_open() || windows.system_menu.open {
+        StartKey::CloseMenu
+    } else {
+        StartKey::OpenMenu
+    }
 }
 
 /// Octant 0..8 of a direction, for "walk again when the direction turns".
@@ -592,6 +640,12 @@ impl App {
         let in_game = self.game.session.app_state == AppState::InGame;
         let playing = in_game && !self.windows.menu.is_open();
         self.with_ui(|ui| ui.pad_labels = true);
+        // before the menu's keys and the windows': in the game Start is the menu's, whatever is held with it. A
+        // shop's own is Buy (`shop_press`)
+        if in_game && button == Button::Start && !(self.windows.npc_shop.shop.is_open() && !select) {
+            self.start_pressed(select);
+            return;
+        }
         if select {
             match button {
                 Button::Start => self.with_ui(|ui| ui.key_escape = true),
@@ -631,14 +685,6 @@ impl App {
             return;
         }
         match button {
-            // dead, Enter is A's: it takes the death menu's pick. Start still opens the chat line (@revive)
-            Button::Start
-                if in_game
-                    && self.windows.system_menu.death_menu_shown()
-                    && !self.windows.chat_window.is_active() =>
-            {
-                self.windows.chat_window.open()
-            }
             Button::Start => self.with_ui(|ui| ui.key_enter = true),
             Button::Up => self.with_ui(|ui| ui.key_up = true),
             Button::Down => self.with_ui(|ui| ui.key_down = true),
@@ -683,6 +729,23 @@ impl App {
             Button::L3 if in_game => self.run_action(HotkeyAction::SitStand),
             Button::R3 if in_game => self.gamepad.reset = true,
             _ => {}
+        }
+    }
+
+    fn start_pressed(&mut self, select: bool) {
+        let windows = &mut self.windows;
+        match start_key(windows, self.soft_keyboard.is_typing(), select) {
+            StartKey::Enter => self.with_ui(|ui| ui.key_enter = true),
+            StartKey::OpenMenu if windows.hud.is_modern() => windows.menu.open(),
+            StartKey::OpenMenu => windows.system_menu.open = true,
+            StartKey::CloseMenu if windows.menu.is_open() => windows.menu.close(),
+            // the classic menu's own way out, by way of its "Are you sure?"
+            StartKey::CloseMenu => self.with_ui(|ui| ui.key_escape = true),
+            StartKey::Chat => {
+                windows.menu.close();
+                windows.system_menu.open &= windows.system_menu.dead;
+                windows.chat_window.open();
+            }
         }
     }
 
@@ -1292,6 +1355,49 @@ fn pad() -> DeviceId {
 mod tests {
     use super::*;
     use nostalre_game::pad::PadPreset;
+
+    #[test]
+    fn start_opens_and_closes_the_menu_and_answers_what_waits_for_enter() {
+        use nostalre_ui_component::hud::HudLayout;
+        for layout in [HudLayout::Modern, HudLayout::Classic] {
+            let mut windows = Windows::new();
+            windows.hud.layout = layout;
+            assert_eq!(start_key(&windows, false, false), StartKey::OpenMenu);
+            assert_eq!(start_key(&windows, true, false), StartKey::Enter, "typing");
+            if windows.hud.is_modern() {
+                windows.menu.open();
+            } else {
+                windows.system_menu.open = true;
+            }
+            assert_eq!(start_key(&windows, false, false), StartKey::CloseMenu);
+        }
+
+        let mut windows = Windows::new();
+        windows.confirm_dialog.show_message("Weight exceeded");
+        assert_eq!(start_key(&windows, false, false), StartKey::Enter);
+        assert_eq!(start_key(&windows, false, true), StartKey::Enter);
+    }
+
+    #[test]
+    fn select_and_start_open_the_chat_line_and_start_sends_it() {
+        let mut windows = Windows::new();
+        assert_eq!(start_key(&windows, false, true), StartKey::Chat);
+        windows.menu.open();
+        assert_eq!(start_key(&windows, false, true), StartKey::Chat);
+        windows.menu.close();
+        windows.chat_window.open();
+        assert_eq!(start_key(&windows, false, false), StartKey::Enter);
+        assert_eq!(start_key(&windows, false, true), StartKey::Enter);
+    }
+
+    #[test]
+    fn dead_start_opens_the_chat_line_not_a_menu() {
+        let mut windows = Windows::new();
+        windows.system_menu.open_dead();
+        assert_eq!(start_key(&windows, false, false), StartKey::Chat);
+        windows.chat_window.open();
+        assert_eq!(start_key(&windows, false, false), StartKey::Enter);
+    }
 
     #[test]
     fn three_sets_of_twelve_cover_the_four_rows() {

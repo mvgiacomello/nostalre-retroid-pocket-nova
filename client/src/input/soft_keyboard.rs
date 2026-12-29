@@ -33,6 +33,11 @@ pub(crate) struct SoftKeyboard {
 }
 
 impl SoftKeyboard {
+    /// Whether a text field read the keys last frame
+    pub(crate) fn is_typing(&self) -> bool {
+        self.shown
+    }
+
     /// After the UI is built: `typing`, a text field read the keys; `tapped`, the player tapped it (the keyboard
     /// comes back if they put it away)
     pub(crate) fn frame(&mut self, typing: bool, tapped: bool) {

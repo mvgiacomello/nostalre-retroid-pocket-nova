@@ -29,6 +29,7 @@ pub struct PadCaps {
     pub y: &'static str,
     pub l1: &'static str,
     pub r1: &'static str,
+    pub start: &'static str,
 }
 
 impl Default for PadCaps {
@@ -40,6 +41,7 @@ impl Default for PadCaps {
             y: "Y",
             l1: "L1",
             r1: "R1",
+            start: "Start",
         }
     }
 }
@@ -342,33 +344,7 @@ impl UiContext {
                             _ => {}
                         }
                     }
-                    match &event.logical_key {
-                        Key::Named(NamedKey::Backspace) => self.key_backspace = true,
-                        Key::Named(NamedKey::Enter) => self.key_enter = true,
-                        Key::Named(NamedKey::Tab) => self.key_tab = true,
-                        Key::Named(NamedKey::Escape) => self.key_escape = true,
-                        Key::Named(NamedKey::ArrowLeft) => self.key_left = true,
-                        Key::Named(NamedKey::ArrowRight) => self.key_right = true,
-                        Key::Named(NamedKey::Delete) => self.key_delete = true,
-                        Key::Named(NamedKey::ArrowUp) => self.key_up = true,
-                        Key::Named(NamedKey::ArrowDown) => self.key_down = true,
-                        Key::Named(NamedKey::Space) => self.typed_chars.push(' '),
-                        // Android maps Enter to a newline character, not the named key
-                        Key::Character(character) if matches!(character.as_str(), "\n" | "\r") => {
-                            self.key_enter = true
-                        }
-                        Key::Character(character) => {
-                            // Android's winit leaves `text` empty: the key's character is what was typed
-                            if let Some(text) = event.text.as_ref().or(Some(character)) {
-                                for ch in text.chars() {
-                                    if !ch.is_control() {
-                                        self.typed_chars.push(ch);
-                                    }
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
+                    self.press_key(&event.logical_key, event.text.as_deref(), event.repeat);
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -380,6 +356,38 @@ impl UiContext {
             WindowEvent::Resized(size) => {
                 self.screen_width = size.width as f32 / self.dpi_scale;
                 self.screen_height = size.height as f32 / self.dpi_scale;
+            }
+            _ => {}
+        }
+    }
+
+    /// A key went down, or repeats while held: what it does in the UI, and what it types
+    fn press_key(&mut self, key: &Key, text: Option<&str>, repeat: bool) {
+        match key {
+            Key::Named(NamedKey::Backspace) => self.key_backspace = true,
+            Key::Named(NamedKey::Enter) => self.key_enter = true,
+            Key::Named(NamedKey::Tab) => self.key_tab = true,
+            // a held Escape (Android's Back) closes one thing or opens the menu: its repeats would shut that again
+            Key::Named(NamedKey::Escape) => self.key_escape |= !repeat,
+            Key::Named(NamedKey::ArrowLeft) => self.key_left = true,
+            Key::Named(NamedKey::ArrowRight) => self.key_right = true,
+            Key::Named(NamedKey::Delete) => self.key_delete = true,
+            Key::Named(NamedKey::ArrowUp) => self.key_up = true,
+            Key::Named(NamedKey::ArrowDown) => self.key_down = true,
+            Key::Named(NamedKey::Space) => self.typed_chars.push(' '),
+            // Android maps Enter to a newline character, not the named key
+            Key::Character(character) if matches!(character.as_str(), "\n" | "\r") => {
+                self.key_enter = true
+            }
+            Key::Character(character) => {
+                // Android's winit leaves `text` empty: the key's character is what was typed
+                if let Some(text) = text.or(Some(character.as_str())) {
+                    for ch in text.chars() {
+                        if !ch.is_control() {
+                            self.typed_chars.push(ch);
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -434,6 +442,21 @@ mod tests {
         ctx.handle_touch(&touch(1, TouchPhase::Started, 7.0));
         ctx.begin_frame();
         assert!(matches!(ctx.fingers.as_slice(), [f] if f.x == 7.0 && !f.lifted));
+    }
+
+    #[test]
+    fn a_held_escape_is_one_press_and_a_held_backspace_goes_on() {
+        let mut ctx = UiContext::new(800.0, 600.0);
+        let escape = Key::Named(NamedKey::Escape);
+        let backspace = Key::Named(NamedKey::Backspace);
+        ctx.press_key(&escape, None, false);
+        ctx.press_key(&escape, None, true);
+        assert!(ctx.key_escape, "a repeat in the same frame keeps the press");
+        ctx.begin_frame();
+        ctx.press_key(&escape, None, true);
+        ctx.press_key(&backspace, None, true);
+        assert!(!ctx.key_escape);
+        assert!(ctx.key_backspace);
     }
 
     #[test]
