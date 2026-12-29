@@ -13,8 +13,8 @@ use nostalre_game::event::{BarterCost, BarterItem, GameEvent};
 use nostalre_game::item::{InventoryTab, Item, ItemType};
 use nostalre_game::npc_shop::{ShopBuyItem, ShopKind, ShopSellItem};
 use nostalre_ui::context::{PhysicalKeyCode, UiContext};
-use nostalre_ui::frame::{UiFrame, WidgetId};
-use nostalre_ui::layout_check::{Shot, atlas_at};
+use nostalre_ui::frame::{UiFrame, WidgetId, WindowOrder};
+use nostalre_ui::layout_check::{Shot, atlas_at, meet};
 use nostalre_ui::rect::Rect;
 use nostalre_ui::state::StateCache;
 use nostalre_ui::test_support::frame_at;
@@ -563,4 +563,36 @@ fn the_classic_hud_keeps_its_windows() {
     let (_, shot) = stage.talk(&mut asks(3));
     assert!(shot.widget(WidgetId(610)).unwrap().w < 400.0);
     assert!(!stage.ctx.panel_up);
+}
+
+/// A panel over a window pressed since the panel was last up (the hotbar) still takes its own taps
+#[test]
+fn a_panel_opens_over_the_window_pressed_last() {
+    let mut stage = Stage::nova();
+    let under = WidgetId(1300);
+    let hotbar = |ui: &mut UiFrame| {
+        let z = ui.get_z_order();
+        ui.compute_hovered_window(&z);
+        ui.ensure_in_z_order_with(under, WindowOrder::Foreground);
+        ui.window_fixed(under, 498.0, 50.0, 177.0, 504.0);
+    };
+    let mut dialog = asks(3);
+    let mut closed = NpcDialog::new();
+    let mut show = |s: &mut Stage, d: &mut NpcDialog| {
+        s.frame(|ui, character, data| {
+            hotbar(ui);
+            d.build(ui, &mut BuildCtx::test(character, data))
+        })
+    };
+    let (_, shot) = show(&mut stage, &mut asks(3));
+    let row = shot.widget(WidgetId(622)).unwrap();
+    show(&mut stage, &mut closed);
+    stage.tap(Rect::new(300.0, 510.0, 20.0, 20.0), |s| {
+        show(s, &mut closed)
+    });
+    show(&mut stage, &mut dialog);
+    show(&mut stage, &mut dialog);
+    assert!(meet(row, Rect::new(177.0, 504.0, 498.0, 50.0)), "{row:?}");
+    let (events, _) = stage.tap(row, |s| show(s, &mut dialog));
+    assert_eq!(events.len(), 1, "the choice, not the hotbar, is pressed");
 }

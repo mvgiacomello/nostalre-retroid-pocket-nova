@@ -102,6 +102,10 @@ pub(crate) fn at_bottom(ui: &UiFrame, h: f32) -> Rect {
 pub(crate) fn frame(ui: &mut UiFrame, id: WidgetId, r: Rect) -> Rect {
     ui.ctx.panel_up = true;
     ui.ensure_in_z_order_with(id, WindowOrder::Foreground);
+    // the hotbar it covers may have been pressed since it was last open: its taps would be the hotbar's
+    if ui.window_opens(id) {
+        ui.bring_to_front(id);
+    }
     ui.window_fixed(id, r.w, r.h, r.x, r.y);
     ui.interact(id, r);
     style::push_white(ui, draw::rounded_rect(r.x, r.y, r.w, r.h, RADIUS, RING));

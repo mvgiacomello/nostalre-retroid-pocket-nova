@@ -392,6 +392,13 @@ impl<'a> UiFrame<'a> {
         z.pending_front = Some(id);
     }
 
+    /// `id` was not drawn in the last frame: it opens now
+    pub fn window_opens(&self, id: WidgetId) -> bool {
+        self.state
+            .get::<WindowRects>(WINDOW_RECTS_STATE_ID)
+            .is_none_or(|r| !r.prev_rects.contains_key(&id))
+    }
+
     pub fn ensure_in_z_order(&mut self, id: WidgetId) {
         self.ensure_in_z_order_with(id, WindowOrder::Middle);
     }

@@ -166,6 +166,7 @@ pub fn build_in_game_ui(
 
     let z_order = ui.get_z_order();
     ui.compute_hovered_window(&z_order);
+    let first_window_call = ui.draw_calls.len();
     for &win_id in &z_order {
         dispatch_window(windows, win_id, ui, &mut ctx, &mut events);
     }
@@ -174,6 +175,9 @@ pub fn build_in_game_ui(
             dispatch_window(windows, win_id, ui, &mut ctx, &mut events);
         }
     }
+
+    let window_calls = ui.draw_calls.len() - first_window_call;
+    let windows_panel_up = ui.ctx.panel_up;
 
     // the controller's wheel, over every window
     windows.hud.build_wheel(ui);
@@ -232,6 +236,10 @@ pub fn build_in_game_ui(
     if !menu_open {
         events.extend(windows.minimap_window.build(ui, &mut ctx));
         game.crimson_marks.count_draw();
+    }
+    // the hotbar and the minimap are drawn over the windows, but a panel (the storage, an amount) covers them
+    if windows_panel_up {
+        ui.draw_calls[first_window_call..].rotate_left(window_calls);
     }
 
     if !windows.hud.is_modern() {
