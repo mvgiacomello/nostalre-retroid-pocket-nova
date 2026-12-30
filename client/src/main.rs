@@ -506,6 +506,7 @@ impl App {
             screen_h,
             coords,
             self.game.session.gat.as_ref(),
+            |side, at| renderer.is_seen_through(side, at),
         )
     }
 

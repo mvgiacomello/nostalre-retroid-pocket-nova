@@ -172,6 +172,8 @@ pub fn position_camera_at(
     camera.set_target(wx, wy, wz);
 }
 
+/// `seen_through`: whether the ground at a point is not drawn, being in front of the player
+/// (`Renderer::is_seen_through`)
 pub fn hovered_cell(
     mouse_pos: (f64, f64),
     camera: &Camera,
@@ -179,12 +181,13 @@ pub fn hovered_cell(
     surface_h: f32,
     coords: &MapCoordinates,
     gat: Option<&GatFile>,
+    seen_through: impl Fn(Option<glam::Vec3>, glam::Vec3) -> bool,
 ) -> Option<(i32, i32)> {
     let (mx, my) = mouse_pos;
     let (origin, dir) = camera.screen_to_ray(mx as f32, my as f32, surface_w, surface_h);
 
     match gat {
-        Some(gat) => march_terrain(origin, dir, camera.far, coords, gat),
+        Some(gat) => march_terrain(origin, dir, camera.far, coords, gat, seen_through),
         None => flat_ground_cell(origin, dir, coords),
     }
 }
@@ -208,13 +211,14 @@ fn flat_ground_cell(
 
 /// Walks the GAT grid cell by cell from the camera outwards and returns the first
 /// cell whose surface the ray meets — either by crossing its top quad or by
-/// entering it already underneath, which is what a cliff face is.
+/// entering it already underneath, which is what a cliff face is. Cells seen through are passed.
 fn march_terrain(
     origin: glam::Vec3,
     dir: glam::Vec3,
     far: f32,
     coords: &MapCoordinates,
     gat: &GatFile,
+    seen_through: impl Fn(Option<glam::Vec3>, glam::Vec3) -> bool,
 ) -> Option<(i32, i32)> {
     let (ox, oy) = coords.world_to_cell_f(origin.x, origin.z);
     let (dx, dy) = coords.world_to_cell_f(dir.x, dir.z);
@@ -248,11 +252,15 @@ fn march_terrain(
         origin.y + dir.y * t >= cell.interpolate_height(fx, fy)
     };
 
+    let mut before = None;
     for _ in 0..(gat.width + gat.height + 2) {
         let cell_end = next_x.min(next_y).min(t_end);
-        if under(t, cx, cy) || under(cell_end, cx, cy) {
+        let by_side = under(t, cx, cy);
+        let here = origin + dir * ((t + cell_end) / 2.0);
+        if (by_side || under(cell_end, cx, cy)) && !seen_through(before.filter(|_| by_side), here) {
             return Some((cx, cy));
         }
+        before = Some(here);
         if cell_end >= t_end {
             return None;
         }
@@ -487,6 +495,7 @@ mod tests {
             SCREEN.1,
             coords,
             Some(gat),
+            |_, _| false,
         )
     }
 
@@ -513,6 +522,39 @@ mod tests {
             pick_at_surface(&camera, &coords, &gat, 12.5, 15.5),
             Some((12, 10))
         );
+    }
+
+    #[test]
+    fn a_tap_passes_the_black_that_is_not_drawn() {
+        // from the front the eye looks at the side of what is 60 high, from close by into its top
+        let (gat, coords) = map(|cy| if (10..14).contains(&cy) { -60.0 } else { 0.0 });
+        let camera = camera_over(&coords, &gat, 12.5, 4.5);
+        let (wx, _, wz) = coords.cell_to_world(12.5, 15.5);
+        let (sx, sy) = camera
+            .world_to_screen(wx, 0.0, wz, SCREEN.0, SCREEN.1)
+            .unwrap();
+        let pick = |seen_through: &dyn Fn(Option<glam::Vec3>, glam::Vec3) -> bool| {
+            let at = (sx.into(), sy.into());
+            hovered_cell(
+                at,
+                &camera,
+                SCREEN.0,
+                SCREEN.1,
+                &coords,
+                Some(&gat),
+                seen_through,
+            )
+        };
+        let black = |z: f32| (50.0..70.0).contains(&z);
+        assert_eq!(pick(&|_, at| black(at.z)), Some((12, 15)));
+        // it is told where the look came in from, and only for a side
+        let from = std::cell::RefCell::new(Vec::new());
+        pick(&|side, at| {
+            from.borrow_mut().push(side.map(|side| (side.z, at.z)));
+            true
+        });
+        let first = from.borrow()[0].expect("in by the side");
+        assert!(first.0 < 50.0 && first.1 > 50.0, "{first:?}");
     }
 }
 

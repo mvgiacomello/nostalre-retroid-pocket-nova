@@ -833,6 +833,13 @@ impl Renderer {
         self.camera.uncover(hidden, seconds);
     }
 
+    /// Whether the ground at a point is not drawn, being black in front of the player: what is behind it is meant by a
+    /// tap there. `side`: the point before it on the way from the eye, where that comes in through the side
+    pub fn is_seen_through(&self, side: Option<glam::Vec3>, at: glam::Vec3) -> bool {
+        let relief = self.relief.as_ref();
+        relief.is_some_and(|relief| relief.is_black_from(side, at)) && self.camera.uncovers(at)
+    }
+
     /// Whether the current map is indoors (no HD night, clouds or torch there).
     pub fn set_map_indoor(&mut self, indoor: bool) {
         self.indoor = indoor;

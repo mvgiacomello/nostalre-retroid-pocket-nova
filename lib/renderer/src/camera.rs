@@ -619,6 +619,22 @@ impl Camera {
         };
     }
 
+    /// Whether black at this point is out of the picture: `cut_away.wgsl` for a point
+    pub(crate) fn uncovers(&self, at: glam::Vec3) -> bool {
+        let [half_width, half_height, gone, _] = CutAway::from_camera(self).black;
+        let view = self.view_matrix();
+        let to = at - self.player();
+        let ahead = glam::Vec2::new(-view.row(2).x, -view.row(2).z).normalize_or_zero();
+        let in_front = -glam::Vec2::new(to.x, to.z).dot(ahead);
+        let body = to + glam::Vec3::Y * 7.0;
+        let seen = glam::Vec2::new(
+            view.row(0).truncate().dot(body) / half_width,
+            view.row(1).truncate().dot(body) / half_height,
+        );
+        // the middle of the dithered edge
+        gone > 0.5 && in_front >= 1.0 && seen.length() < 0.875
+    }
+
     /// The point the view turns around: the feet, or in third person the character's middle. `target` stays at the feet,
     /// where shadows, lamps and grass want it
     fn look_point(&self) -> glam::Vec3 {
@@ -1559,6 +1575,25 @@ mod tests {
         assert_eq!((cut.black[2], cut.rest[2]), (0.5, 1.0));
         camera.uncover(Hidden::No, UNCOVER_TIME);
         assert_eq!(CameraUniform::from_camera(&camera).cut.black[2], 0.0);
+    }
+
+    #[test]
+    fn a_tap_goes_through_what_is_cut_away_and_nothing_else() {
+        let mut camera = Camera::default();
+        // toward the eye, which is south of the player, up on the way to it, and to the side
+        let at = |camera: &Camera, near: f32, aside: f32| {
+            let way = camera.player().lerp(camera.eye(), near);
+            camera.uncovers(way + glam::Vec3::X * aside)
+        };
+        assert!(!at(&camera, 0.1, 0.0), "nothing is cut");
+        camera.uncover(Hidden::ByBlack, 1.0);
+        assert!(at(&camera, 0.1, 0.0) && at(&camera, 0.1, 35.0));
+        assert!(!at(&camera, 0.1, 45.0) && !at(&camera, -0.1, 0.0));
+        camera.uncover(Hidden::ByTop, 1.0);
+        assert!(at(&camera, 0.1, 9.0) && !at(&camera, 0.1, 12.0));
+        // in third person as wide as the picture
+        camera.set_view(true, SavedCameraView::third_person());
+        assert!(at(&camera, 0.3, 90.0) && !at(&camera, -0.3, 0.0));
     }
 
     #[test]

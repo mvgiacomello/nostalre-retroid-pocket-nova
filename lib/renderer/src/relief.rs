@@ -109,6 +109,20 @@ impl Relief {
         })
     }
 
+    /// Whether a look meets black at a point, not a painted wall it comes in through from `side`
+    pub fn is_black_from(&self, side: Option<Vec3>, at: Vec3) -> bool {
+        let over = |at: Vec3| Vec2::new(at.x, at.z);
+        let Some(here) = self.at(over(at)).filter(|ground| ground.hollow) else {
+            return false;
+        };
+        // out of a higher one it is the wall's back, and black
+        let is_front = |side: Vec2| {
+            self.at(side).is_none_or(|ground| ground.top > here.top)
+                && self.wall_between(side, over(at))
+        };
+        !side.map(over).is_some_and(is_front)
+    }
+
     /// Whether the black round a room is between the player, by the feet, and the eye
     pub fn hides(&self, feet: Vec3, eye: Vec3) -> Hidden {
         BODY.iter()
@@ -285,6 +299,17 @@ mod tests {
                 assert_eq!(hides(30.0), when_hollow(side), "{surface} {wall}");
                 assert_eq!(hides(160.0), when_hollow(top), "{surface} {wall}");
                 assert_eq!(hides(900.0), Hidden::No);
+                // a tap from the room behind meets that last wall, from over it or out of the room the black
+                let middle = Vec3::new(15.0, -30.0, 5.0);
+                let behind = Vec3::new(25.0, -30.0, 5.0);
+                let room = Vec3::new(5.0, -30.0, 5.0);
+                assert_eq!(relief.is_black_from(None, middle), hollow);
+                assert_eq!(
+                    relief.is_black_from(Some(behind), middle),
+                    hollow && wall != 0
+                );
+                assert!(!relief.is_black_from(None, behind));
+                assert!(!relief.is_black_from(Some(middle), room));
                 // from inside the room
                 let inside = Vec3::new(1.0, -30.0, 5.0);
                 assert_eq!(relief.hides(feet, inside), Hidden::No);
