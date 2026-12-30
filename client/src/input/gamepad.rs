@@ -49,7 +49,7 @@ use nostalre_game::entity::{EntityState, EntityType};
 use nostalre_game::entity_collection::TALK_RANGE;
 use nostalre_game::hotkey::{PAD_SETS, pad_slot};
 use nostalre_game::keybinding::HotkeyAction;
-use nostalre_game::pad::{PadButton, PadButtons, PadKey, WHEEL_SLOTS, wheel_slot};
+use nostalre_game::pad::{PadAction, PadButton, PadButtons, PadKey, WHEEL_SLOTS, wheel_slot};
 use nostalre_game::target_lock::LockKind;
 use nostalre_game::targeting::{TargetClass, revives_corpse, skill_target_class};
 use nostalre_renderer::camera::CameraControl;
@@ -294,6 +294,21 @@ fn acts_unseen(windows: &Windows, button: Button, group: Option<Group>) -> bool 
         }
 }
 
+/// The menu, a dialog (`keys`) or a line being typed has the pad's buttons: none acts on the game behind it
+fn buttons_taken(windows: &Windows, keys: bool, typing: bool) -> bool {
+    windows.menu.is_open() || keys || typing
+}
+
+/// Whether a back button's `action` runs now. The cursor's, unlike the others, also while a window's own line is typed
+/// in: the D-pad moves in the text then, and nothing else reaches the buttons beside it
+fn action_works(action: PadAction, windows: &Windows, keys: bool, typing: bool) -> bool {
+    let typing = match action {
+        PadAction::ToggleCursor => windows.chat_window.is_active(),
+        _ => typing,
+    };
+    !buttons_taken(windows, keys, typing)
+}
+
 /// A stick to walk by, `None` at rest. Off its rest both axes count: one taken for 0 while the other is tilted
 /// would turn the walk to it
 fn tilted(x: f32, y: f32) -> Option<(f32, f32)> {
@@ -360,7 +375,7 @@ pub(crate) struct Gamepad {
     follow: Follow,
     /// Where the player was on the last frame, in cells, while something walks them
     walks_from: Option<(f32, f32)>,
-    /// When a dialog, a shop or the menu last had the buttons: the press that ends a talk must not start it again
+    /// When a dialog, a shop, the menu or a typed line last had the buttons: the press that ends a talk must not start it again
     pub(super) keys_at: Option<Instant>,
     /// The part of a row the right stick has scrolled the menu's text by, not handed over yet
     scroll_carry: f32,
@@ -913,7 +928,7 @@ impl App {
             && (self.click_waits() || self.drag_window_open());
         self.gamepad.mouse.need(needed);
         let keys = self.windows.menu.is_open() || self.keys_drive();
-        if keys {
+        if buttons_taken(&self.windows, keys, self.typing()) {
             self.gamepad.keys_at = Some(now);
         }
         let playing = self.game.session.app_state == AppState::InGame;
@@ -957,11 +972,10 @@ impl App {
     }
 
     /// The back buttons do what the player put on them: they wait while a window has the pad's
-    fn back_buttons_work(&mut self) -> bool {
+    fn back_button_works(&mut self, action: PadAction) -> bool {
+        let keys = self.keys_drive();
         self.game.session.app_state == AppState::InGame
-            && !self.windows.menu.is_open()
-            && !self.keys_drive()
-            && !self.typing()
+            && action_works(action, &self.windows, keys, self.typing())
     }
 
     /// The buttons let go since the last frame: A and B let go of their mouse button
@@ -1045,7 +1059,7 @@ impl App {
                         }
                     }
                 }
-                Button::R3 if self.back_buttons_work() => self.toggle_cursor(),
+                Button::R3 if self.back_button_works(PadAction::ToggleCursor) => self.toggle_cursor(),
                 Button::X if playing => self.toggle_auto_fight(),
                 Button::Y if playing => self.auto_fight_mark_target(),
                 _ => {}
@@ -1077,10 +1091,11 @@ impl App {
             }
             _ if button.assignable().is_some() => {
                 // the back buttons wait too while a window has the pad's
-                if let Some(key) = button.assignable()
-                    && self.back_buttons_work()
-                {
-                    self.run_pad_action(self.config.pad_keys.get(key), button);
+                if let Some(key) = button.assignable() {
+                    let action = self.config.pad_keys.get(key);
+                    if self.back_button_works(action) {
+                        self.run_pad_action(action, button);
+                    }
                 }
             }
             Button::A | Button::B | Button::X | Button::Y if group.is_some() => {
@@ -2145,6 +2160,25 @@ mod tests {
         ] {
             assert!(!acts_unseen(&windows, button, None), "the page's own");
         }
+    }
+
+    #[test]
+    fn a_typed_line_a_dialog_and_the_menu_have_the_buttons() {
+        let mut windows = Windows::new();
+        assert!(!buttons_taken(&windows, false, false));
+        assert!(buttons_taken(&windows, true, false));
+        assert!(buttons_taken(&windows, false, true));
+        // but the cursor comes to a window whose line is typed in, not to the chat's
+        let cursor = PadAction::ToggleCursor;
+        assert!(action_works(cursor, &windows, false, true));
+        assert!(!action_works(PadAction::SwitchCamera, &windows, false, true));
+        assert!(!action_works(cursor, &windows, true, false), "a dialog");
+        windows.chat_window.open();
+        assert!(!action_works(cursor, &windows, false, true));
+        windows.chat_window.cancel_input();
+        windows.menu.open();
+        assert!(buttons_taken(&windows, false, false));
+        assert!(!action_works(cursor, &windows, false, false));
     }
 
     #[test]
