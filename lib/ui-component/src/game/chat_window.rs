@@ -1203,15 +1203,16 @@ impl InGameWindow for ChatWindow {
             self.whisper_menu_open = false;
         }
 
-        let sticky = ui
-            .state
-            .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
-            .send_channel;
-        if self.draw_bubble(ui, CHANNEL_BTN_ID, channel_bubble, sticky.color()) {
+        // the frameless chat has no input row for its two buttons to sit on until a line is typed
+        let buttons = !self.frameless || self.active;
+        let state = ui.state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
+        state.channel_menu_open &= buttons;
+        let sticky = state.send_channel;
+        if buttons && self.draw_bubble(ui, CHANNEL_BTN_ID, channel_bubble, sticky.color()) {
             let st = ui.state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
             st.channel_menu_open = !st.channel_menu_open;
         }
-        if self.draw_bubble(ui, SIZE_BTN_ID, height_bubble, [0.55, 0.55, 0.6, 1.0])
+        if (buttons && self.draw_bubble(ui, SIZE_BTN_ID, height_bubble, [0.55, 0.55, 0.6, 1.0]))
             || ui.ctx.key_f10
         {
             let st = ui.state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
@@ -1343,6 +1344,30 @@ mod tests {
         let ws = state.get::<ChatWindowState>(CHAT_WINDOW_ID).unwrap();
         assert_eq!(ws.pos_x, 0.0);
         assert_eq!(ws.pos_y + ws.msg_area_h + INPUT_H, 300.0);
+    }
+
+    /// With no input row the two buttons float over the world as two blue orbs
+    #[test]
+    fn the_frameless_chat_shows_its_buttons_only_while_a_line_is_typed() {
+        let mut character = Character::new();
+        let data = DataTable::new();
+        let mut buttons = |frameless: bool, active: bool| {
+            let mut chat = ChatWindow::new();
+            chat.has_grf_textures = true;
+            chat.frameless = frameless;
+            chat.active = active;
+            let mut state = StateCache::new();
+            let mut ctx = UiContext::new(853.0, 640.0);
+            let mut ui = test_frame(&mut ctx, &mut state);
+            chat.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+            ui.draw_calls
+                .iter()
+                .filter(|c| matches!(&c.texture, nostalre_ui::draw::TextureRef::Named(n) if **n == *BUBBLE_TEX))
+                .count()
+        };
+        assert_eq!(buttons(true, false), 0);
+        assert_eq!(buttons(true, true), 2);
+        assert_eq!(buttons(false, false), 2);
     }
 
     #[test]
