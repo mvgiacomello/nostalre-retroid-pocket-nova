@@ -116,7 +116,11 @@ pub(super) struct Dof {
 }
 
 impl Dof {
-    pub(super) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, scene_size: (u32, u32)) -> Self {
+    pub(super) fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        scene_size: (u32, u32),
+    ) -> Self {
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -131,8 +135,14 @@ impl Dof {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("dof"),
             entries: &[
-                entry(0, texture(wgpu::TextureSampleType::Float { filterable: true })),
-                entry(1, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+                entry(
+                    0,
+                    texture(wgpu::TextureSampleType::Float { filterable: true }),
+                ),
+                entry(
+                    1,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
                 entry(
                     2,
                     wgpu::BindingType::Buffer {
@@ -148,7 +158,8 @@ impl Dof {
             label: Some("dof"),
             source: wgpu::ShaderSource::Wgsl(DOF_WGSL.into()),
         });
-        let pipeline = |entry_point| fullscreen_pipeline(device, &layout, &shader, entry_point, format, None);
+        let pipeline =
+            |entry_point| fullscreen_pipeline(device, &layout, &shader, entry_point, format, None);
         Self {
             prepare: pipeline("fs_prepare"),
             gather: pipeline("fs_gather"),
@@ -179,7 +190,8 @@ impl Dof {
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
                     format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 })
                 .create_view(&Default::default())
