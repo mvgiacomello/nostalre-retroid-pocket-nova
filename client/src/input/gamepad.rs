@@ -918,6 +918,10 @@ impl App {
                 self.gamepad.menu_presses.insert(button);
                 self.with_ui(|ui| ui.key_enter = true);
             }
+            Button::B if !in_game && self.account_dialog.asks() => {
+                self.gamepad.menu_presses.insert(button);
+                self.with_ui(|ui| ui.key_escape = true);
+            }
             Button::A => {
                 self.gamepad_click(event_loop, window, MouseButton::Left, ElementState::Pressed)
             }

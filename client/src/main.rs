@@ -628,11 +628,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    if self.account_dialog.state.is_some() {
-                        ui.block_keyboard();
-                    }
-                    let events = server_win.build(&mut ui);
-                    self.account_dialog.build(&mut ui);
+                    let events = self.account_dialog.over(&mut ui, |ui| server_win.build(ui));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -657,11 +653,9 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    if self.account_dialog.state.is_some() {
-                        ui.block_keyboard();
-                    }
-                    let events = self.login_window.build(&mut ui);
-                    self.account_dialog.build(&mut ui);
+                    let events = self
+                        .account_dialog
+                        .over(&mut ui, |ui| self.login_window.build(ui));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -686,11 +680,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    if self.account_dialog.state.is_some() {
-                        ui.block_keyboard();
-                    }
-                    let events = server_win.build(&mut ui);
-                    self.account_dialog.build(&mut ui);
+                    let events = self.account_dialog.over(&mut ui, |ui| server_win.build(ui));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -715,11 +705,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    if self.account_dialog.state.is_some() {
-                        ui.block_keyboard();
-                    }
-                    let events = char_win.build(&mut ui);
-                    self.account_dialog.build(&mut ui);
+                    let events = self.account_dialog.over(&mut ui, |ui| char_win.build(ui));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -744,11 +730,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    if self.account_dialog.state.is_some() {
-                        ui.block_keyboard();
-                    }
-                    let events = create_win.build(&mut ui);
-                    self.account_dialog.build(&mut ui);
+                    let events = self.account_dialog.over(&mut ui, |ui| create_win.build(ui));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())

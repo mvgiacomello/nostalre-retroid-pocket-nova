@@ -792,6 +792,36 @@ fn a_new_death_asks_nothing_yet() {
     assert!(shows(&shot, "You have died") && !shows(&shot, "Leave the game?"));
 }
 
+/// A message over the character select has the keys to itself: the A that closes it picks no character
+#[test]
+fn a_message_over_the_account_screens_is_answered_alone() {
+    use crate::account::char_select_window::CharSelectWindow;
+    let mut stage = Stage::nova();
+    let mut select = CharSelectWindow::new(Vec::new());
+    let mut dialog = ConfirmDialog::new();
+    dialog.show("No map server is running yet.", false, |_| {});
+    let mut frame = |dialog: &mut ConfirmDialog, set: fn(&mut UiContext)| {
+        press_key(&mut stage, set);
+        let out = stage.frame(|ui, _, _| dialog.over(ui, |ui| select.build(ui)));
+        no_keys(&mut stage);
+        stage.ctx.key_escape = false;
+        out.0
+    };
+    assert!(frame(&mut dialog, |_| {}).is_empty());
+    assert!(frame(&mut dialog, |c| c.key_enter = true).is_empty());
+    assert!(!dialog.asks());
+    // the next one is the screen's
+    assert_eq!(frame(&mut dialog, |c| c.key_enter = true).len(), 1);
+
+    dialog.show("Disconnected", false, |_| {});
+    assert!(frame(&mut dialog, |c| c.key_escape = true).is_empty());
+    assert!(!dialog.asks());
+    // one without buttons stays, and nothing goes on under it
+    dialog.show_message("Please wait...");
+    assert!(frame(&mut dialog, |c| c.key_enter = true).is_empty());
+    assert!(dialog.state.is_some());
+}
+
 /// A message, a question and the box that only tells, as the frameless HUD draws them
 #[test]
 fn messages_and_questions_fit_every_screen() {

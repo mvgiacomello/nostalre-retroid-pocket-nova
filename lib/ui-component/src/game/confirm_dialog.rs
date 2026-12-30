@@ -1,6 +1,7 @@
 use super::panel::{self, Button, Press};
 use crate::Window;
 use crate::hud::style;
+use nostalre_ui::context::UiContext;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{ButtonTextures, UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
@@ -240,6 +241,42 @@ impl ConfirmDialog {
         }
     }
 
+    /// The dialog over a screen of the account, which reads the keys as they came: while it is up they are its own, or
+    /// the A that closes a message would also pick a character
+    pub fn over<T>(&mut self, ui: &mut UiFrame, under: impl FnOnce(&mut UiFrame) -> T) -> T {
+        if self.state.is_none() {
+            return under(ui);
+        }
+        ui.block_keyboard();
+        let own_keys = |c: &mut UiContext| {
+            let keys = [
+                &mut c.key_enter,
+                &mut c.key_escape,
+                &mut c.key_up,
+                &mut c.key_down,
+                &mut c.key_left,
+                &mut c.key_right,
+            ];
+            keys.map(std::mem::take)
+        };
+        let keys = own_keys(ui.ctx);
+        let out = under(ui);
+        let c = &mut *ui.ctx;
+        [
+            c.key_enter,
+            c.key_escape,
+            c.key_up,
+            c.key_down,
+            c.key_left,
+            c.key_right,
+        ] = keys;
+        if !(ui.ctx.key_escape && self.escape()) {
+            self.build(ui);
+        }
+        own_keys(ui.ctx);
+        out
+    }
+
     pub fn build(&mut self, ui: &mut UiFrame) {
         if ui.ctx.frameless {
             if let Some(result) = self.build_panel(ui) {
@@ -421,7 +458,8 @@ impl Window for ConfirmDialog {
 mod tests {
     use super::*;
 
-        use nostalre_ui::state::StateCache;
+    use nostalre_ui::context::UiContext;
+    use nostalre_ui::state::StateCache;
     use nostalre_ui::test_support::test_frame;
     use std::cell::RefCell;
     use std::rc::Rc;
