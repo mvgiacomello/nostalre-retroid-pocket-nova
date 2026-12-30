@@ -5,6 +5,7 @@ on:
     branches: [main, nova]
   pull_request:
     branches: [main, nova]
+  workflow_dispatch:
 
 permissions:
   contents: read
