@@ -1,8 +1,9 @@
 //! The dialogs of the frameless HUD: large dark panels a thumb can press and a controller can read, in place of
 //! kRO's small windows. NPC talk, shops, the storage and the amount questions draw with these pieces while
 //! `UiContext::frameless` is set.
-use crate::hud::style;
 use crate::helper::format::format_thousands;
+use crate::helper::key_pick::KeyPick;
+use crate::hud::style;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{Response, UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
@@ -23,6 +24,7 @@ pub(crate) const NAME_X: f32 = 52.0;
 /// The arrows beside a list or a text that goes on
 pub(crate) const ARROWS_W: f32 = 40.0;
 const MAX_W: f32 = 860.0;
+const CHOICES_W: f32 = 320.0;
 const BACK: [f32; 4] = style::shade(0.96);
 const RING: [f32; 4] = style::faded(style::ACCENT, 0.3);
 const RADIUS: f32 = 10.0;
@@ -179,6 +181,60 @@ pub(crate) fn row(ui: &mut UiFrame, id: WidgetId, r: Rect, picked: bool) -> Resp
         style::highlight(ui, r);
     }
     resp
+}
+
+/// A short list of choices in the middle of the screen: what it is about, a row for each and, with a controller, the
+/// buttons that press them. The D-pad moves `pick`, A or a tap takes a choice; returns the one taken
+pub(crate) fn choices(
+    ui: &mut UiFrame,
+    id: WidgetId,
+    (title, about): (&str, Option<&str>),
+    rows: &[(WidgetId, &str)],
+    pick: &mut KeyPick,
+    hints: &[(&str, &str)],
+) -> Option<usize> {
+    const HINT_GAP: f32 = 10.0;
+    let line = style::line(ui);
+    let w = CHOICES_W.min(width(ui));
+    let about = about.map_or(Vec::new(), |t| style::wrap(ui, t, w - 2.0 * PAD));
+    let hints = if ui.ctx.pad_labels { hints } else { &[] };
+    let hints_h = if hints.is_empty() {
+        0.0
+    } else {
+        BAR_GAP + line
+    };
+    let top_h = line * (1 + about.len()) as f32 + BAR_GAP;
+    let h = 2.0 * PAD + top_h + rows.len() as f32 * ROW_H + hints_h;
+    let x = ((ui.ctx.screen_width - w) / 2.0).floor();
+    let y = ((ui.ctx.screen_height - h) / 2.0).floor();
+    let mut taken = pick.keys(ui, rows.len(), 0);
+    let inner = frame(ui, id, Rect::new(x, y, w, h));
+
+    let baseline = style::baseline(ui, inner.y);
+    style::text_bold(ui, inner.x, baseline, title, style::TEXT);
+    for (i, text) in about.iter().enumerate() {
+        let baseline = style::baseline(ui, inner.y + (i + 1) as f32 * line);
+        style::text(ui, inner.x, baseline, text, style::DIM);
+    }
+    let shown = pick.at().filter(|_| pick.shows(ui));
+    for (i, &(row_id, label)) in rows.iter().enumerate() {
+        let r = Rect::new(inner.x, inner.y + top_h + i as f32 * ROW_H, inner.w, ROW_H);
+        if row(ui, row_id, r, shown == Some(i)).clicked() {
+            taken = Some(i);
+        }
+        let baseline = row_baseline(ui, r);
+        style::text(ui, r.x + ICON_X, baseline, label, style::TEXT);
+    }
+    let mut hint_x = inner.x;
+    let hint_y = inner.y + inner.h - line;
+    for (cap, what) in hints {
+        style::key_cap(ui, hint_x, hint_y, cap);
+        hint_x += style::key_cap_width(ui, cap) + CAP_GAP;
+        let baseline = style::baseline(ui, hint_y);
+        style::text(ui, hint_x, baseline, what, style::DIM);
+        hint_x += style::measure(ui, what) + HINT_GAP;
+    }
+    taken
 }
 
 /// The baseline of a line of text in the middle of a row

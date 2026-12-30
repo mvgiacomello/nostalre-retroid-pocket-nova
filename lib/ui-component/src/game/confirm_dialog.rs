@@ -1,4 +1,6 @@
+use super::panel::{self, Button, Press};
 use crate::Window;
+use crate::hud::style;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{ButtonTextures, UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
@@ -16,6 +18,10 @@ const BTN_FIRST_RIGHT: f32 = 5.0;
 const BTN_SPACING: f32 = 3.0;
 const FALLBACK_BTN_W: f32 = 42.0;
 const FALLBACK_BTN_H: f32 = 20.0;
+
+/// The frameless HUD's box: its width, and the shade over what waits under it
+const PANEL_W: f32 = 400.0;
+const UNDER: [f32; 4] = style::shade(0.5);
 
 const WIN_TEXTURE: &str = nostalre_resources::ui::WIN_MSGBOX;
 
@@ -44,6 +50,8 @@ pub struct ConfirmDialogState {
     pub no_buttons: bool,
     onclose: Option<Box<dyn FnMut(ConfirmResult)>>,
     deliver_result: bool,
+    /// The frameless HUD's pick is on Cancel, not on OK where it starts
+    cancel_picked: bool,
 }
 
 impl ConfirmDialogState {
@@ -54,6 +62,7 @@ impl ConfirmDialogState {
             no_buttons: false,
             onclose: None,
             deliver_result: false,
+            cancel_picked: false,
         }
     }
 }
@@ -113,6 +122,11 @@ impl ConfirmDialog {
         self.state = Some(state);
     }
 
+    /// It waits for a button
+    pub fn asks(&self) -> bool {
+        self.state.as_ref().is_some_and(|s| !s.no_buttons)
+    }
+
     pub fn dismiss(&mut self) {
         self.state = None;
     }
@@ -146,18 +160,91 @@ impl ConfirmDialog {
         } else {
             ConfirmResult::Ok
         };
-        let deliver_result = state.deliver_result;
-        let mut state = self.state.take().unwrap();
-        if deliver_result {
-            self.result = Some(result);
-        }
-        if let Some(mut callback) = state.onclose.take() {
-            callback(result);
-        }
+        self.answer(result);
         true
     }
 
+    fn answer(&mut self, result: ConfirmResult) {
+        let Some(state) = self.state.take() else {
+            return;
+        };
+        if state.deliver_result {
+            self.result = Some(result);
+        }
+        if let Some(mut callback) = state.onclose {
+            callback(result);
+        }
+    }
+
+    /// The box as the frameless HUD draws it, over a shade: the D-pad goes between its buttons, A presses the one
+    /// marked, B is Cancel
+    fn build_panel(&mut self, ui: &mut UiFrame) -> Option<ConfirmResult> {
+        let state = self.state.as_mut()?;
+        let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
+        ui.ensure_in_z_order_with(OVERLAY_ID, WindowOrder::Foreground);
+        ui.enter_window(OVERLAY_ID, screen);
+        ui.interact(OVERLAY_ID, screen);
+        style::fill(ui, screen, UNDER);
+
+        let line = style::line(ui);
+        let w = PANEL_W.min(panel::width(ui));
+        let lines = style::wrap(ui, &state.message, w - 2.0 * panel::PAD);
+        let bar_h = if state.no_buttons {
+            0.0
+        } else {
+            panel::BAR_GAP + panel::BAR_H
+        };
+        let h = 2.0 * panel::PAD + lines.len() as f32 * line + bar_h;
+        let x = ((screen.w - w) / 2.0).floor();
+        let y = ((screen.h - h) / 2.0).floor();
+        let inner = panel::frame(ui, WINDOW_ID, Rect::new(x, y, w, h));
+        ui.bring_to_front(WINDOW_ID);
+        for (i, text) in lines.iter().enumerate() {
+            let baseline = style::baseline(ui, inner.y + i as f32 * line);
+            style::text(ui, inner.x, baseline, text, style::TEXT);
+        }
+        if state.no_buttons {
+            return None;
+        }
+
+        let c = &ui.ctx;
+        let (back, on) = (c.key_left || c.key_up, c.key_right || c.key_down);
+        if state.show_cancel && back != on {
+            state.cancel_picked = on;
+        }
+        let picked = state.cancel_picked;
+        let marks = c.pad_labels || picked;
+        let ok = Button {
+            id: OK_BTN_ID,
+            press: (!picked).then_some(Press::Confirm),
+            label: "OK",
+            picked: marks && !picked,
+            off: false,
+        };
+        let mut buttons = vec![ok];
+        if state.show_cancel {
+            let mut cancel = Button::new(CANCEL_BTN_ID, Press::Cancel, "Cancel");
+            cancel.picked = picked;
+            buttons.push(cancel);
+        }
+        let bar_y = inner.y + inner.h - panel::BAR_H;
+        let bar = Rect::new(inner.x, bar_y, inner.w, panel::BAR_H);
+        match panel::bar(ui, bar, &buttons) {
+            Some(0) => Some(ConfirmResult::Ok),
+            Some(_) => Some(ConfirmResult::Cancel),
+            None if ui.ctx.key_enter && picked => Some(ConfirmResult::Cancel),
+            None if ui.ctx.key_enter => Some(ConfirmResult::Ok),
+            None => None,
+        }
+    }
+
     pub fn build(&mut self, ui: &mut UiFrame) {
+        if ui.ctx.frameless {
+            if let Some(result) = self.build_panel(ui) {
+                self.answer(result);
+            }
+            return;
+        }
         let state = match &mut self.state {
             Some(s) => s,
             None => return,

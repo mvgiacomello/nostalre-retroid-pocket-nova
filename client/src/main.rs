@@ -557,6 +557,12 @@ impl App {
         let now_ms = self.start_time.elapsed().as_millis() as u64;
         if let Some(ui_ctx) = &mut self.ui_context {
             ui_ctx.now_ms = now_ms;
+            if self.game.session.app_state != AppState::InGame {
+                // the account screens are kRO's windows; the messages over them are the frameless HUD's
+                ui_ctx.frameless =
+                    self.windows.hud.is_modern() && self.account_dialog.state.is_some();
+                ui_ctx.panel_up = false;
+            }
         }
         let account_bg = self.account_background.clone();
         if self.game.session.app_state == AppState::InGame {

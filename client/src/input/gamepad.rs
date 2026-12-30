@@ -913,6 +913,11 @@ impl App {
                     self.handle_left_click();
                 }
             }
+            // a message over the account screens: its marked button, wherever the cursor is
+            Button::A if !in_game && self.account_dialog.asks() => {
+                self.gamepad.menu_presses.insert(button);
+                self.with_ui(|ui| ui.key_enter = true);
+            }
             Button::A => {
                 self.gamepad_click(event_loop, window, MouseButton::Left, ElementState::Pressed)
             }

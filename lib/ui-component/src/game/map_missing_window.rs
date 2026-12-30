@@ -1,4 +1,7 @@
+use super::panel;
 use crate::Window;
+use crate::helper::key_pick::KeyPick;
+use crate::hud::style;
 use nostalre_game::event::GameEvent;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{ButtonTextures, UiFrame, WidgetId};
@@ -24,6 +27,7 @@ pub struct MapMissingWindow {
     pub has_grf_textures: bool,
     open: bool,
     map_name: String,
+    pick: KeyPick,
 }
 
 impl MapMissingWindow {
@@ -32,11 +36,13 @@ impl MapMissingWindow {
             has_grf_textures: false,
             open: false,
             map_name: String::new(),
+            pick: KeyPick::default(),
         }
     }
 
     pub fn show(&mut self, map_name: String) {
         self.map_name = map_name;
+        self.pick.reset();
         self.open = true;
     }
 
@@ -52,6 +58,9 @@ impl MapMissingWindow {
         let mut events = Vec::new();
         if !self.open {
             return events;
+        }
+        if ui.ctx.frameless {
+            return self.build_panel(ui);
         }
 
         // Rendered entirely with fallback (untextured) chrome so it works even
@@ -114,6 +123,35 @@ impl MapMissingWindow {
 
         ui.has_grf_textures = prev_grf;
         events
+    }
+}
+
+impl MapMissingWindow {
+    fn build_panel(&mut self, ui: &mut UiFrame) -> Vec<GameEvent> {
+        let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
+        style::fill(ui, screen, style::shade(0.5));
+        let about = format!("Map '{}' is missing or unreadable.", self.map_name);
+        let rows = [
+            (WARP_BTN_ID, "Warp to Prontera"),
+            (CHARSELECT_BTN_ID, "Return to the character select"),
+        ];
+        let hints = [("D-pad", "Move"), (ui.ctx.pad_caps.a, "Choose")];
+        let title = ("Map data missing", Some(about.as_str()));
+        match panel::choices(
+            ui,
+            MAP_MISSING_WINDOW_ID,
+            title,
+            &rows,
+            &mut self.pick,
+            &hints,
+        ) {
+            Some(0) => vec![GameEvent::RequestMapRecoveryWarp],
+            Some(_) => {
+                self.hide();
+                vec![GameEvent::BackToCharacterSelect]
+            }
+            None => Vec::new(),
+        }
     }
 }
 

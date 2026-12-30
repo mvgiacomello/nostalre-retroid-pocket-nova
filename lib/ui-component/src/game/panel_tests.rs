@@ -2,10 +2,13 @@
 //! `NOSTALRE_UI_SHOTS=<folder>` saves the pictures.
 
 use crate::game::cart_window::CartWindow;
+use crate::game::confirm_dialog::{ConfirmDialog, ConfirmResult};
 use crate::game::input_dialog::{InputDialog, InputDialogConfig, InputDialogLayout};
+use crate::game::map_missing_window::MapMissingWindow;
 use crate::game::npc_dialog::NpcDialog;
 use crate::game::npc_shop::NpcShop;
 use crate::game::storage_window::StorageWindow;
+use crate::game::system_menu::SystemMenu;
 use crate::menu::layouts::SCREENS;
 use crate::{BuildCtx, InGameWindow};
 use nostalre_game::character::Character;
@@ -660,6 +663,114 @@ fn a_finger_drags_the_storages_lists() {
         events[..],
         [GameEvent::RequestMoveItemBodyToStore { index: 6, .. }]
     ));
+}
+
+fn press_key(stage: &mut Stage, set: impl Fn(&mut UiContext)) {
+    set(&mut stage.ctx);
+}
+
+fn no_keys(stage: &mut Stage) {
+    let c = &mut stage.ctx;
+    (c.key_enter, c.key_up, c.key_down) = (false, false, false);
+    (c.key_left, c.key_right) = (false, false);
+}
+
+/// The list the player dies into: its first choice marked, the D-pad and A, and a question before leaving
+#[test]
+fn a_controller_walks_the_death_menu() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        let mut menu = SystemMenu::new();
+        // its kRO pictures are loaded: the frameless HUD draws none of them
+        menu.has_grf_textures = true;
+        menu.open_dead();
+        menu.can_resurrect = true;
+        let mut frame = |stage: &mut Stage, set: fn(&mut UiContext)| {
+            press_key(stage, set);
+            let out = stage.frame(|ui, c, data| menu.build(ui, &mut BuildCtx::test(c, data)));
+            no_keys(stage);
+            out
+        };
+        frame(&mut stage, |_| {});
+        let (_, shot) = frame(&mut stage, |_| {});
+        shot.check(&name("death", screen));
+        for words in [
+            "Return to the save point",
+            "Leave the game",
+            "Choose",
+            "Chat",
+        ] {
+            assert!(shows(&shot, words), "{screen:?}: {words}");
+        }
+        assert!(!shows(&shot, "Windows"));
+        // Start is the chat line's (@revive), not this list's answer
+        assert!(!stage.ctx.panel_up);
+        let (events, _) = frame(&mut stage, |c| c.key_enter = true);
+        assert!(matches!(events[..], [GameEvent::ReturnToSavePoint]));
+
+        for _ in 0..5 {
+            frame(&mut stage, |c| c.key_down = true);
+        }
+        frame(&mut stage, |c| c.key_enter = true);
+        let (_, shot) = frame(&mut stage, |_| {});
+        shot.check(&name("death-confirm", screen));
+        assert!(shows(&shot, "Leave the game?") && shows(&shot, "Cancel"));
+        // right to Cancel, which A presses: back on the list
+        frame(&mut stage, |c| c.key_right = true);
+        let (events, _) = frame(&mut stage, |c| c.key_enter = true);
+        assert!(events.is_empty());
+        frame(&mut stage, |_| {});
+        // asked again, OK is marked again
+        frame(&mut stage, |c| c.key_enter = true);
+        frame(&mut stage, |_| {});
+        let (events, _) = frame(&mut stage, |c| c.key_enter = true);
+        assert!(matches!(events[..], [GameEvent::QuitGame]), "{events:?}");
+    }
+}
+
+/// A message, a question and the box that only tells, as the frameless HUD draws them
+#[test]
+fn messages_and_questions_fit_every_screen() {
+    let long = "Gllien the Wandering Priest would like to resurrect you. You would stand up where you fell, \
+        with a part of your HP. Do you accept?";
+    for screen in SCREENS {
+        for (what, buttons) in [("question", 2), ("message", 1), ("wait", 0)] {
+            let mut stage = Stage::at(screen);
+            let mut dialog = ConfirmDialog::new();
+            dialog.has_grf_textures = true;
+            match buttons {
+                2 => dialog.show_confirm(long),
+                1 => dialog.show(long, false, |_| {}),
+                _ => dialog.show_message("Please wait..."),
+            }
+            stage.frame(|ui, _, _| dialog.build(ui));
+            let (_, shot) = stage.frame(|ui, _, _| dialog.build(ui));
+            shot.check(&name(what, screen));
+            assert_eq!(shot.widget(WidgetId(400)).is_some(), buttons > 0);
+            assert_eq!(shot.widget(WidgetId(401)).is_some(), buttons > 1);
+            assert_eq!(dialog.asks(), buttons > 0);
+            if buttons == 2 {
+                let cancel = shot.widget(WidgetId(401)).unwrap();
+                stage.tap(cancel, |s| s.frame(|ui, _, _| dialog.build(ui)));
+                assert_eq!(dialog.take_result(), Some(ConfirmResult::Cancel));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_controller_answers_for_a_missing_map() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        let mut win = MapMissingWindow::new();
+        win.show("gef_dun03".into());
+        stage.frame(|ui, _, _| win.build(ui));
+        let (_, shot) = stage.frame(|ui, _, _| win.build(ui));
+        shot.check(&name("map-missing", screen));
+        stage.ctx.key_enter = true;
+        let (events, _) = stage.frame(|ui, _, _| win.build(ui));
+        assert!(matches!(events[..], [GameEvent::RequestMapRecoveryWarp]));
+    }
 }
 
 /// The inventory window that came with the storage is not left behind when B closes it

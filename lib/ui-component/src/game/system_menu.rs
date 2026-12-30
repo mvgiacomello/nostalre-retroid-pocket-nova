@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::confirm_dialog::{ConfirmDialog, ConfirmResult};
+use super::panel;
 use crate::helper::key_pick::KeyPick;
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::event::GameEvent;
@@ -11,6 +12,7 @@ use nostalre_ui::rect::Rect;
 
 const BG_ID: WidgetId = WidgetId(510);
 const WINDOW_ID: WidgetId = WidgetId(511);
+const PANEL_ID: WidgetId = WidgetId(509);
 const RESUME_ID: WidgetId = WidgetId(500);
 const OPTION_ID: WidgetId = WidgetId(501);
 const CHARSELECT_ID: WidgetId = WidgetId(502);
@@ -206,12 +208,21 @@ impl InGameWindow for SystemMenu {
 
         if self.pending_confirm != PendingConfirm::None {
             let pending = self.pending_confirm;
-            let out_param = Rc::clone(&self.confirm_dialog_out_param);
             self.confirm_dialog_out_param.set(None);
-            self.confirm_dialog
-                .show("Are you sure?", true, move |result| {
+            // once: its own pick lasts while it is up
+            if self.confirm_dialog.state.is_none() {
+                let out_param = Rc::clone(&self.confirm_dialog_out_param);
+                let question = match pending {
+                    PendingConfirm::CharacterSelect if ui.ctx.frameless => {
+                        "Leave this map for the character select?"
+                    }
+                    PendingConfirm::QuitGame if ui.ctx.frameless => "Leave the game?",
+                    _ => "Are you sure?",
+                };
+                self.confirm_dialog.show(question, true, move |result| {
                     out_param.set(Some(result));
                 });
+            }
             self.confirm_dialog.build(ui);
             if let Some(result) = self.confirm_dialog_out_param.get() {
                 match result {
@@ -234,7 +245,13 @@ impl InGameWindow for SystemMenu {
             return events;
         }
 
+        self.confirm_dialog.dismiss();
+
         let buttons = self.buttons();
+        if ui.ctx.frameless {
+            self.build_panel(ui, &buttons, &mut events);
+            return events;
+        }
         // the Escape menu starts on Resume, the death menu on Restart
         let first = buttons
             .iter()
@@ -297,6 +314,17 @@ impl MenuButton {
             MenuButton::Quit => &QUIT_BTN,
             MenuButton::Restart => &RESTART_BTN,
             MenuButton::Resurrect => &RESURRECT_BTN,
+        }
+    }
+
+    /// What it does, in the frameless HUD's words
+    fn plain_label(self) -> &'static str {
+        match self {
+            MenuButton::Restart => "Return to the save point",
+            MenuButton::Resurrect => "Use the Token of Siegfried",
+            MenuButton::CharSelect => "Character select",
+            MenuButton::Quit => "Leave the game",
+            other => other.label(),
         }
     }
 
@@ -401,6 +429,33 @@ impl SystemMenu {
         ui.enter_window(WINDOW_ID, rect);
         let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
         ui.interact(BG_ID, screen);
+    }
+
+    /// The list as the frameless HUD draws it. The chat line can still be opened over it (@revive)
+    fn build_panel(
+        &mut self,
+        ui: &mut UiFrame,
+        buttons: &[MenuButton],
+        events: &mut Vec<GameEvent>,
+    ) {
+        let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
+        self.claim_pointer(ui, screen);
+        let title = if self.dead { "You have died" } else { "Menu" };
+        let rows: Vec<_> = buttons.iter().map(|b| (b.id(), b.plain_label())).collect();
+        let caps = ui.ctx.pad_caps;
+        let chat = [(caps.start, "Chat")];
+        let hints = [("D-pad", "Move"), (caps.a, "Choose")];
+        let hints: Vec<_> = hints
+            .into_iter()
+            .chain(chat.into_iter().filter(|_| self.dead))
+            .collect();
+        // Start stays the chat line's here, where a panel's answer is Start's too
+        let panel_up = ui.ctx.panel_up;
+        let taken = panel::choices(ui, PANEL_ID, (title, None), &rows, &mut self.pick, &hints);
+        ui.ctx.panel_up = panel_up;
+        if let Some(&button) = taken.and_then(|i| buttons.get(i)) {
+            self.on_button_click(button, events);
+        }
     }
 
     fn build_grf(

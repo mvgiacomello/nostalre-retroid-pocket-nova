@@ -354,6 +354,7 @@ pub fn popup_takes_keys(windows: &mut Windows, game: &mut GameState) -> bool {
         || windows.guild_expel_dialog.is_some()
         || windows.skill_talkbox_dialog.is_some()
         || windows.card_insert_dialog.is_some()
+        || (windows.hud.is_modern() && windows.map_missing_window.is_open())
     {
         return true;
     }
@@ -388,6 +389,7 @@ pub fn modal_besides_menu(windows: &mut Windows, ui: &UiFrame, ctx: &BuildCtx) -
         || windows.warp_list_window.is_open()
         || windows.item_list_selection_window.is_open()
         || windows.select_package_window.is_open()
+        || windows.map_missing_window.is_open()
     {
         return true;
     }

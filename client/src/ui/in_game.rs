@@ -13,6 +13,7 @@ use nostalre_game::minimap_mark::{CrimsonMarks, MinimapMarks};
 use nostalre_game::navigation::Navigation;
 use nostalre_game::party::Party;
 use nostalre_game::quest::QuestMarker;
+use nostalre_ui::context::UiContext;
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui_component::game::basic_info_window::BASIC_INFO_WINDOW_ID;
 use nostalre_ui_component::game::chat_window::CHAT_WINDOW_ID;
@@ -120,16 +121,19 @@ pub fn build_in_game_ui(
 
     // a confirmation over other windows (an invitation while an NPC talks, or while the player lies dead) takes the
     // keys: one Enter does not answer both
-    let asked = windows
-        .confirm_dialog
-        .state
-        .as_ref()
-        .is_some_and(|s| !s.no_buttons);
+    let asked = windows.confirm_dialog.asks();
     let c = &mut *ui.ctx;
-    let enter = asked && c.key_enter;
-    if asked {
-        (c.key_enter, c.key_up, c.key_down) = (false, false, false);
-    }
+    let own_keys = |c: &mut UiContext| {
+        let keys = [
+            &mut c.key_enter,
+            &mut c.key_up,
+            &mut c.key_down,
+            &mut c.key_left,
+            &mut c.key_right,
+        ];
+        keys.map(std::mem::take)
+    };
+    let keys = if asked { own_keys(c) } else { [false; 5] };
 
     // a dialog the server opens (an NPC, an invitation, death) comes before the menu, which reads raw keys
     // (the death menu leaves the keyboard to chat, so it counts here by itself)
@@ -294,9 +298,14 @@ pub fn build_in_game_ui(
         &mut ctx,
     ));
 
-    ui.ctx.key_enter |= enter;
+    if asked {
+        let c = &mut *ui.ctx;
+        [c.key_enter, c.key_up, c.key_down, c.key_left, c.key_right] = keys;
+    }
     windows.confirm_dialog.build(ui);
-    ui.ctx.key_enter &= !asked;
+    if asked {
+        own_keys(ui.ctx);
+    }
     if had_disconnect_dialog && windows.confirm_dialog.state.is_none() {
         game.session.pending_disconnect_exit = true;
         game.session.disconnect_dialog_shown = false;
@@ -1146,6 +1155,30 @@ mod tests {
             assert!(windows.confirm_dialog.state.is_none(), "answered");
             // the next press is for what was under it
             assert!(!press(&mut game, &mut windows, &mut state).is_empty());
+        }
+    }
+
+    /// A priest offers to resurrect the player lying dead: the answer is given over the death menu, which stays
+    #[test]
+    fn a_resurrection_is_answered_over_the_death_menu() {
+        use nostalre_ui_component::game::confirm_dialog::ConfirmResult;
+        for (refuse, answer) in [(false, ConfirmResult::Ok), (true, ConfirmResult::Cancel)] {
+            let (mut game, mut windows, mut state) =
+                (GameState::new(), Windows::new(), StateCache::new());
+            let given = std::rc::Rc::new(std::cell::Cell::new(None));
+            let result = given.clone();
+            windows.system_menu.open_dead();
+            windows
+                .confirm_dialog
+                .show("Accept resurrection?", true, move |r| result.set(Some(r)));
+            let mut press =
+                |keys: fn(&mut UiContext)| frame(&mut game, &mut windows, &mut state, INK, keys).0;
+            if refuse {
+                press(|ctx| ctx.key_right = true);
+            }
+            assert!(press(|ctx| ctx.key_enter = true).is_empty());
+            assert_eq!(given.get(), Some(answer));
+            assert!(windows.system_menu.death_menu_shown());
         }
     }
 
