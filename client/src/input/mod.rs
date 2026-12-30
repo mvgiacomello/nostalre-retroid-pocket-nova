@@ -123,7 +123,13 @@ impl InputState {
     pub fn cursor_rests(&mut self, pad: PadUse) -> bool {
         let before = std::mem::replace(&mut self.pad_before, pad);
         self.pad_since |= pad.used;
-        if pad.holds || self.cursor().is_none() {
+        if pad.holds {
+            // a click acts as it goes down: what it closed or opened counts once the button is up
+            self.pad_before.window |= before.window;
+            self.pad_before.map &= before.map;
+            return false;
+        }
+        if self.cursor().is_none() {
             return false;
         }
         let rests = if pad.kept {
@@ -370,11 +376,20 @@ mod tests {
             }]),
             Some(true)
         );
+        // the click that closes it is still held on the next frames
+        let click = PadUse {
+            holds: true,
+            ..used
+        };
+        assert_eq!(rests(&[window, click, click, used]), Some(true));
+        assert_eq!(rests(&[window, click, window]), Some(false));
         let map = PadUse {
             map: true,
             ..window
         };
         assert_eq!(rests(&[window, map]), Some(true), "it starts from the map");
+        let opens = PadUse { holds: true, ..map };
+        assert_eq!(rests(&[window, opens, map]), Some(true));
         let mut input = InputState::new();
         assert!(!input.cursor_rests(map));
         input.move_cursor((400.0, 300.0));
