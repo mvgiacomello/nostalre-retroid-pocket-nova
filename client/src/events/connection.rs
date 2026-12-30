@@ -462,18 +462,8 @@ impl App {
                 renderer.preload_textures(&CardInsertDialog::grf_texture_paths(), grf);
 
             renderer.preload_textures(&vending_board::grf_texture_paths(), grf);
-
-            if let Some(current_map) = &self.game.session.current_map {
-                let gat = self.game.session.gat.as_ref();
-                let texture = minimap_texture(
-                    renderer,
-                    grf,
-                    current_map,
-                    gat.filter(|_| self.config.custom.draw_missing_minimaps),
-                );
-                self.windows.minimap_window.set_map_texture(texture);
-            }
         }
+        self.show_minimap_picture();
 
         if let Some(info) = &self.game.session.selected_character {
             self.game.character.init_from_info(info);
@@ -565,6 +555,21 @@ impl App {
         }
     }
 
+    /// The minimap shows the map the player is on: after a login and after every warp to another one
+    fn show_minimap_picture(&mut self) {
+        let (Some(grf), Some(renderer), Some(map)) = (
+            &self.grf,
+            &mut self.renderer,
+            &self.game.session.current_map,
+        ) else {
+            return;
+        };
+        let gat = self.game.session.gat.as_ref();
+        let gat = gat.filter(|_| self.config.custom.draw_missing_minimaps);
+        let texture = minimap_texture(renderer, grf, map, gat);
+        self.windows.minimap_window.set_map_texture(texture);
+    }
+
     pub(super) fn handle_map_changed(&mut self, map_name: String, x: i16, y: i16) {
         self.on_session_change(SessionChange::MapChange);
         let map_name = map_name
@@ -579,16 +584,7 @@ impl App {
             self.game.sprite_caches.sprite_cache.clear();
             self.game.sprite_caches.failed_sprite_loads.clear();
 
-            if let (Some(grf), Some(renderer)) = (&self.grf, &mut self.renderer) {
-                let minimap_path = nostalre_resources::ui::minimap::of(&map_name);
-                if renderer.preload_textures(&[minimap_path.as_str()], grf) {
-                    self.windows
-                        .minimap_window
-                        .set_map_texture(Some(minimap_path));
-                } else {
-                    self.windows.minimap_window.set_map_texture(None);
-                }
-            }
+            self.show_minimap_picture();
             self.windows.minimap_window.on_map_changed();
             self.game.minimap_marks.clear();
             self.windows.world_map_window.on_map_changed();

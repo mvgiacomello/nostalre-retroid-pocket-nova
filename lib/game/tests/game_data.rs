@@ -47,7 +47,10 @@ fn the_login_has_a_picture_and_a_sound() {
 fn a_map_without_a_minimap_picture_draws_one_from_its_cells() {
     use nostalre_game::minimap_image::{SIZE, from_gat};
     let Some(grf) = archives() else { return };
-    for map in ["iz_int02", "int_land02"] {
+    // an interior and an instance among them
+    for map in ["iz_int02", "int_land02", "prt_in", "1@orcs"] {
+        let picture = nostalre_resources::ui::minimap::of(map);
+        assert!(!grf.file_exists(&picture), "{map}");
         let data = grf.read_file(&nostalre_resources::map::gat(map)).unwrap();
         let gat = GatFile::parse(&data).unwrap();
         let image = from_gat(&gat);

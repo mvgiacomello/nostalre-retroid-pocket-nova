@@ -3545,8 +3545,10 @@ impl App {
                 }
                 GameEvent::RequestWorldMapTexture { path } => {
                     let loaded = match (&self.grf, &mut self.renderer) {
+                        // kRO made no picture of many maps: not a missing file to warn of
                         (Some(grf), Some(renderer)) => {
-                            renderer.preload_textures(&[path.as_str()], grf)
+                            grf.file_exists(&path)
+                                && renderer.preload_textures(&[path.as_str()], grf)
                         }
                         _ => false,
                     };
