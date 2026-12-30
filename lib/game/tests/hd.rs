@@ -347,3 +347,19 @@ fn flora_density_default_and_clamped() {
     assert_eq!(with(-1.0).flora_density(), 0.0);
     assert_eq!(with(f32::NAN).flora_density(), 0.0);
 }
+
+#[test]
+fn hd2d_is_opt_in_and_clamped() {
+    let old: HdConfig = serde_json::from_str(r#"{"enabled": true, "bloom": 0.5}"#).unwrap();
+    assert_eq!(old.hd2d_blur(), None, "a config from before it stays as it looked");
+    let on: HdConfig = serde_json::from_str(r#"{"hd2d": true}"#).unwrap();
+    assert_eq!(on.hd2d_blur(), Some(0.6));
+    let with = |depth_blur| HdConfig {
+        hd2d: true,
+        depth_blur,
+        ..HdConfig::default()
+    };
+    assert_eq!(with(3.0).hd2d_blur(), Some(1.0));
+    assert_eq!(with(-1.0).hd2d_blur(), Some(0.0));
+    assert_eq!(with(f32::NAN).hd2d_blur(), Some(0.0));
+}

@@ -140,6 +140,8 @@ enum Opt {
     SunShadows,
     Grade,
     Vignette,
+    Hd2d,
+    DepthBlur,
 }
 
 /// Which event a change sends
@@ -214,6 +216,8 @@ impl Opt {
             Self::SunShadows => "Sun shadows",
             Self::Grade => "Colour grade",
             Self::Vignette => "Vignette",
+            Self::Hd2d => "HD-2D look",
+            Self::DepthBlur => "Depth blur",
         }
     }
 
@@ -274,6 +278,10 @@ impl Opt {
             Self::SunShadows => "Trees and buildings cast shadows that follow the sun. Not on Low. 0%: off.",
             Self::Grade => "A colour mood per map: warm towns, green fields, cold ruins. 0%: off.",
             Self::Vignette => "Darken the screen's corners a little.",
+            Self::Hd2d => {
+                "The world as a miniature: sharp around you, soft near and far, in warm light. Needs HD graphics."
+            }
+            Self::DepthBlur => "How soft the HD-2D look is near and far. 0%: off.",
         }
     }
 
@@ -298,7 +306,8 @@ impl Opt {
             | Self::LampLight
             | Self::NightDarkness
             | Self::SunShadows
-            | Self::Grade => None,
+            | Self::Grade
+            | Self::DepthBlur => None,
             _ => Some("toggle"),
         }
     }
@@ -354,6 +363,7 @@ impl Opt {
             Self::Background => &mut s.play_when_unfocused,
             Self::Hd => &mut g.hd.enabled,
             Self::Vignette => &mut g.hd.vignette,
+            Self::Hd2d => &mut g.hd.hd2d,
             Self::SceneLight => &mut g.hd.scene_light,
             Self::NightLook => &mut g.hd.night_look,
             Self::PlayerLight => &mut g.hd.player_light,
@@ -376,7 +386,8 @@ impl Opt {
             | Self::LampLight
             | Self::NightDarkness
             | Self::SunShadows
-            | Self::Grade => return None,
+            | Self::Grade
+            | Self::DepthBlur => return None,
         })
     }
 
@@ -394,6 +405,7 @@ impl Opt {
             Self::NightDarkness => Some(&mut v.graphics.hd.night_darkness),
             Self::SunShadows => Some(&mut v.graphics.hd.sun_shadows),
             Self::Grade => Some(&mut v.graphics.hd.grade),
+            Self::DepthBlur => Some(&mut v.graphics.hd.depth_blur),
             _ => None,
         }
     }
@@ -803,6 +815,8 @@ impl Page {
                 O(Opt::SunShadows),
                 O(Opt::Grade),
                 O(Opt::Vignette),
+                O(Opt::Hd2d),
+                O(Opt::DepthBlur),
             ],
             Self::OnScreen => &[
                 S("Names"),

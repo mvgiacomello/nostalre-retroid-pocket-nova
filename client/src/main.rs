@@ -830,6 +830,7 @@ impl ApplicationHandler for App {
                 bloom_intensity: self.config.custom.hd.bloom_intensity(),
                 grade: self.config.custom.hd.grade_strength(),
                 vignette: self.config.custom.hd.vignette,
+                hd2d: self.config.custom.hd.hd2d_blur(),
                 glow: self.config.custom.hd.glow_levels(),
                 grass: self.config.custom.hd.grass_density(),
                 flora: self.config.custom.hd.flora_density(),

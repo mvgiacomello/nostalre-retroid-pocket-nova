@@ -44,6 +44,10 @@ pub struct HdConfig {
     /// Colour grade strength, 0 to 1
     pub grade: f32,
     pub vignette: bool,
+    /// The world as a miniature: sharp at the player, blurred nearer and farther, with a warmer, deeper picture
+    pub hd2d: bool,
+    /// How strongly `hd2d` blurs, 0 to 1 (0: only its colours)
+    pub depth_blur: f32,
     /// World glow strengths, 0 to 1: lamp glass and flames, baked light pools on the ground, sunlit highlights
     pub lamp_glow: f32,
     pub light_pools: f32,
@@ -78,6 +82,8 @@ impl Default for HdConfig {
             bloom: 0.6,
             grade: 0.8,
             vignette: true,
+            hd2d: false,
+            depth_blur: 0.6,
             lamp_glow: 0.6,
             light_pools: 0.5,
             sun_glow: 0.3,
@@ -134,6 +140,11 @@ impl HdConfig {
 
     pub fn grade_strength(&self) -> f32 {
         clamp_or_zero(self.grade, 1.0)
+    }
+
+    /// The HD-2D look's blur strength, 0 to 1; none when the look is off.
+    pub fn hd2d_blur(&self) -> Option<f32> {
+        self.hd2d.then(|| clamp_or_zero(self.depth_blur, 1.0))
     }
 
     pub fn grass_density(&self) -> f32 {
