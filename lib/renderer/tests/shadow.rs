@@ -152,8 +152,8 @@ fn shadow_uniform_size() {
 
 const WORLD_SHADERS: [(&str, &str); 7] = [
     ("terrain", nostalre_renderer::TERRAIN_WGSL),
-    ("model", include_str!("../src/shaders/model.wgsl")),
-    ("model_animated", include_str!("../src/shaders/model_animated.wgsl")),
+    ("model", nostalre_renderer::MODEL_WGSL),
+    ("model_animated", nostalre_renderer::MODEL_ANIMATED_WGSL),
     ("grass", nostalre_renderer::grass::GRASS_WGSL),
     ("gr2_model", include_str!("../src/shaders/gr2_model.wgsl")),
     ("water", include_str!("../src/shaders/water.wgsl")),

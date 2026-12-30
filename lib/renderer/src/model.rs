@@ -11,6 +11,7 @@ use crate::matrix_texture::MatrixTexture;
 use crate::post::glow;
 use crate::rsm_anim;
 use crate::texture::TextureCache;
+use crate::walls::Walls;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -90,6 +91,8 @@ pub struct RswModelRenderers {
     pub lamp_heads: Vec<glam::Vec3>,
     /// Cells under a static model's floor (see `grass::classify::floor_cells`); empty without static models
     pub floor_cells: Vec<bool>,
+    /// The static models' walls, for the third-person camera
+    pub(crate) walls: Walls,
 }
 
 impl ModelRenderer {
@@ -121,6 +124,7 @@ impl ModelRenderer {
                 animated_models: None,
                 lamp_heads: Vec::new(),
                 floor_cells: Vec::new(),
+                walls: Walls::default(),
             };
         }
 
@@ -176,6 +180,7 @@ impl ModelRenderer {
                 animated_models,
                 lamp_heads,
                 floor_cells: Vec::new(),
+                walls: Walls::default(),
             };
         }
         let floor_cells = crate::grass::classify::floor_cells(
@@ -184,6 +189,18 @@ impl ModelRenderer {
                 .chunks_exact(3)
                 .map(|t| [t[0], t[1], t[2]].map(|i| vertices[i as usize].position)),
         );
+
+        // leaves and fences are painted on faces with holes: no walls
+        let solid = batches
+            .iter()
+            .filter(|batch| !texture_cache.has_holes(&batch.texture_name));
+        let walls = Walls::new(solid.flat_map(|batch| {
+            let first = batch.start_index as usize;
+            indices[first..first + batch.index_count as usize]
+                .chunks_exact(3)
+                .map(|t| [t[0], t[1], t[2]].map(|i| vertices[i as usize].position.into()))
+        }));
+        tracing::info!("{} model faces are walls to the camera", walls.len());
 
         let vertex_buffer = create_buffer(
             device,
@@ -221,6 +238,7 @@ impl ModelRenderer {
             animated_models,
             lamp_heads,
             floor_cells,
+            walls,
         }
     }
 
@@ -1437,7 +1455,7 @@ fn create_animated_pipeline(
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("model_animated"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("shaders/model_animated.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::MODEL_ANIMATED_WGSL.into()),
     });
 
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1495,7 +1513,7 @@ fn create_pipeline(
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("model"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("shaders/model.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::MODEL_WGSL.into()),
     });
 
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

@@ -25,10 +25,18 @@ const WALL_TIME: f32 = 0.12;
 const CLEAR_TIME: f32 = 0.3;
 const OUT_RATE: f32 = 3.0;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ground {
+    /// Of the ground or the water on it
+    pub top: f32,
+    /// Black or bare round a room, with nothing in it (`relief`): the eye may be there
+    pub hollow: bool,
+}
+
 /// What the arm can run into
 pub struct Surroundings<'a> {
-    /// The top of the ground or the water at (x, z), none off the map
-    pub ground: &'a dyn Fn(Vec2) -> Option<f32>,
+    /// The ground at (x, z), none off the map
+    pub ground: &'a dyn Fn(Vec2) -> Option<Ground>,
     /// How far from the first point a wall is on the way to the second
     pub wall: &'a dyn Fn(Vec3, Vec3) -> Option<f32>,
 }
@@ -130,30 +138,38 @@ impl Arm {
 /// How long the arm is before the ground, the water or the map's edge
 fn ground_reach(want: Wanted, pitch: f32, around: &Surroundings) -> f32 {
     let way = distance_direction(want.yaw, pitch);
-    let free = |length: f32| {
+    // none where the eye cannot be, else the top of the hollow it is in
+    let look = |length: f32, was_in: Option<f32>| {
         let eye = want.look + way * length;
-        (around.ground)(Vec2::new(eye.x, eye.z)).is_some_and(|top| eye.y <= top - OVER_GROUND)
+        let ground = (around.ground)(Vec2::new(eye.x, eye.z))?;
+        if ground.hollow {
+            return Some((eye.y > ground.top).then_some(ground.top));
+        }
+        // out of the black through its side is into another room, whose wall would be in the way
+        let into_a_room = was_in.is_some_and(|top| eye.y > top);
+        (eye.y <= ground.top - OVER_GROUND && !into_a_room).then_some(None)
     };
     // the first of it is never given up, so what is there does not matter
     let mut length = SHORTEST.min(want.distance);
-    if !free(length) {
+    let Some(mut was_in) = look(length, None) else {
         return length;
-    }
+    };
     while length < want.distance {
         let next = (length + STEP).min(want.distance);
-        if !free(next) {
+        let Some(now_in) = look(next, was_in) else {
             // on to where it is, or a walk would shake the eye by steps
             let (mut near, mut far) = (length, next);
             for _ in 0..6 {
                 let middle = (near + far) / 2.0;
-                if free(middle) {
+                if look(middle, was_in).is_some() {
                     near = middle;
                 } else {
                     far = middle;
                 }
             }
             return near;
-        }
+        };
+        was_in = now_in;
         length = next;
     }
     length
@@ -168,8 +184,9 @@ fn wall_reach(want: Wanted, pitch: f32, around: &Surroundings) -> f32 {
 /// `target` (feet) to `character` whose middle is out of the ground
 pub(crate) fn out_of_ground(target: Vec3, character: Vec3, around: &Surroundings) -> Vec3 {
     let free = |feet: Vec3| {
-        (around.ground)(Vec2::new(feet.x, feet.z))
-            .is_some_and(|top| feet.y - LOOK_HEIGHT <= top - LOOK_HEIGHT / 4.0)
+        (around.ground)(Vec2::new(feet.x, feet.z)).is_some_and(|ground| {
+            ground.hollow || feet.y - LOOK_HEIGHT <= ground.top - LOOK_HEIGHT / 4.0
+        })
     };
     (0..4)
         .map(|n| target.lerp(character, n as f32 / 4.0))
@@ -188,6 +205,10 @@ mod tests {
         distance: 116.0,
     };
     const FRAME: f32 = 1.0 / 60.0;
+
+    fn solid(top: f32) -> Option<Ground> {
+        Some(Ground { top, hollow: false })
+    }
 
     fn no_wall(_: Vec3, _: Vec3) -> Option<f32> {
         None
@@ -215,7 +236,7 @@ mod tests {
                 let arm = settle(
                     want,
                     &Surroundings {
-                        ground: &|_| Some(0.0),
+                        ground: &|_| solid(0.0),
                         wall: &no_wall,
                     },
                 );
@@ -224,7 +245,7 @@ mod tests {
         }
         // and the zoom is followed at once, nothing being in the way
         let around = Surroundings {
-            ground: &|_| Some(0.0),
+            ground: &|_| solid(0.0),
             wall: &no_wall,
         };
         let far = Wanted {
@@ -238,10 +259,10 @@ mod tests {
     #[test]
     fn a_cliff_the_water_and_the_edge_behind_raise_or_shorten_it() {
         // 60 behind the character: a cliff 80 tall, water 20 up, the end of the map
-        let cliff = |at: Vec2| Some(if at.y < 440.0 { -80.0 } else { 0.0 });
-        let water = |at: Vec2| Some(if at.y < 440.0 { -20.0 } else { 0.0 });
-        let edge = |at: Vec2| (at.y >= 440.0).then_some(0.0);
-        let grounds: [&dyn Fn(Vec2) -> Option<f32>; 3] = [&cliff, &water, &edge];
+        let cliff = |at: Vec2| solid(if at.y < 440.0 { -80.0 } else { 0.0 });
+        let water = |at: Vec2| solid(if at.y < 440.0 { -20.0 } else { 0.0 });
+        let edge = |at: Vec2| solid(0.0).filter(|_| at.y >= 440.0);
+        let grounds: [&dyn Fn(Vec2) -> Option<Ground>; 3] = [&cliff, &water, &edge];
         for ground in grounds {
             let around = Surroundings {
                 ground,
@@ -254,11 +275,48 @@ mod tests {
                 };
                 let arm = settle(want, &around);
                 let eye = eye(want, arm);
-                let top = ground(Vec2::new(eye.x, eye.z)).expect("on the map");
+                let top = ground(Vec2::new(eye.x, eye.z)).expect("on the map").top;
                 assert!(eye.y <= top - OVER_GROUND + 0.1, "{eye} over {top}");
                 assert!(arm.length >= 59.0, "{arm:?}");
             }
         }
+    }
+
+    #[test]
+    fn it_goes_into_the_black_behind_a_room_but_not_on_into_the_next() {
+        // black from 40 to 60 behind the character, 80 tall, and lower black or another room behind that
+        let run = |behind: Ground| {
+            let ground = move |at: Vec2| {
+                Some(match at.y {
+                    460.0.. => Ground {
+                        top: 0.0,
+                        hollow: false,
+                    },
+                    440.0.. => Ground {
+                        top: -80.0,
+                        hollow: true,
+                    },
+                    _ => behind,
+                })
+            };
+            let around = Surroundings {
+                ground: &ground,
+                wall: &no_wall,
+            };
+            let arm = settle(WANT, &around);
+            (arm, ground_reach(WANT, WANT.pitch, &around))
+        };
+        let (arm, _) = run(Ground {
+            top: -5.0,
+            hollow: true,
+        });
+        assert_eq!((arm.length, arm.lift), (116.0, 0.0));
+        let (arm, reach) = run(Ground {
+            top: 0.0,
+            hollow: false,
+        });
+        assert!((60.0..65.0).contains(&reach), "{reach}");
+        assert_eq!(arm.lift, 0.0, "it is long enough");
     }
 
     #[test]
@@ -273,7 +331,10 @@ mod tests {
         let ground = |at: Vec2| {
             let cell = (at / 10.0).floor();
             let on_map = cell.min_element() >= 0.0 && cell.max_element() < 100.0;
-            on_map.then(|| tops[cell.y as usize * 100 + cell.x as usize])
+            on_map.then(|| Ground {
+                top: tops[cell.y as usize * 100 + cell.x as usize],
+                hollow: false,
+            })
         };
         let around = Surroundings {
             ground: &ground,
@@ -283,7 +344,7 @@ mod tests {
         for _ in 0..20_000 {
             let at = Vec2::new(random(), random()) * 999.0;
             let want = Wanted {
-                look: Vec3::new(at.x, ground(at).unwrap() - LOOK_HEIGHT, at.y),
+                look: Vec3::new(at.x, ground(at).unwrap().top - LOOK_HEIGHT, at.y),
                 yaw: random() * 6.3,
                 pitch: 0.2 + random() * 0.6,
                 distance: 55.0 + random() * 185.0,
@@ -292,7 +353,7 @@ mod tests {
             let eye = eye(want, next);
             assert!(next.length >= SHORTEST && next.length <= want.distance);
             if next.length > SHORTEST {
-                let top = ground(Vec2::new(eye.x, eye.z)).expect("on the map");
+                let top = ground(Vec2::new(eye.x, eye.z)).expect("on the map").top;
                 assert!(eye.y <= top - OVER_GROUND + 0.01, "{eye} over {top}");
             }
             arm = Some(next);
@@ -307,7 +368,7 @@ mod tests {
         for n in 0..600 {
             let blocked = n % 15 < 3;
             let around = Surroundings {
-                ground: &|_| Some(0.0),
+                ground: &|_| solid(0.0),
                 wall: &|_, _| blocked.then_some(40.0),
             };
             let next = Arm::after(arm, WANT, &around, FRAME);
@@ -323,11 +384,11 @@ mod tests {
     #[test]
     fn a_wall_pulls_it_in_quickly_and_lets_it_out_slowly_at_every_frame_rate() {
         let free = Surroundings {
-            ground: &|_| Some(0.0),
+            ground: &|_| solid(0.0),
             wall: &no_wall,
         };
         let walled = Surroundings {
-            ground: &|_| Some(0.0),
+            ground: &|_| solid(0.0),
             wall: &|_, _| Some(75.0),
         };
         let lengths = |rate: u32| {
@@ -355,7 +416,7 @@ mod tests {
     #[test]
     fn the_late_view_does_not_cut_through_a_rock() {
         let around = Surroundings {
-            ground: &|at| Some(if at.x < 100.0 { -50.0 } else { 0.0 }),
+            ground: &|at| solid(if at.x < 100.0 { -50.0 } else { 0.0 }),
             wall: &no_wall,
         };
         let character = Vec3::new(103.0, 0.0, 0.0);

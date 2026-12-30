@@ -236,8 +236,8 @@ fn light_uniform_glow_offset() {
 fn shaders_declare_glow() {
     for (name, src) in [
         ("terrain", nostalre_renderer::TERRAIN_WGSL),
-        ("model", include_str!("../src/shaders/model.wgsl")),
-        ("model_animated", include_str!("../src/shaders/model_animated.wgsl")),
+        ("model", nostalre_renderer::MODEL_WGSL),
+        ("model_animated", nostalre_renderer::MODEL_ANIMATED_WGSL),
     ] {
         assert!(
             src.contains("shadow_strength: f32,\n    glow_lamp: f32,\n    glow_pools: f32,\n    glow_sun: f32,"),

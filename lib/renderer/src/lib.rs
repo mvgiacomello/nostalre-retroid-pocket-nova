@@ -31,13 +31,24 @@ pub mod sprite_projection;
 pub mod texture;
 pub(crate) mod third_person;
 pub mod ui_renderer;
+mod walls;
 pub mod water;
 
 /// The terrain shader, after the water's waves it draws caustics from and the lamps it shares with grass.
 pub const TERRAIN_WGSL: &str = concat!(
     include_str!("shaders/water_waves.wgsl"),
     include_str!("shaders/scene_lamps.wgsl"),
+    include_str!("shaders/cut_away.wgsl"),
     include_str!("shaders/terrain.wgsl")
+);
+/// The map models' shaders, after what they are cut away by.
+pub const MODEL_WGSL: &str = concat!(
+    include_str!("shaders/cut_away.wgsl"),
+    include_str!("shaders/model.wgsl")
+);
+pub const MODEL_ANIMATED_WGSL: &str = concat!(
+    include_str!("shaders/cut_away.wgsl"),
+    include_str!("shaders/model_animated.wgsl")
 );
 /// The HD water shader, after its waves.
 pub const WATER_HD_WGSL: &str = concat!(
@@ -236,6 +247,7 @@ pub struct Renderer {
     map_sun: day_cycle::SunAngles,
     /// What the third-person camera stays over; none until a map says
     relief: Option<relief::Relief>,
+    walls: walls::Walls,
     /// Where in the hour the wall clock is (0 to 1), and a `/sky` preview over it
     clock_phase: f32,
     sky_preview: Option<f32>,
@@ -577,6 +589,7 @@ impl Renderer {
             night: 0.0,
             server_night: false,
             relief: None,
+            walls: walls::Walls::default(),
             map_sun: day_cycle::SunAngles {
                 longitude: 0.0,
                 latitude: 0.0,
@@ -800,19 +813,24 @@ impl Renderer {
     /// The map's surface, for the third-person camera
     pub fn set_relief(&mut self, gnd: &GndFile, rsw: &RswFile, gat: Option<&nostalre_formats::gat::GatFile>) {
         let water = map_water(&rsw.water, gnd);
-        self.relief = Some(relief::Relief::new(gnd, water.as_ref(), gat));
+        let black = |texture: &String| self.texture_cache.is_black(&nostalre_resources::texture::named(texture));
+        let black: Vec<bool> = gnd.textures.iter().map(black).collect();
+        self.relief = Some(relief::Relief::new(gnd, water.as_ref(), gat, &black));
     }
 
-    /// Once a frame, after the camera moved: the third-person eye stays out of the ground and on the map
+    /// Once a frame, after the camera moved: the third-person eye stays out of the ground and the walls and on the map,
+    /// and the black round a room goes from in front of the player
     pub fn keep_camera_clear(&mut self, seconds: f32) {
         let Some(relief) = &self.relief else {
             return;
         };
         let around = camera_arm::Surroundings {
             ground: &|at| relief.at(at),
-            wall: &|_, _| None,
+            wall: &|from, to| self.walls.between(from, to),
         };
         self.camera.keep_clear(&around, seconds);
+        let hidden = relief.hides(self.camera.player(), self.camera.eye());
+        self.camera.uncover(hidden, seconds);
     }
 
     /// Whether the current map is indoors (no HD night, clouds or torch there).
@@ -1194,6 +1212,7 @@ impl Renderer {
         self.model_renderer = props.static_models;
         self.animated_model_renderer = props.animated_models;
         self.model_floor_cells = props.floor_cells;
+        self.walls = props.walls;
         self.lamp_lights = props.lamp_heads.into_iter().map(scene_light::lamp_light).collect();
         tracing::info!("{} lamp models light the night", self.lamp_lights.len());
         self.point_light_center = None;
@@ -1989,11 +2008,8 @@ mod tests {
         let shaders: [(&str, &str); 16] = [
             ("sprite", SPRITE_SHADER_SRC),
             ("terrain", TERRAIN_WGSL),
-            ("model", include_str!("shaders/model.wgsl")),
-            (
-                "model_animated",
-                include_str!("shaders/model_animated.wgsl"),
-            ),
+            ("model", MODEL_WGSL),
+            ("model_animated", MODEL_ANIMATED_WGSL),
             ("gr2_model", include_str!("shaders/gr2_model.wgsl")),
             ("water", include_str!("shaders/water.wgsl")),
             ("water_hd", WATER_HD_WGSL),

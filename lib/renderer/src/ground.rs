@@ -13,7 +13,13 @@ pub struct GroundVertex {
     pub tex_coord: [f32; 2],
     pub lightmap_coord: [f32; 2],
     pub color: [f32; 4],
+    /// What may go from in front of the player (terrain.wgsl): `BLACK`, `WALL`, or 0
+    pub part: f32,
 }
+
+/// Black, as map makers cover the rock round a room
+const BLACK: f32 = 1.0;
+const WALL: f32 = 2.0;
 
 impl GroundVertex {
     pub const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
@@ -25,6 +31,7 @@ impl GroundVertex {
             2 => Float32x2,
             3 => Float32x2,
             4 => Float32x4,
+            5 => Float32,
         ],
     };
 }
@@ -90,7 +97,7 @@ impl GroundRenderer {
         );
 
         let atlas_dim = lightmap_atlas_dim(gnd.lightmaps.len());
-        let (vertices, indices, batches) = build_mesh(gnd, atlas_dim);
+        let (vertices, indices, batches) = build_mesh(gnd, atlas_dim, |texture| texture_cache.is_black(texture));
 
         let vertex_buffer = create_buffer(
             device,
@@ -186,7 +193,7 @@ impl GroundRenderer {
     }
 }
 
-fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Vec<DrawBatch>) {
+fn build_mesh(gnd: &GndFile, atlas_dim: u32, is_black: impl Fn(&str) -> bool) -> (Vec<GroundVertex>, Vec<u32>, Vec<DrawBatch>) {
     let mut texture_quads: std::collections::HashMap<
         (String, bool),
         (Vec<GroundVertex>, Vec<u32>),
@@ -230,6 +237,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[0], surface.tex_v[0]],
                         lightmap_coord: lm_uvs[0],
                         color: colors[0],
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[1],
@@ -237,6 +245,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[1], surface.tex_v[1]],
                         lightmap_coord: lm_uvs[1],
                         color: colors[1],
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[2],
@@ -244,6 +253,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[2], surface.tex_v[2]],
                         lightmap_coord: lm_uvs[2],
                         color: colors[2],
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[3],
@@ -251,6 +261,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[3], surface.tex_v[3]],
                         lightmap_coord: lm_uvs[3],
                         color: colors[3],
+                        part: 0.0,
                     },
                 ];
 
@@ -296,6 +307,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[0], surface.tex_v[0]],
                         lightmap_coord: lm_uvs[0],
                         color: color_west,
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[1],
@@ -303,6 +315,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[1], surface.tex_v[1]],
                         lightmap_coord: lm_uvs[1],
                         color: color_east,
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[2],
@@ -310,6 +323,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[2], surface.tex_v[2]],
                         lightmap_coord: lm_uvs[2],
                         color: color_west,
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[3],
@@ -317,6 +331,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[3], surface.tex_v[3]],
                         lightmap_coord: lm_uvs[3],
                         color: color_east,
+                        part: 0.0,
                     },
                 ];
 
@@ -362,6 +377,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[0], surface.tex_v[0]],
                         lightmap_coord: lm_uvs[0],
                         color: color_south,
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[1],
@@ -369,6 +385,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[1], surface.tex_v[1]],
                         lightmap_coord: lm_uvs[1],
                         color: color_north,
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[2],
@@ -376,6 +393,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[2], surface.tex_v[2]],
                         lightmap_coord: lm_uvs[2],
                         color: color_south,
+                        part: 0.0,
                     },
                     GroundVertex {
                         position: positions[3],
@@ -383,6 +401,7 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
                         tex_coord: [surface.tex_u[3], surface.tex_v[3]],
                         lightmap_coord: lm_uvs[3],
                         color: color_north,
+                        part: 0.0,
                     },
                 ];
 
@@ -407,7 +426,15 @@ fn build_mesh(gnd: &GndFile, atlas_dim: u32) -> (Vec<GroundVertex>, Vec<u32>, Ve
     let mut all_indices = Vec::new();
     let mut batches = Vec::new();
 
-    for ((tex_name, top), (verts, idxs)) in texture_quads {
+    for ((tex_name, top), (mut verts, idxs)) in texture_quads {
+        let part = match top {
+            _ if is_black(&tex_name) => BLACK,
+            true => 0.0,
+            false => WALL,
+        };
+        for vert in &mut verts {
+            vert.part = part;
+        }
         let vertex_offset = all_vertices.len() as u32;
         let start_index = all_indices.len() as u32;
         all_vertices.extend_from_slice(&verts);
@@ -926,7 +953,7 @@ mod tests {
             }
         }
 
-        let (vertices, _, _) = build_mesh(&gnd, 1);
+        let (vertices, _, _) = build_mesh(&gnd, 1, |_| false);
         let uv = |i: usize| vertices[i].lightmap_coord;
         // Cell 0's trailing edge and cell 1's leading edge land on the same
         // texel centre, so the sampled value matches across the boundary.
@@ -936,6 +963,51 @@ mod tests {
         assert_eq!(uv(5)[0], 14.5 / 15.0);
         assert_eq!(uv(0)[1], 0.5 / 8.0);
         assert_eq!(uv(3)[1], 7.5 / 8.0);
+    }
+
+    #[test]
+    fn black_and_walls_are_told_from_the_floor() {
+        let surface = |texture_id: i16| GndSurface {
+            tex_u: [0.0; 4],
+            tex_v: [0.0; 4],
+            texture_id,
+            lightmap_id: -1,
+            color_bgra: [255; 4],
+        };
+        // a floor and, behind a wall, 30 higher black
+        let cell = |height: f32, surface_up: i32, surface_east: i32| GndCell {
+            height_sw: height,
+            height_se: height,
+            height_nw: height,
+            height_ne: height,
+            surface_up,
+            surface_south: -1,
+            surface_east,
+        };
+        let gnd = GndFile {
+            water: None,
+            version: (1, 7),
+            width: 2,
+            height: 1,
+            zoom: 10.0,
+            textures: ["floor.bmp", "BLACK.BMP", "wall.bmp"].map(String::from).into(),
+            lightmaps: Vec::new(),
+            surfaces: vec![surface(0), surface(1), surface(2)],
+            cells: vec![cell(0.0, 0, 2), cell(-30.0, 1, -1)],
+        };
+        let (vertices, _, _) = build_mesh(&gnd, 1, |texture| texture.ends_with("BLACK.BMP"));
+        assert_eq!(vertices.len(), 12);
+        for vert in vertices {
+            let wall = vert.normal[1] == 0.0;
+            let want = match (wall, vert.position[1] == 0.0) {
+                (true, _) => WALL,
+                (false, true) => 0.0,
+                (false, false) => BLACK,
+            };
+            assert_eq!(vert.part, want, "{:?}", vert.position);
+            // terrain.wgsl tells its back by this: the front looks to the lower side
+            assert!(!wall || vert.normal[0] < 0.0);
+        }
     }
 
     #[test]
@@ -969,7 +1041,7 @@ mod tests {
                 .collect(),
         };
 
-        let (vertices, _, _) = build_mesh(&gnd, 1);
+        let (vertices, _, _) = build_mesh(&gnd, 1, |_| false);
         let color = |cell: usize, k: usize| vertices[cell * 4 + k].color;
         let black = [0.0, 0.0, 0.0, 1.0];
         let white = [1.0, 1.0, 1.0, 1.0];
@@ -1030,7 +1102,7 @@ mod tests {
     fn equal_shared_corner_height_averages_the_normal_in_both_quads() {
         // Flat cell next to one sloping down along x, meeting at height 0.
         let gnd = gnd_two_cells([0.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, -1.0]);
-        let (vertices, _, _) = build_mesh(&gnd, 1);
+        let (vertices, _, _) = build_mesh(&gnd, 1, |_| false);
 
         let flat_sw = vertices[0].normal;
         let flat_se = vertices[1].normal;
@@ -1050,7 +1122,7 @@ mod tests {
     fn height_step_leaves_each_quad_its_own_face_normal() {
         // Same slope, but dropped so no corner height matches the flat cell.
         let gnd = gnd_two_cells([0.0, 0.0, 0.0, 0.0], [-0.5, -1.5, -0.5, -1.5]);
-        let (vertices, _, _) = build_mesh(&gnd, 1);
+        let (vertices, _, _) = build_mesh(&gnd, 1, |_| false);
 
         let flat_se = vertices[1].normal;
         let slope_sw = vertices[4].normal;
@@ -1103,7 +1175,7 @@ mod tests {
             ],
         };
 
-        let (vertices, _, _) = build_mesh(&gnd, 1);
+        let (vertices, _, _) = build_mesh(&gnd, 1, |_| false);
         assert_eq!(vertices.len(), 4);
         let at = |u: f32, v: f32| {
             vertices

@@ -3,6 +3,7 @@ struct CameraUniforms {
     view: mat4x4<f32>,
     proj: mat4x4<f32>,
     eye_pos: vec4<f32>,
+    cut: CutAway,
 };
 
 struct LightUniforms {
@@ -245,6 +246,7 @@ struct VertexInput {
     @location(2) tex_coord: vec2<f32>,
     @location(3) lightmap_coord: vec2<f32>,
     @location(4) color: vec4<f32>,
+    @location(5) part: f32,
 };
 
 struct VertexOutput {
@@ -255,6 +257,7 @@ struct VertexOutput {
     @location(3) color: vec4<f32>,
     @location(4) world_position: vec3<f32>,
     @location(5) view_pos: vec3<f32>,
+    @location(6) @interpolate(flat) part: f32,
 };
 
 @vertex
@@ -268,6 +271,7 @@ fn vs_main(in: VertexInput) -> VertexOutput {
     out.world_position = in.position;
     let view_pos = camera.view * vec4<f32>(in.position, 1.0);
     out.view_pos = view_pos.xyz;
+    out.part = in.part;
     return out;
 }
 
@@ -278,6 +282,12 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     // It seems map makers fill the void around a map with cells whose UVs point at a
     // colour-keyed patch, so a cell that keys out must leave the background.
     if tex_color.a < 0.81 {
+        discard;
+    }
+    // ground.rs, `part`: black, or a wall seen from inside the rock it belongs to
+    let behind = dot(in.normal, in.world_position - camera.eye_pos.xyz) > 0.0;
+    let is_black = in.part == 1.0 || (in.part == 2.0 && behind);
+    if cut_away(in.world_position, in.clip_position.xy, is_black) {
         discard;
     }
 

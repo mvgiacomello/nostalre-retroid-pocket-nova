@@ -17,6 +17,9 @@ pub struct TextureCache {
     /// Ground textures, sampled without wrapping. A cell maps the whole texture,
     /// so a repeating sampler blends the far edge in at every cell boundary.
     ground: HashMap<String, wgpu::BindGroup>,
+    /// Of the map's textures, by name: all black, and with holes (keyed out texels)
+    black: HashSet<String>,
+    holed: HashSet<String>,
 }
 
 impl TextureCache {
@@ -46,6 +49,8 @@ impl TextureCache {
         Self {
             textures: HashMap::new(),
             sizes: HashMap::new(),
+            black: HashSet::new(),
+            holed: HashSet::new(),
             bind_group_layout,
             filter_world: true,
             world_textures: Vec::new(),
@@ -97,6 +102,28 @@ impl TextureCache {
             self.sizes.remove(name);
         }
         self.ground.clear();
+        self.black.clear();
+        self.holed.clear();
+    }
+
+    fn note_look(&mut self, name: &str, img: &image::RgbaImage) {
+        let (black, holed) = look(img);
+        if black {
+            self.black.insert(name.to_string());
+        }
+        if holed {
+            self.holed.insert(name.to_string());
+        }
+    }
+
+    /// A loaded map texture without a texel that shows: map makers cover the rock round a room with it
+    pub fn is_black(&self, name: &str) -> bool {
+        self.black.contains(name)
+    }
+
+    /// A loaded map texture that is seen through in places: leaves, a fence
+    pub fn has_holes(&self, name: &str) -> bool {
+        self.holed.contains(name)
     }
 
     /// How many map textures are held (ground plus world): for tests and the log.
@@ -169,6 +196,7 @@ impl TextureCache {
                 create_texture_bind_group(device, queue, &img, &self.bind_group_layout, name)
             };
             if !dpi_upscale {
+                self.note_look(name, &img);
                 self.world_textures.push(name.to_string());
             }
             self.textures.insert(name.to_string(), bind_group);
@@ -187,6 +215,7 @@ impl TextureCache {
         if !self.ground.contains_key(name) {
             let mut img = decode_texture(name, grf)?;
             apply_magenta_transparency(&mut img);
+            self.note_look(name, &img);
             let bind_group = if self.filter_world {
                 create_world_texture_bind_group(
                     device,
@@ -274,6 +303,23 @@ mod emblem_tests {
             .write_to(&mut out, image::ImageFormat::Bmp)
             .unwrap();
         out.into_inner()
+    }
+
+    #[test]
+    fn black_textures_and_ones_with_holes_are_known() {
+        let of = |f: fn(u32) -> [u8; 4]| {
+            super::look(&image::RgbaImage::from_fn(8, 8, |x, y| {
+                image::Rgba(f(y * 8 + x))
+            }))
+        };
+        assert_eq!(of(|_| [0, 0, 0, 255]), (true, false));
+        // kRO's sgid2-side2.bmp
+        assert_eq!(of(|n| [(n % 9) as u8, 0, 0, 255]), (true, false));
+        assert_eq!(of(|n| [(n == 5) as u8 * 90, 0, 0, 255]), (false, false));
+        // leaves, and one stray keyed texel; all keyed out draws nothing, so it is not black
+        assert_eq!(of(|n| [0, 90, 0, (n % 2) as u8 * 255]), (false, true));
+        assert_eq!(of(|n| [0, 90, 0, (n > 0) as u8 * 255]), (false, false));
+        assert_eq!(of(|_| [0; 4]), (false, true));
     }
 
     #[test]
@@ -383,6 +429,16 @@ pub fn optional_picture(name: &str, grf: &GrfArchive) -> Option<image::RgbaImage
             None
         }
     }
+}
+
+/// Whether a texture is all black, and whether more than a twentieth of it is keyed out
+fn look(img: &image::RgbaImage) -> (bool, bool) {
+    // kRO's nearly black ones reach 8
+    const BLACK: u8 = 10;
+    let holes = img.pixels().filter(|p| p[3] < 128).count();
+    let shows = |p: &image::Rgba<u8>| p[3] < 128 || p.0[..3].iter().any(|&c| c > BLACK);
+    let texels = img.pixels().len();
+    (texels > 0 && !img.pixels().any(shows), holes * 20 > texels)
 }
 
 /// The texture's average colour (0 to 1) over its opaque texels, as stored (gamma encoded).

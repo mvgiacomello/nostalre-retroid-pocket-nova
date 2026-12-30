@@ -24,6 +24,8 @@ pub struct Camera {
     pub third_person: bool,
     /// The third-person eye where something is in its way; `distance` and `pitch` stay the player's
     arm: Option<Arm>,
+    /// How far the black round a room is taken away from in front of the player, 0 to 1
+    uncovered: f32,
     /// Time not stepped yet, when frames come faster than the steps
     pending: f32,
 }
@@ -47,6 +49,7 @@ impl Default for Camera {
             eye_floor: None,
             third_person: false,
             arm: None,
+            uncovered: 0.0,
             pending: 0.0,
         }
     }
@@ -98,6 +101,8 @@ const EASE: f32 = 0.1;
 /// A gap under these is closed at once, so the view settles
 const ANGLE_SNAP_DEG: f32 = 0.06;
 const DISTANCE_SNAP: f32 = 0.04;
+/// Seconds the black in front of the player takes to go
+const UNCOVER_TIME: f32 = 0.2;
 const TARGET_BIG: f32 = 5.0;
 const TARGET_SMALL: f32 = 0.08;
 const TARGET_BIG_DIVISOR: f32 = 9.0;
@@ -567,6 +572,21 @@ impl Camera {
         ease(error_deg, ANGLE_SNAP_DEG, steps)
     }
 
+    /// The player's feet, which `target` follows
+    pub fn player(&self) -> glam::Vec3 {
+        self.dest_target
+    }
+
+    /// `hidden`: black is between the player and the eye. It goes, and comes back, in a moment
+    pub fn uncover(&mut self, hidden: bool, seconds: f32) {
+        let step = seconds / UNCOVER_TIME;
+        self.uncovered = if hidden && self.third_person {
+            (self.uncovered + step).min(1.0)
+        } else {
+            (self.uncovered - step).max(0.0)
+        };
+    }
+
     /// The point the view turns around: the feet, or in third person the character's middle. `target` stays at the feet,
     /// where shadows, lamps and grass want it
     fn look_point(&self) -> glam::Vec3 {
@@ -725,6 +745,35 @@ impl Camera {
     }
 }
 
+/// What the map's shaders leave out in front of the player (`cut_away.wgsl`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct CutAway {
+    pub feet: [f32; 4],
+    /// Half width and half height round the body's middle, and how far it is gone: of the black round a room
+    pub black: [f32; 4],
+    /// Of everything else, in third person only
+    pub rest: [f32; 4],
+}
+
+impl CutAway {
+    fn from_camera(camera: &Camera) -> Self {
+        let [x, y, z] = camera.player().to_array();
+        let rest = if camera.third_person { 1.0 } else { 0.0 };
+        Self {
+            feet: [x, y, z, 0.0],
+            // wider than the picture at the player: a room is seen whole
+            black: [
+                camera.distance,
+                camera.distance * 0.75,
+                camera.uncovered,
+                0.0,
+            ],
+            rest: [10.0, 12.0, rest, 0.0],
+        }
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct CameraUniform {
@@ -732,6 +781,7 @@ pub struct CameraUniform {
     pub view: [[f32; 4]; 4],
     pub proj: [[f32; 4]; 4],
     pub eye_pos: [f32; 4],
+    pub cut: CutAway,
 }
 
 impl CameraUniform {
@@ -742,6 +792,7 @@ impl CameraUniform {
             view: camera.view_matrix().to_cols_array_2d(),
             proj: camera.projection_matrix().to_cols_array_2d(),
             eye_pos: [eye.x, eye.y, eye.z, 1.0],
+            cut: CutAway::from_camera(camera),
         }
     }
 }
@@ -749,6 +800,7 @@ impl CameraUniform {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_arm::Ground;
 
     #[test]
     fn camera_eye_at_default_is_above_and_behind_target() {
@@ -1344,7 +1396,12 @@ mod tests {
         let own = camera.saved_view();
         camera.keep_clear(
             &Surroundings {
-                ground: &|at| Some(if at.y < -30.0 { -200.0 } else { 0.0 }),
+                ground: &|at| {
+                    Some(Ground {
+                        top: if at.y < -30.0 { -200.0 } else { 0.0 },
+                        hollow: false,
+                    })
+                },
                 wall: &|_, _| None,
             },
             1.0 / 60.0,
@@ -1358,6 +1415,23 @@ mod tests {
         camera.set_view(false, SavedCameraView::default());
         assert_eq!(camera.eye().y, camera.eye_unclamped().y);
         assert_eq!(camera.classic_distance(300.0), 300.0);
+    }
+
+    #[test]
+    fn only_the_third_person_view_is_cut_free() {
+        let mut camera = Camera::default();
+        camera.set_target(3.0, -4.0, 5.0);
+        let cut = CameraUniform::from_camera(&camera).cut;
+        assert_eq!((cut.black[2], cut.rest[2]), (0.0, 0.0));
+
+        camera.set_view(true, SavedCameraView::third_person());
+        camera.uncover(true, UNCOVER_TIME / 2.0);
+        let cut = CameraUniform::from_camera(&camera).cut;
+        // round the player, not round the view that follows
+        assert_eq!(cut.feet, [3.0, -4.0, 5.0, 0.0]);
+        assert_eq!((cut.black[2], cut.rest[2]), (0.5, 1.0));
+        camera.uncover(false, UNCOVER_TIME);
+        assert_eq!(CameraUniform::from_camera(&camera).cut.black[2], 0.0);
     }
 
     #[test]
