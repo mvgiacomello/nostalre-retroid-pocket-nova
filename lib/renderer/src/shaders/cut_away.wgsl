@@ -15,6 +15,23 @@ const CUT_REST_FROM: f32 = 3.0;
 // a floor or a step at the feet hides nothing
 const CUT_OVER_FEET: f32 = 1.5;
 
+// what the eye all but touches: a tree's crown, a roof under it. Out in full within the first, whole from the second
+const CUT_NEAR: vec2<f32> = vec2<f32>(30.0, 45.0);
+
+// Bayer 4x4
+fn cut_dither(pixel: vec2<f32>, gone: f32) -> bool {
+    let p = vec2<u32>(pixel) % 4u;
+    let q = p.x ^ p.y;
+    let order = ((q & 1u) << 3u) | ((p.y & 1u) << 2u) | (q & 2u) | ((p.y & 2u) >> 1u);
+    return (f32(order) + 0.5) / 16.0 < gone;
+}
+
+// models only: there is ground behind them, but nothing behind the ground
+fn cut_near(world: vec3<f32>, pixel: vec2<f32>) -> bool {
+    let away = distance(world, camera.eye_pos.xyz);
+    return cut_dither(pixel, camera.cut.rest.z * (1.0 - smoothstep(CUT_NEAR.x, CUT_NEAR.y, away)));
+}
+
 fn cut_away(world: vec3<f32>, pixel: vec2<f32>, is_black: bool) -> bool {
     let cut = camera.cut;
     let window = select(cut.rest, cut.black, is_black);
@@ -41,9 +58,5 @@ fn cut_away(world: vec3<f32>, pixel: vec2<f32>, is_black: bool) -> bool {
         let over = dot(up, from_eye) * far / max(dot(ahead, from_eye), 1e-4) - dot(up, feet);
         gone *= smoothstep(-2.0, 1.0, over) * step(CUT_OVER_FEET, -to.y);
     }
-    // Bayer 4x4
-    let p = vec2<u32>(pixel) % 4u;
-    let q = p.x ^ p.y;
-    let order = ((q & 1u) << 3u) | ((p.y & 1u) << 2u) | (q & 2u) | ((p.y & 2u) >> 1u);
-    return (f32(order) + 0.5) / 16.0 < gone;
+    return cut_dither(pixel, gone);
 }

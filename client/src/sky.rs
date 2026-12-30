@@ -7,7 +7,9 @@ use nostalre_game::data_table::{map_cloud_table, map_position_table::MapPosition
 use nostalre_renderer::wgpu;
 
 const DAY_SKY: [f32; 3] = [0.62, 0.75, 0.88];
-/// How much darker that is at night
+/// How much of a map's fog colour is in its sky: many are strong, Prontera's fields have a bright green
+const FOG_IN_SKY: f32 = 0.35;
+/// How much darker the sky is at night
 const NIGHT_DARKENS: f32 = 0.85;
 /// The night fades in; the sky follows it in steps of this
 const NIGHT_STEP: f32 = 0.02;
@@ -50,17 +52,20 @@ impl MapSky {
         if !(third_person && self.open) {
             return (self.background.unwrap_or_default(), fog);
         }
-        let sky = self
-            .background
-            .or(fog.map(|fog| fog.color))
-            .unwrap_or_else(|| DAY_SKY.map(|c| c * (1.0 - NIGHT_DARKENS * self.night)));
-        let far_fog = FogEntry {
-            near: FAR_FOG.0,
-            far: FAR_FOG.1,
+        let haze = |fog: FogEntry| {
+            std::array::from_fn(|i| DAY_SKY[i] + (fog.color[i] - DAY_SKY[i]) * FOG_IN_SKY)
+        };
+        let sky = self.background.or(fog.map(haze)).unwrap_or(DAY_SKY);
+        let sky = sky.map(|c| c * (1.0 - NIGHT_DARKENS * self.night));
+        let (near, far) = fog.map_or(FAR_FOG, |fog| (fog.near, fog.far));
+        // of the sky's colour, so the end of the map is not seen
+        let fog = fog_on.then_some(FogEntry {
+            near,
+            far,
             color: sky,
             factor: 1.0,
-        };
-        (sky, fog.or(fog_on.then_some(far_fog)))
+        });
+        (sky, fog)
     }
 
     /// Whether the night has moved on enough to show
@@ -133,7 +138,6 @@ mod tests {
             let sky = sky(map, indoor, None);
             let (color, fog) = sky.shown(true, true);
             assert_eq!(color, if blue { DAY_SKY } else { BLACK }, "{map}");
-            // fog of the same colour, so the map's end is not seen
             assert_eq!(fog.map(|fog| fog.color), blue.then_some(color), "{map}");
             // the classic view is kRO's again
             let (color, fog) = sky.shown(false, true);
@@ -142,13 +146,18 @@ mod tests {
     }
 
     #[test]
-    fn the_maps_own_colour_and_fog_come_first() {
+    fn the_maps_own_colour_and_fog_are_kept() {
         let field = sky("prt_fild08", false, Some(green_fog()));
         let (color, fog) = field.shown(true, true);
-        assert_eq!(color, green_fog().color);
-        assert_eq!(fog.map(|fog| (fog.near, fog.far)), Some((0.1, 0.9)));
+        // greener than others, but still a sky
+        assert!(color[1] > DAY_SKY[1] && color[2] > color[0] && color != green_fog().color);
+        assert_eq!(
+            fog.map(|fog| (fog.near, fog.far, fog.color)),
+            Some((0.1, 0.9, color))
+        );
         let (color, fog) = field.shown(false, true);
-        assert!(color == BLACK && fog.is_some_and(|fog| fog.near == 0.1));
+        assert_eq!(color, BLACK);
+        assert_eq!(fog.map(|fog| fog.color), Some(green_fog().color));
 
         let yuno = sky("yuno", false, None);
         let own = map_cloud_table::map_background_color("yuno").unwrap();
@@ -174,5 +183,11 @@ mod tests {
         let (color, fog) = field.shown(true, true);
         assert!(color[2] < 0.15 && color[2] > 0.1);
         assert_eq!(fog.map(|fog| fog.color), Some(color));
+
+        let mut yuno = sky("yuno", false, None);
+        let (own, _) = yuno.shown(false, true);
+        yuno.follow(1.0);
+        assert!(yuno.shown(true, true).0[2] < 0.2);
+        assert_eq!(yuno.shown(false, true).0, own);
     }
 }
