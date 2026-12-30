@@ -23,7 +23,7 @@ use nostalre_ui_component::game::inventory_window::INV_WINDOW_ID;
 use nostalre_ui_component::game::levelup_notification_window::LevelUpClick;
 use nostalre_ui_component::game::minimap_window::{MarkerType, MinimapMarker, quest_marker_color};
 use nostalre_ui_component::game::refine_window::REFINE_WINDOW_ID;
-use nostalre_ui_component::hud::{self, CastInfo, Place, TargetInfo, Unit};
+use nostalre_ui_component::hud::{self, AnnouncePlace, CastInfo, Place, TargetInfo, Unit};
 use nostalre_ui_component::{BuildCtx, InGameWindow, Window};
 use std::collections::HashMap;
 
@@ -451,7 +451,9 @@ pub fn build_in_game_ui(
     );
 
     drop(ctx);
-    update_broadcast_overlays(game, ui, full_page || windows.menu.is_open());
+    let place = placement.map(|p| p.announce);
+    let held = full_page || windows.menu.is_open();
+    windows.item_pickup_notification.under = update_broadcast_overlays(game, ui, held, place);
 
     if ui.hovered_window().is_some() {
         ui.ctx.scroll_delta = 0.0;
@@ -668,8 +670,13 @@ fn storage_moves(windows: &mut Windows, character: &mut Character, events: &mut 
 }
 
 /// The server's announcements and the map's title, over everything but the menu: `held` until it closes, they lose
-/// none of their time
-fn update_broadcast_overlays(game: &mut GameState, ui: &mut UiFrame, held: bool) {
+/// none of their time. In the frameless HUD they have `place`; returns the y under them there
+fn update_broadcast_overlays(
+    game: &mut GameState,
+    ui: &mut UiFrame,
+    held: bool,
+    place: Option<AnnouncePlace>,
+) -> Option<f32> {
     let now = ui.elapsed_secs;
     let dt = game
         .broadcast
@@ -677,15 +684,49 @@ fn update_broadcast_overlays(game: &mut GameState, ui: &mut UiFrame, held: bool)
         .map_or(0.0, |last| (now - last).clamp(0.0, 0.1));
     game.broadcast.broadcast_last_elapsed = Some(now);
     if held {
-        return;
+        return None;
     }
 
     game.broadcast.poptip.tick(dt);
     game.broadcast.notice.tick(dt);
+    if let Some(place) = place {
+        let under = announce(game, ui, place, dt);
+        update_map_title(game, ui, dt);
+        return under;
+    }
     draw_broadcast_poptip(game, ui);
     draw_notice_window(game, ui);
     update_map_title(game, ui, dt);
     update_broadcast_banner(game, ui, dt);
+    None
+}
+
+/// The announcements in the frameless HUD's place for them; returns the y under them, when there are any
+fn announce(
+    game: &mut GameState,
+    ui: &mut UiFrame,
+    mut place: AnnouncePlace,
+    dt: f32,
+) -> Option<f32> {
+    use nostalre_game::banner::HALF_WIDTH_MAX;
+    let top = place.top;
+    if let Some((text, color)) = game.broadcast.notice.current() {
+        place.say(ui, text, color, 1.0);
+    }
+    let banner = &mut game.broadcast.banner;
+    banner.tick(dt);
+    if let Some(render) = banner.render() {
+        let full = 2.0 * HALF_WIDTH_MAX;
+        let bar = (full, 2.0 * render.half_width / full);
+        let shorter = place.run(ui, render.text, bar, render.text_offset_x);
+        if banner.current_scrolled_off(ui.atlas.measure_text(render.text) - shorter) {
+            banner.advance();
+        }
+    }
+    for (text, alpha) in game.broadcast.poptip.iter() {
+        place.say(ui, text, hud::style::TEXT, alpha);
+    }
+    (place.top > top).then_some(place.top)
 }
 
 /// The map's title on entering it, laid out as kRO's 0x9285e0/0x929ab0 lay it: the banner (every
@@ -1138,6 +1179,37 @@ mod tests {
         assert!(!shown(&mut windows));
         windows.menu.close();
         assert!(shown(&mut windows));
+    }
+
+    /// A long announcement ran over the party and the minimap; kRO's layout keeps kRO's box
+    #[test]
+    fn an_announcement_stands_between_the_party_and_the_minimap() {
+        use nostalre_game::display::HudLayout;
+        let tip = "[Tip] You can move to the next save point with the Kafra Employee's teleport service, \
+                   and come back the same way for a small fee.";
+        let mut ink = |layout: HudLayout| {
+            let (mut game, mut windows, mut state) =
+                (GameState::new(), Windows::new(), StateCache::new());
+            windows.hud.layout = layout;
+            game.broadcast.notice.show(tip.into(), INK);
+            let mut ctx = UiContext::new(853.0, 640.0);
+            ctx.pad_labels = true;
+            let mut ui = test_frame(&mut ctx, &mut state);
+            build_in_game_ui(&mut game, &mut windows, &mut ui, &|_| None, &[]);
+            let xs = ui
+                .draw_calls
+                .iter()
+                .flat_map(|c| c.vertices.iter())
+                .filter(|v| v.color == INK)
+                .map(|v| v.position[0]);
+            let ends = xs.fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
+            (ends, windows.minimap_window.round)
+        };
+        let ((left, right), minimap) = ink(HudLayout::Modern);
+        assert!(left >= 286.0, "the party ends there: {left}");
+        assert!(right <= minimap.unwrap().x, "{right}");
+        let ((left, right), _) = ink(HudLayout::Classic);
+        assert!(right - left > 400.0, "one line: {left} to {right}");
     }
 
     /// The storage's page has the bag beside it: kRO's inventory window does not peek out behind it

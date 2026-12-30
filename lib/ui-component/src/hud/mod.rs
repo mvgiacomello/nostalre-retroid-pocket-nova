@@ -1,5 +1,6 @@
 //! The frameless HUD (`docs/nostalre-hud.md`): text and bars straight on the world, laid out as FF14
 //! places things. `HudLayout::Classic` keeps kRO's windows instead.
+mod announce;
 mod camera;
 mod corner;
 #[cfg(test)]
@@ -14,6 +15,7 @@ mod wheel;
 use crate::BuildCtx;
 use crate::game::chat_window::LEAST_H;
 use crate::game::hotkey_bar::{DOCK_W, HotkeyDock};
+pub use announce::AnnouncePlace;
 pub use camera::{AutoFightPill, CameraReadout};
 use nostalre_game::data_table::DataTable;
 pub use nostalre_game::display::HudLayout;
@@ -141,6 +143,8 @@ pub struct HudPlacement {
     pub party: Option<Rect>,
     /// The middle and the bottom of the "up" buttons (status and skill points to spend)
     pub up: (f32, f32),
+    /// The top of the screen between the party and the minimap: the server's announcements
+    pub announce: AnnouncePlace,
 }
 
 #[derive(Debug, Default)]
@@ -258,7 +262,17 @@ impl Hud {
             beside: (beside, plate.unwrap_or(0.0) + CHAT_GAP),
             beside_w: minimap.x - touch::BESIDE_MINIMAP - beside,
         };
-        party::attackers(ui, &self.input.attackers, place);
+        let under_attackers = party::attackers(ui, &self.input.attackers, place);
+        let beside_map = if touch {
+            touch::BESIDE_MINIMAP
+        } else {
+            CHAT_GAP
+        };
+        let announce = AnnouncePlace {
+            left: beside,
+            right: minimap.x - beside_map,
+            top: under_attackers.unwrap_or(plate.unwrap_or(0.0)) + CHAT_GAP,
+        };
         // the skill rows and the gauges under them, down to the screen's bottom
         let dock_h = ui.ctx.screen_height - hotkeys.y;
         let dock = Rect::new(hotkeys.x, hotkeys.y, DOCK_W, dock_h);
@@ -282,6 +296,7 @@ impl Hud {
             chat_reserve,
             party: party_bottom.map(|y| Rect::new(0.0, 0.0, party::RIGHT_EDGE, y + CHAT_GAP)),
             up,
+            announce,
         }
     }
 }

@@ -20,6 +20,8 @@ struct PickupEntry {
 pub struct ItemPickupNotification {
     pub has_grf_textures: bool,
     pub container: DialogContainer,
+    /// The bottom of what stands at the top of the screen: the bar goes under it
+    pub under: Option<f32>,
     entry: Option<PickupEntry>,
 }
 
@@ -34,6 +36,7 @@ impl ItemPickupNotification {
         Self {
             has_grf_textures: false,
             container: DialogContainer::new(),
+            under: None,
             entry: None,
         }
     }
@@ -83,7 +86,7 @@ impl InGameWindow for ItemPickupNotification {
         let bar_h = PADDING + ICON_SIZE + PADDING;
 
         let x = ((ui.ctx.screen_width - bar_w) / 2.0).floor();
-        let y = TOP_Y;
+        let y = self.under.map_or(TOP_Y, |under| under.max(TOP_Y));
 
         self.container.draw(
             &mut ui.draw_calls,
@@ -172,6 +175,26 @@ mod tests {
         );
         assert!(!ui.draw_calls.is_empty());
         assert!(!notif.is_empty());
+    }
+
+    #[test]
+    fn it_goes_under_an_announcement() {
+        let mut character = Character::new();
+        let mut top = |under: Option<f32>| {
+            let mut notif = ItemPickupNotification::new();
+            notif.show("Red Potion".to_string(), 5, None);
+            notif.under = under;
+            let mut state = StateCache::new();
+            let mut ctx = UiContext::new(800.0, 600.0);
+            let mut ui = TestFrame::new().elapsed(1.0).build(&mut ctx, &mut state);
+            let data = DataTable::default();
+            notif.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+            let ys = ui.draw_calls.iter().flat_map(|c| c.vertices.iter());
+            ys.map(|v| v.position[1]).fold(f32::MAX, f32::min)
+        };
+        assert_eq!(top(None), TOP_Y);
+        assert_eq!(top(Some(20.0)), TOP_Y);
+        assert_eq!(top(Some(120.0)), 120.0);
     }
 
     #[test]

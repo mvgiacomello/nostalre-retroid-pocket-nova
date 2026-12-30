@@ -327,6 +327,78 @@ fn the_chat_over_the_keyboard_stands_under_the_party() {
     }
 }
 
+/// The announcements stand on nothing: not the party, what attacks the player, the target, the minimap, the controls
+#[test]
+fn the_announcements_have_a_place_of_their_own() {
+    let data = DataTable::new();
+    let tip =
+        "[Tip] You can move to the next save point with the Kafra Employee's teleport service.";
+    for screen in SCREENS {
+        for (others, pad, target) in (0..=5).flat_map(|n| [(n, true, true), (n, false, false)]) {
+            let party = party_of(others);
+            let mut stage = Stage::at(screen);
+            stage.ctx.pad_labels = pad;
+            stage.hud.input.target = target.then(|| TargetInfo {
+                id: 1,
+                unit: Unit {
+                    name: "Skeleton Archer".into(),
+                    hp: Some(0.5),
+                },
+                level: Some(50),
+                boss: false,
+                cast: None,
+                target: None,
+            });
+            stage.hud.input.attackers = vec![
+                Unit {
+                    name: "Skeleton Archer".into(),
+                    hp: Some(0.5),
+                };
+                4
+            ];
+            let atlas = atlas_at(stage.dpi);
+            let mut draw = |said: bool| {
+                let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas);
+                let mut ctx = BuildCtx::test(&mut stage.character, &data);
+                ctx.party = Some(&party);
+                let placed = stage.hud.build(&mut ui, &ctx, dock_height(1));
+                let mut place = placed.announce;
+                if said {
+                    place.say(&mut ui, tip, [1.0, 0.0, 0.0, 1.0], 1.0);
+                    place.run(&mut ui, "Maintenance", (500.0, 1.0), 250.0);
+                    place.say(&mut ui, &"x".repeat(50), style::TEXT, 0.5);
+                }
+                (Shot::take(ui, atlas), placed, place)
+            };
+            let (before, placed, _) = draw(false);
+            let (shot, _, end) = draw(true);
+            let what = format!("{screen:?}, {others} others, pad {pad}");
+            shot.save(&format!("announce-{}-{others}-{pad}", screen.0 as u32));
+            let from = placed.announce;
+            let taken = Rect::new(
+                from.left,
+                from.top,
+                from.right - from.left,
+                end.top - from.top,
+            );
+            assert!(end.top < screen.1 * 0.6, "{what}: {taken:?}");
+            assert!(!meet(taken, placed.minimap), "{what}");
+            for c in controls(&before) {
+                assert!(!meet(taken, c), "{what}: {c:?}");
+            }
+            for t in before.texts.iter().filter(|t| t.rect.x < from.right) {
+                // the place's name reaches left of the minimap, under it
+                let named = t.rect.x + t.rect.w > from.right;
+                assert!(named || !meet(taken, t.rect), "{what}: on {t:?}");
+            }
+            for t in &shot.texts[before.texts.len()..] {
+                let within = t.rect.x >= from.left && t.rect.x + t.rect.w <= from.right;
+                assert!(within, "{what}: {t:?}");
+            }
+        }
+    }
+}
+
 /// With a controller in hand its row is drawn, and a finger on a slot is the slot's; off it, the first finger back
 /// lands on the control that comes up there
 #[test]

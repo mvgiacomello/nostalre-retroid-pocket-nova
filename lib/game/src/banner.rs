@@ -7,7 +7,7 @@ pub enum BannerKind {
     Repeat(u16),
 }
 
-const HALF_WIDTH_MAX: f32 = 250.0;
+pub const HALF_WIDTH_MAX: f32 = 250.0;
 const OPEN_SPEED: f32 = 500.0;
 const SCROLL_SPEED: f32 = 50.0;
 const TEXT_START_OFFSET: f32 = 500.0;

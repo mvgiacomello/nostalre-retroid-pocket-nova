@@ -185,10 +185,11 @@ impl AttackersPlace {
     }
 }
 
-/// "Attacking you" and their names, with how many there are when not all are named
-pub fn attackers(ui: &mut UiFrame, attackers: &[Unit], place: AttackersPlace) {
+/// "Attacking you" and their names, with how many there are when not all are named. Returns the y under them when
+/// they stand beside the party
+pub fn attackers(ui: &mut UiFrame, attackers: &[Unit], place: AttackersPlace) -> Option<f32> {
     if attackers.is_empty() {
-        return;
+        return None;
     }
     let line = style::line(ui);
     let (x, mut y, w, shown) = place.list(line, attackers.len());
@@ -212,6 +213,7 @@ pub fn attackers(ui: &mut UiFrame, attackers: &[Unit], place: AttackersPlace) {
         }
         y += line;
     }
+    (x > LEFT).then_some(y)
 }
 
 fn row_h(ui: &UiFrame, row: &Row) -> f32 {
