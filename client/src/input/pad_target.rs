@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::gamepad::{Button, cell_distance};
 use crate::App;
+use crate::game_state::GameState;
 use nostalre_game::aim::{AimTarget, in_sight};
 use nostalre_game::character::job_class_name;
 use nostalre_game::keybinding::HotkeyAction;
@@ -74,6 +75,28 @@ impl QuickPress {
     }
 }
 
+/// The lock after a step across the targets of `kind` in sight: for the enemies never one of the player's own party,
+/// which a PvP map alone would make one
+fn next_lock(game: &GameState, yaw: f32, kind: LockKind, forward: bool) -> Option<u32> {
+    let entities = &game.world.entities;
+    let origin = entities.player()?.movement.position();
+    let gat = game.session.gat.as_ref();
+    let blocked = |x, y| gat.is_some_and(|g| !g.is_shootable(x, y));
+    let in_party = |id| {
+        let aid = entities.account_id_of(id);
+        game.party.as_ref().is_some_and(|p| p.member(aid).is_some())
+    };
+    let offered: Vec<(u32, (f32, f32))> = entities
+        .iter()
+        .filter(|e| lock_candidate(e, kind, &game.session.map_properties, entities.player_id()))
+        .map(|e| (e.id, e.movement.position()))
+        .filter(|&(id, at)| {
+            kind == LockKind::Players || (!in_party(id) && in_sight(origin, at, &blocked))
+        })
+        .collect();
+    step_lock(origin, yaw, game.combat.locked_target, forward, &offered)
+}
+
 impl App {
     /// The lock goes when its target dies, leaves or fades
     pub(super) fn check_lock(&mut self) {
@@ -99,32 +122,10 @@ impl App {
         })
     }
 
-    /// The lock to the next target on the right (`forward`) or the left: the enemies in sight, or where there is
-    /// none (a town) the players
+    /// The lock to the next target on the right (`forward`) or the left
     pub(super) fn step_target(&mut self, kind: LockKind, forward: bool) {
-        let entities = &self.game.world.entities;
-        let Some(player) = entities.player() else {
-            return;
-        };
-        let origin = player.movement.position();
         let yaw = self.renderer.as_ref().map_or(0.0, |r| r.camera.yaw);
-        let map = &self.game.session.map_properties;
-        let gat = self.game.session.gat.as_ref();
-        let blocked = |x, y| gat.is_some_and(|g| !g.is_shootable(x, y));
-        let offered = |kind: LockKind| -> Vec<(u32, (f32, f32))> {
-            entities
-                .iter()
-                .filter(|e| lock_candidate(e, kind, map, entities.player_id()))
-                .map(|e| (e.id, e.movement.position()))
-                .filter(|&(_, at)| kind == LockKind::Players || in_sight(origin, at, &blocked))
-                .collect()
-        };
-        let current = self.game.combat.locked_target;
-        let step = |kind| step_lock(origin, yaw, current, forward, &offered(kind));
-        let next = match kind {
-            LockKind::Enemies => step(LockKind::Enemies).or_else(|| step(LockKind::Players)),
-            LockKind::Players => step(LockKind::Players),
-        };
+        let next = next_lock(&self.game, yaw, kind, forward);
         if next.is_some() {
             self.game.combat.locked_target = next;
         }
@@ -224,6 +225,42 @@ mod tests {
         let nearest = |x| x_press(None, Some(1), x);
         assert_eq!(nearest(PadAttack::Attack), Some(XPress::Attack(1)));
         assert_eq!(nearest(PadAttack::LockFirst), Some(XPress::Lock(1)));
+    }
+
+    #[test]
+    fn only_select_locks_a_player_who_is_no_enemy() {
+        use nostalre_game::entity::{Entity, EntityType};
+        use nostalre_game::party::{Party, PartyMember};
+        use nostalre_game::targeting::{MapKind, MapProperties};
+        let mut game = GameState::new();
+        let stand = |game: &mut GameState, id, entity_type, job, x| {
+            let e = Entity::new(id, entity_type, job, 1, 1, 0, 0, 0, 0, 0, 0, x, 100, 0, 150);
+            game.world.entities.insert(e);
+        };
+        stand(&mut game, 1, EntityType::Player, 0, 100);
+        stand(&mut game, 2, EntityType::Player, 8, 101);
+        stand(&mut game, 3, EntityType::Player, 8, 103);
+        game.world.entities.set_player_id(1);
+        // the companion is known to the party by its account
+        game.world.entities.register_account_id(20, 2);
+        let mut party = Party::new("Ours".into());
+        party.upsert_member(PartyMember {
+            aid: 20,
+            ..Default::default()
+        });
+        game.party = Some(party);
+
+        let next = |game: &GameState, kind| next_lock(game, 0.0, kind, true);
+        assert_eq!(
+            next(&game, LockKind::Enemies),
+            None,
+            "a town has no enemies"
+        );
+        assert_eq!(next(&game, LockKind::Players), Some(2));
+        game.session.map_properties = MapProperties::from_kind(MapKind::FreePvp);
+        assert_eq!(next(&game, LockKind::Enemies), Some(3), "not the companion");
+        stand(&mut game, 4, EntityType::Monster, 1002, 102);
+        assert_eq!(next(&game, LockKind::Enemies), Some(4));
     }
 
     #[test]

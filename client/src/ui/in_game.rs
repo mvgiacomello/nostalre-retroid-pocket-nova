@@ -903,9 +903,9 @@ fn is_combatant(entity: &Entity) -> bool {
 
 /// What the controller locked, else what is being attacked, else the last enemy attacked while it is still in sight
 /// (`docs/nostalre-hud.md`, "The target")
-fn hud_target(game: &GameState) -> Option<TargetInfo> {
+fn hud_target_entity(game: &GameState) -> Option<&Entity> {
     let entities = &game.world.entities;
-    let entity = [
+    [
         game.combat.locked_target,
         game.combat.attack_target_id,
         game.combat.last_attacked_enemy,
@@ -913,23 +913,44 @@ fn hud_target(game: &GameState) -> Option<TargetInfo> {
     .into_iter()
     .flatten()
     .filter_map(|id| entities.get(id))
-    .find(|e| is_combatant(e))?;
+    .find(|e| is_combatant(e))
+}
+
+/// Whom a unit acts on: its target, or what it casts at
+fn aims_at(entity: &Entity) -> Option<u32> {
+    entity.target_gid.or(entity.cast_target_gid)
+}
+
+/// Whose names the target's bar would show but the server has not been asked for: it tells one only when asked, which
+/// the cursor does for what it is over, and a controller's lock is over nothing
+pub(crate) fn names_to_ask(game: &GameState) -> Vec<u32> {
+    let entities = &game.world.entities;
+    let target = hud_target_entity(game);
+    let aim = target.and_then(aims_at).and_then(|gid| entities.get(gid));
+    target
+        .into_iter()
+        .chain(aim)
+        .filter(|e| e.name.as_deref().is_none_or(str::is_empty) && !e.name_requested)
+        .map(|e| e.id)
+        .collect()
+}
+
+fn hud_target(game: &GameState) -> Option<TargetInfo> {
+    let entities = &game.world.entities;
+    let entity = hud_target_entity(game)?;
     let level = entity
         .mob_info
         .as_ref()
         .and_then(|m| m.level)
         .or_else(|| u16::try_from(entity.base_level).ok().filter(|&l| l > 0));
     let player_id = entities.player().map(|p| p.id);
-    let aim = entity
-        .target_gid
-        .or(entity.cast_target_gid)
-        .and_then(|gid| {
-            if Some(gid) == player_id {
-                Some(player_unit(game))
-            } else {
-                entities.get(gid).map(unit_of)
-            }
-        });
+    let aim = aims_at(entity).and_then(|gid| {
+        if Some(gid) == player_id {
+            Some(player_unit(game))
+        } else {
+            entities.get(gid).map(unit_of)
+        }
+    });
     Some(TargetInfo {
         id: entity.id,
         unit: unit_of(entity),
@@ -1092,6 +1113,42 @@ mod tests {
             // the next press is for what was under it
             assert!(!press(&mut game, &mut windows, &mut state).is_empty());
         }
+    }
+
+    #[test]
+    fn a_locked_players_name_is_asked_for_once() {
+        use nostalre_game::entity::EntityType;
+        let mut game = GameState::new();
+        let player = |id| {
+            Entity::new(
+                id,
+                EntityType::Player,
+                8,
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                100,
+                100,
+                100,
+                0,
+                150,
+            )
+        };
+        game.world.entities.insert(player(7));
+        game.world.entities.insert(player(8));
+        assert!(names_to_ask(&game).is_empty(), "nobody is shown");
+        game.combat.locked_target = Some(7);
+        assert_eq!(names_to_ask(&game), [7]);
+        // the one it acts on stands beside it on the bar
+        game.world.entities.get_mut(7).unwrap().target_gid = Some(8);
+        assert_eq!(names_to_ask(&game), [7, 8]);
+        game.world.entities.get_mut(7).unwrap().name_requested = true;
+        game.world.entities.get_mut(8).unwrap().name = Some("Gllien".into());
+        assert!(names_to_ask(&game).is_empty());
     }
 
     fn member(aid: u32, name: &str, map: &str, leader: bool, live: bool) -> PartyMember {

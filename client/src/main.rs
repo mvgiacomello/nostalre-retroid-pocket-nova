@@ -1267,13 +1267,16 @@ impl ApplicationHandler for App {
                     .or(self.game.hover.hovered_player_id)
                     .or(self.game.hover.hovered_self_id);
                 let hovered_floor_item_id = self.game.hover.hovered_floor_item_id;
-                if let Some(entity_id) = hovered_named_id
-                    && let Some(entity) = self.game.world.entities.get_mut(entity_id)
-                    && !entity.name_requested
-                {
-                    entity.name_requested = true;
-                    self.channel
-                        .send_packet(build_reqname_packet(entity_id, self.active_packetver));
+                let mut nameless = crate::ui::in_game::names_to_ask(&self.game);
+                nameless.extend(hovered_named_id);
+                for entity_id in nameless {
+                    if let Some(entity) = self.game.world.entities.get_mut(entity_id)
+                        && !entity.name_requested
+                    {
+                        entity.name_requested = true;
+                        self.channel
+                            .send_packet(build_reqname_packet(entity_id, self.active_packetver));
+                    }
                 }
 
                 let cursor_clips =
