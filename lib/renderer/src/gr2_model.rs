@@ -580,7 +580,7 @@ fn create_pipeline(
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("gr2_model"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("shaders/gr2_model.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(crate::GR2_MODEL_WGSL.into()),
     });
 
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

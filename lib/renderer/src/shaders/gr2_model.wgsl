@@ -3,6 +3,7 @@ struct CameraUniforms {
     view: mat4x4<f32>,
     proj: mat4x4<f32>,
     eye_pos: vec4<f32>,
+    cut: CutAway,
 };
 
 struct LightUniforms {
@@ -148,7 +149,9 @@ fn vs_main(in: VertexInput) -> VertexOutput {
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let tex_color = textureSample(model_texture, model_sampler, in.tex_coord);
 
-    if tex_color.a < 0.01 {
+    if tex_color.a < 0.01
+        || cut_away(in.world_position, in.clip_position.xy, false)
+        || cut_near(in.world_position, in.clip_position.xy) {
         discard;
     }
 

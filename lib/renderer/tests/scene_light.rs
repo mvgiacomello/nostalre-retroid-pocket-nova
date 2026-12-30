@@ -315,7 +315,7 @@ const LIGHT_SHADERS: [(&str, &str); 7] = [
     ("model", nostalre_renderer::MODEL_WGSL),
     ("model_animated", nostalre_renderer::MODEL_ANIMATED_WGSL),
     ("grass", nostalre_renderer::grass::GRASS_WGSL),
-    ("gr2_model", include_str!("../src/shaders/gr2_model.wgsl")),
+    ("gr2_model", nostalre_renderer::GR2_MODEL_WGSL),
     ("water", include_str!("../src/shaders/water.wgsl")),
     ("water_hd", nostalre_renderer::WATER_HD_WGSL),
 ];

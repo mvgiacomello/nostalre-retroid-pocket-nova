@@ -50,6 +50,11 @@ pub const MODEL_ANIMATED_WGSL: &str = concat!(
     include_str!("shaders/cut_away.wgsl"),
     include_str!("shaders/model_animated.wgsl")
 );
+/// The 3D entities': guild flags, the Emperium, treasure boxes.
+pub const GR2_MODEL_WGSL: &str = concat!(
+    include_str!("shaders/cut_away.wgsl"),
+    include_str!("shaders/gr2_model.wgsl")
+);
 /// The HD water shader, after its waves.
 pub const WATER_HD_WGSL: &str = concat!(
     include_str!("shaders/water_waves.wgsl"),
@@ -2007,13 +2012,27 @@ mod tests {
     }
 
     #[test]
+    fn everything_solid_is_cut_away_before_the_player() {
+        // a guild flag hangs before the player as well as a tree does
+        for (name, shader) in [
+            ("model", MODEL_WGSL),
+            ("model_animated", MODEL_ANIMATED_WGSL),
+            ("gr2_model", GR2_MODEL_WGSL),
+        ] {
+            let drawn = &shader[shader.find("fn fs_main").expect(name)..];
+            assert!(drawn.contains("cut_away(in.world_position"), "{name}");
+            assert!(drawn.contains("cut_near(in.world_position"), "{name}");
+        }
+    }
+
+    #[test]
     fn every_shader_is_valid_wgsl() {
         let shaders: [(&str, &str); 16] = [
             ("sprite", SPRITE_SHADER_SRC),
             ("terrain", TERRAIN_WGSL),
             ("model", MODEL_WGSL),
             ("model_animated", MODEL_ANIMATED_WGSL),
-            ("gr2_model", include_str!("shaders/gr2_model.wgsl")),
+            ("gr2_model", GR2_MODEL_WGSL),
             ("water", include_str!("shaders/water.wgsl")),
             ("water_hd", WATER_HD_WGSL),
             ("ground_proxy", include_str!("shaders/ground_proxy.wgsl")),
