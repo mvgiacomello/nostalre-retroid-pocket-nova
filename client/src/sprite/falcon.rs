@@ -169,7 +169,7 @@ impl App {
         let coords = self.game.session.map_coords.as_ref()?;
         let entity = self.game.world.entities.get(owner_gid)?;
         let (px, py) = entity.movement.position();
-        let (ox, oy) = direction_offset(entity.direction);
+        let (ox, oy) = direction_offset(entity.facing());
         let (cx, cy) = (
             px - ox * FALCON_ORBIT_DISTANCE,
             py - oy * FALCON_ORBIT_DISTANCE,

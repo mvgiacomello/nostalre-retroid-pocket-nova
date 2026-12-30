@@ -104,7 +104,7 @@ pub fn build_in_game_ui(
         }
         if let Some(player) = game.world.entities.player() {
             windows.world_map_window.player_position = Some(player.movement.position());
-            windows.world_map_window.player_direction = player.direction;
+            windows.world_map_window.player_direction = player.facing();
         }
     }
 
@@ -238,7 +238,7 @@ pub fn build_in_game_ui(
 
     if let Some(player) = game.world.entities.player() {
         windows.minimap_window.player_position = Some(player.movement.position());
-        windows.minimap_window.player_direction = player.direction;
+        windows.minimap_window.player_direction = player.facing();
     }
     if let Some(coords) = &game.session.map_coords {
         windows.minimap_window.map_width = coords.gat_width();

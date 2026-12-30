@@ -3,6 +3,7 @@ pub(crate) mod gamepad;
 mod pad_target;
 pub(crate) mod soft_keyboard;
 pub(crate) mod touch;
+mod walk_line;
 mod window_events;
 
 use nostalre_formats::gat::GatFile;

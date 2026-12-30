@@ -147,7 +147,7 @@ impl App {
             } else {
                 (CART_ACTION_IDLE, MotionType::Static)
             };
-            let direction = entity.direction;
+            let direction = entity.facing();
             if let Some(cart) = self.game.sprite_caches.carts.get_mut(&gid) {
                 cart.animation
                     .set_action_clamped(action, motion, &cart.sprite.body_act);
@@ -170,7 +170,7 @@ impl App {
                     continue;
                 }
                 let (px, py) = entity.movement.position();
-                let (ox, oy) = crate::sprite::cart::direction_offset(entity.direction);
+                let (ox, oy) = crate::sprite::cart::direction_offset(entity.facing());
                 let cart_pos = (
                     px - ox * crate::sprite::cart::CART_TRAIL_DISTANCE,
                     py - oy * crate::sprite::cart::CART_TRAIL_DISTANCE,

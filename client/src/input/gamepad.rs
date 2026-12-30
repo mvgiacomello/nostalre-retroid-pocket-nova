@@ -30,6 +30,7 @@ use winit::keyboard::{Key, KeyCode, NativeKey, PhysicalKey};
 use winit::window::WindowId;
 
 use super::pad_target::{Quick, QuickPress};
+use super::walk_line::{SteadyFacing, WalkLine};
 use crate::App;
 use crate::game_state::HoverState;
 use crate::ui::Windows;
@@ -62,11 +63,13 @@ const DEADZONE: f32 = 0.1;
 const CURSOR_SPEED: f32 = 1000.0;
 /// The right stick in the menu at full tilt: rows of text scrolled a second
 const SCROLL_ROWS_PER_SEC: f32 = 12.0;
-/// Cells ahead the walk aims at full tilt; a partial tilt aims shorter.
-const WALK_REACH: f32 = 3.0;
 /// A walk request is repeated at least this often while the stick is held (the server walks one cell each
 /// `speed` ms, this is its fallback when the speed is unknown).
 const WALK_REPEAT_FALLBACK: Duration = Duration::from_millis(150);
+/// The stick let go, the walk goes on to its last target: at most this many steps, drawn as it was
+const WALK_ENDS: u32 = 4;
+/// Standing between two steps this long is still the same walk
+const WALK_PAUSE: Duration = Duration::from_millis(200);
 /// Search radius, in cells, for X (monsters) and Y (floor items).
 const REACH_CELLS: i32 = 20;
 /// The camera at full trigger: degrees turned or tilted a second; a light press goes slower (squared)
@@ -287,22 +290,10 @@ fn acts_unseen(windows: &Windows, button: Button, group: Option<Group>) -> bool 
         }
 }
 
-/// Octant 0..8 of a direction, for "walk again when the direction turns".
-fn octant(x: f32, y: f32) -> i32 {
-    ((y.atan2(x) / std::f32::consts::FRAC_PI_4).round() as i32) & 7
-}
-
-/// The cell the left stick aims at from `cell`: `stick` is the raw stick (y down), `yaw` the camera's.
-fn walk_target(cell: (u16, u16), stick: (f32, f32), yaw: f32) -> (i32, i32) {
-    // screen up is +y on the map at yaw 0; the camera's yaw turns the screen over the map
-    let (sx, sy) = (stick.0, -stick.1);
-    let (sin, cos) = yaw.sin_cos();
-    let dx = sx * cos - sy * sin;
-    let dy = sx * sin + sy * cos;
-    (
-        (cell.0 as f32 + dx * WALK_REACH).round() as i32,
-        (cell.1 as f32 + dy * WALK_REACH).round() as i32,
-    )
+/// A stick to walk by, `None` at rest. Off its rest both axes count: one taken for 0 while the other is tilted
+/// would turn the walk to it
+fn tilted(x: f32, y: f32) -> Option<(f32, f32)> {
+    (dead(x) != 0.0 || dead(y) != 0.0).then_some((x, y))
 }
 
 fn dead(v: f32) -> f32 {
@@ -348,8 +339,13 @@ pub(crate) struct Gamepad {
     zoom_from: Option<f32>,
     /// R3 was pressed: the starting view, next frame
     reset: bool,
-    /// Last walk request: when, and the octant it went.
-    walk: Option<(Instant, i32)>,
+    /// The walk while the left stick is held
+    walk: Option<WalkLine>,
+    /// The way it is drawn, a little longer than the stick is held: the push, when it was let go
+    walk_drawn: Option<(f32, Option<Instant>)>,
+    facing: SteadyFacing,
+    /// When the player was last seen walking by it
+    walked: Option<Instant>,
     last_frame: Option<Instant>,
     /// The pad drives the cursor from here (logical px), seeded from the mouse position.
     cursor: Option<(f32, f32)>,
@@ -818,6 +814,7 @@ impl App {
         self.gamepad_wheel(now);
         self.gamepad_cursor(event_loop, window, dt);
         self.gamepad_walk(now);
+        self.walk_facing(now);
         self.gamepad_camera(dt);
         self.gamepad_bar();
         self.touch_actions();
@@ -1227,6 +1224,7 @@ impl App {
         if moving {
             self.gamepad.readout = READOUT_LINGER;
         }
+        let stick = self.walk_stick();
         let control = self.camera_control();
         let map_zoom = self.game.session.map_coords.as_ref().map(|c| c.zoom());
         let Some(renderer) = &mut self.renderer else {
@@ -1252,6 +1250,12 @@ impl App {
         });
         if !moving {
             return;
+        }
+        if reset
+            && let Some(stick) = stick
+            && let Some(walk) = &mut self.gamepad.walk
+        {
+            walk.hold(stick);
         }
         if reset {
             camera.reset_view(control);
@@ -1679,64 +1683,80 @@ impl App {
         self.window_event(event_loop, window, event);
     }
 
-    /// Left stick: walk toward where it points, relative to the camera. A request goes out when the direction
+    /// The left stick, or the one on the screen
+    fn walk_stick(&self) -> Option<(f32, f32)> {
+        let axes = &self.gamepad.axes;
+        tilted(axes[axis::X as usize], axes[axis::Y as usize]).or_else(|| {
+            let (x, y) = self.windows.hud.touch_input().stick;
+            tilted(x, y)
+        })
+    }
+
+    /// Left stick: walk where it points, relative to the camera (`WalkLine`). A request goes out when the way
     /// turns, else once per cell walked.
     fn gamepad_walk(&mut self, now: Instant) {
-        let (mut x, mut y) = self.gamepad.stick(axis::X, axis::Y);
-        if x == 0.0 && y == 0.0 {
-            (x, y) = self.windows.hud.touch_input().stick;
-            (x, y) = (dead(x), dead(y));
-        }
-        if (x == 0.0 && y == 0.0) || self.game.session.app_state != AppState::InGame {
+        let stick = self
+            .walk_stick()
+            .filter(|_| self.game.session.app_state == AppState::InGame);
+        let Some(stick) = stick else {
             self.gamepad.walk = None;
             return;
-        }
+        };
         // taking the stick takes the player back
         self.stop_auto_fight(super::auto_fight::Stop::Player);
         let Some(player) = self.game.world.entities.player() else {
             return;
         };
         let cell = player.movement.cell_position();
-        let repeat = match player.speed {
-            0 => WALK_REPEAT_FALLBACK,
-            ms => Duration::from_millis(ms as u64),
-        };
+        let step = walk_step(player.speed);
         let yaw = self.renderer.as_ref().map_or(0.0, |r| r.camera.yaw);
-        let (tx, ty) = walk_target(cell, (x, y), yaw);
-        let turn = octant(x, -y);
-        let due = self
+        let walk = self
             .gamepad
             .walk
-            .is_none_or(|(at, last)| last != turn || now.duration_since(at) >= repeat);
-        if !due {
+            .get_or_insert_with(|| WalkLine::new(cell, stick, yaw));
+        walk.steer(cell, stick, yaw);
+        if !walk.due(now, step) {
             return;
         }
-        self.gamepad.walk = Some((now, turn));
+        let gat = self.game.session.gat.as_ref();
+        let to = gat.and_then(|gat| walk.step(gat, cell, stick.0.hypot(stick.1)));
         self.stop_attacking();
-        self.walk_to(tx, ty);
-    }
-
-    /// A walk request toward `(x, y)`, cut to where the path from the player can go.
-    fn walk_to(&mut self, x: i32, y: i32) {
-        let Some(gat) = &self.game.session.gat else {
-            return;
-        };
-        let Some((sx, sy)) = self
-            .game
-            .world
-            .entities
-            .player()
-            .map(|e| e.movement.cell_position())
-        else {
-            return;
-        };
-        if let Some(step) = nostalre_game::path::try_move_to(gat, sx, sy, x, y) {
+        if let Some(to) = to {
             self.channel
                 .send_packet(nostalre_network::build_request_move_packet(
-                    step.dest_x,
-                    step.dest_y,
+                    to.dest_x,
+                    to.dest_y,
                     self.active_packetver,
                 ));
+        }
+    }
+
+    /// The direction the stick's walk is drawn in (`SteadyFacing`), to the end of the walk
+    fn walk_facing(&mut self, now: Instant) {
+        let pad = &mut self.gamepad;
+        if let Some(walk) = &pad.walk {
+            pad.walk_drawn = Some((walk.push(), None));
+        } else if let Some((_, let_go @ None)) = &mut pad.walk_drawn {
+            *let_go = Some(now);
+        }
+        let Some(player) = self.game.world.entities.player_mut() else {
+            return;
+        };
+        if player.state() == EntityState::Moving {
+            pad.walked = Some(now);
+        }
+        let walks = player.state() == EntityState::Moving
+            || player.state() == EntityState::Standing
+                && pad.walked.is_some_and(|at| now - at < WALK_PAUSE);
+        let ends = walk_step(player.speed) * WALK_ENDS;
+        let push = pad
+            .walk_drawn
+            .filter(|&(_, let_go)| walks && let_go.is_none_or(|at| now - at < ends));
+        player.walk_facing =
+            push.map(|(push, _)| pad.facing.frame(now, player.movement.position(), push, None));
+        if push.is_none() {
+            pad.facing = SteadyFacing::default();
+            pad.walk_drawn = pad.walk_drawn.filter(|(_, let_go)| let_go.is_none());
         }
     }
 
@@ -1811,6 +1831,14 @@ impl App {
             &mut events,
         );
         self.pending_events.extend(events);
+    }
+}
+
+/// How long the player takes for a cell
+fn walk_step(speed: u16) -> Duration {
+    match speed {
+        0 => WALK_REPEAT_FALLBACK,
+        ms => Duration::from_millis(ms.into()),
     }
 }
 
@@ -2011,13 +2039,6 @@ mod tests {
         assert!(pad.held.contains(&Button::R2));
         pad.axis(axis::GAS, 0.1);
         assert!(!pad.held.contains(&Button::R2));
-    }
-
-    #[test]
-    fn walk_aims_up_the_screen_at_full_tilt() {
-        assert_eq!(walk_target((100, 100), (0.0, -1.0), 0.0), (100, 103));
-        assert_eq!(walk_target((100, 100), (1.0, 0.0), 0.0), (103, 100));
-        assert_eq!(walk_target((100, 100), (0.0, -0.5), 0.0), (100, 102));
     }
 
     /// One frame of the wheel: what it opened, then the frame's presses are spent as `gamepad_frame` spends them
@@ -2309,6 +2330,12 @@ mod tests {
         pad.cover();
         assert!(pad.quick.is_none());
         assert_eq!(arrow_frame(&mut pad, t + ARROW_DELAY * 2, true), None);
+    }
+
+    #[test]
+    fn a_tilted_stick_keeps_its_angle_and_a_worn_one_rests() {
+        assert_eq!(tilted(0.09, -0.09), None);
+        assert_eq!(tilted(0.09, -1.0), Some((0.09, -1.0)));
     }
 
     #[test]

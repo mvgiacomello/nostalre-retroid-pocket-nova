@@ -57,7 +57,7 @@ impl App {
             let (cx, cy) = entity.movement.position();
             let (wx, _, wz) = coords.cell_to_world(cx + 0.5, cy + 0.5);
             let from = [wx, gat.get_height(cx + 0.5, cy + 0.5), wz];
-            let (ox, oy) = DIR_OFFSET[(entity.direction & 7) as usize];
+            let (ox, oy) = DIR_OFFSET[(entity.facing() & 7) as usize];
             let (tx, _, tz) = coords.cell_to_world(cx + 0.5 + ox, cy + 0.5 + oy);
             let to = [tx, from[1], tz];
             let id = match (chasewalk, entity.footstep_left) {

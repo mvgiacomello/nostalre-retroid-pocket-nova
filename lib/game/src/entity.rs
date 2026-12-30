@@ -419,6 +419,9 @@ pub struct Entity {
     pub max_hp: Option<u32>,
     pub mob_info: Option<MobInfo>,
     pub direction: u8,
+    /// The direction to draw instead while the controller's stick walks the player (`facing`): `direction` turns
+    /// with every step there. Never sent
+    pub walk_facing: Option<u8>,
     /// Facing in degrees. A quarter-turn spin accumulates here rather than in
     /// `direction`, because the value is read by consumers whose thresholds do
     /// not wrap: past 360 means something different from the same angle modulo
@@ -585,6 +588,7 @@ impl Entity {
             max_hp: None,
             mob_info: None,
             direction,
+            walk_facing: None,
             facing_degrees: facing_degrees_for(direction),
             head_dir: 0,
             speed,
@@ -701,6 +705,11 @@ impl Entity {
             direction,
             150,
         )
+    }
+
+    /// The direction it is drawn in
+    pub fn facing(&self) -> u8 {
+        self.walk_facing.unwrap_or(self.direction)
     }
 
     /// Face an eight-way direction, resetting any accumulated spin.

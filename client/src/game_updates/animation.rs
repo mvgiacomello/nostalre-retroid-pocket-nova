@@ -104,7 +104,7 @@ impl App {
                         ba.duration_ms,
                     ));
                 }
-                entity.animation.set_direction(entity.direction);
+                entity.animation.set_direction(entity.facing());
                 if entity.forced_animation.is_none()
                     && (holds_last_frame
                         || ailment::ailment_visual(
