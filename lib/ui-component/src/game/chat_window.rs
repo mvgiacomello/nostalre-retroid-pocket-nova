@@ -41,6 +41,8 @@ const PADDING: f32 = 4.0;
 const LINE_H: f32 = 14.0;
 const DRAG_HANDLE_VISUAL: f32 = 3.0;
 const DRAG_HIT_AREA: f32 = 6.0;
+/// A press that moves no further is a tap
+const DRAG_SLOP: f32 = 4.0;
 const SCROLLBAR_W: f32 = 14.0;
 const SCROLL_BTN_H: f32 = 14.0;
 const BUBBLE_SIZE: f32 = 10.0;
@@ -195,6 +197,11 @@ struct ChatWindowState {
     dragging: bool,
     drag_offset_x: f32,
     drag_offset_y: f32,
+    /// Where the pointer pressed, until it has moved enough for a drag: a tap leaves the chat its own place, also
+    /// while the HUD or the on-screen keyboard has it drawn elsewhere
+    drag_press: Option<(f32, f32)>,
+    /// Where it was drawn as its height was taken hold of, until that moved
+    height_press_y: Option<f32>,
     drag_start_msg_h: f32,
     drag_start_chat_w: f32,
     drag_start_scroll: f32,
@@ -853,17 +860,20 @@ impl InGameWindow for ChatWindow {
             let h = ui.drag_handle(HEIGHT_DRAG_ID, handle_rect, true);
             if h.started {
                 let state = ui.state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
-                (state.pos_y, state.drag_start_msg_h) = (chat_y, shown_msg_h);
-            }
-            if h.dragging {
-                let start = ui
-                    .state
-                    .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
-                    .drag_start_msg_h;
-                msg_area_h = (start - h.delta_y).clamp(MIN_MSG_AREA_H, max_msg_h);
+                (state.height_press_y, state.drag_start_msg_h) = (Some(chat_y), shown_msg_h);
             }
             let state = ui.state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
-            if h.dragging || msg_area_h != state.msg_area_h {
+            if h.dragging
+                && h.delta_y.abs() > DRAG_SLOP
+                && let Some(y) = state.height_press_y.take()
+            {
+                state.pos_y = y;
+            }
+            let resizing = h.dragging && state.height_press_y.is_none();
+            if resizing {
+                msg_area_h = (state.drag_start_msg_h - h.delta_y).clamp(MIN_MSG_AREA_H, max_msg_h);
+            }
+            if resizing || msg_area_h != state.msg_area_h {
                 state.msg_area_h = msg_area_h;
             }
         }
@@ -1289,11 +1299,19 @@ impl InGameWindow for ChatWindow {
                 state.dragging = true;
                 state.drag_offset_x = ui.ctx.mouse_x - state.pos_x;
                 // from where it is drawn, which the HUD's own may have moved
-                state.pos_y = chat_y;
                 state.drag_offset_y = ui.ctx.mouse_y - chat_y;
+                state.drag_press = Some((ui.ctx.mouse_x, ui.ctx.mouse_y));
             }
             if state.dragging {
-                if ui.ctx.mouse_down {
+                let far = |(x, y): (f32, f32)| {
+                    (ui.ctx.mouse_x - x).abs().max((ui.ctx.mouse_y - y).abs()) > DRAG_SLOP
+                };
+                if state.drag_press.is_some_and(far) {
+                    state.drag_press = None;
+                }
+                if ui.ctx.mouse_down && state.drag_press.is_some() {
+                    // no drag yet
+                } else if ui.ctx.mouse_down {
                     state.pos_x = (ui.ctx.mouse_x - state.drag_offset_x)
                         .clamp(0.0, ui.ctx.screen_width - chat_w);
                     state.pos_y = (ui.ctx.mouse_y - state.drag_offset_y)
@@ -1339,6 +1357,50 @@ mod tests {
         );
         (win.bottom_reserve, win.keep_under) = (0.0, None);
         assert_eq!(win.place(4.0, 400.0, 168.0, 640.0), (400.0, 168.0));
+    }
+
+    /// A tap on the chat, which the on-screen controls pushed up, is no drag: it keeps the place it goes back to
+    #[test]
+    fn a_tap_does_not_leave_the_chat_where_the_hud_pushed_it() {
+        let mut character = Character::new();
+        let data = DataTable::new();
+        let mut chat = ChatWindow::new();
+        chat.frameless = true;
+        let mut state = StateCache::new();
+        let mut frame = |chat: &mut ChatWindow, at: (f32, f32), down: bool, clicked: bool| {
+            let mut ctx = UiContext::new(853.0, 640.0);
+            (ctx.mouse_x, ctx.mouse_y) = at;
+            (ctx.mouse_down, ctx.mouse_clicked) = (down, clicked);
+            let mut ui = test_frame(&mut ctx, &mut state);
+            chat.build(&mut ui, &mut BuildCtx::test(&mut character, &data));
+            chat.bounds().unwrap()
+        };
+        let away = (840.0, 5.0);
+        let own = frame(&mut chat, away, false, false);
+        chat.bottom_reserve = 366.0;
+        let pushed = frame(&mut chat, away, false, false);
+        assert!(pushed.y < own.y);
+        let lines = (pushed.x + 20.0, pushed.y + 20.0);
+        // the edge between the lines and the input makes it higher or lower
+        let edge = (pushed.x + 20.0, pushed.y + pushed.h - INPUT_H);
+        for at in [lines, edge] {
+            frame(&mut chat, at, true, true);
+            // a finger is never quite still
+            frame(&mut chat, (at.0, at.1 + 1.0), true, false);
+            frame(&mut chat, at, false, false);
+        }
+        chat.bottom_reserve = 0.0;
+        let back = frame(&mut chat, away, false, false);
+        assert_eq!((back.y, back.h), (own.y, own.h));
+
+        // a drag is one
+        chat.bottom_reserve = 366.0;
+        frame(&mut chat, lines, true, true);
+        frame(&mut chat, (lines.0, lines.1 - 30.0), true, false);
+        frame(&mut chat, away, false, false);
+        chat.bottom_reserve = 0.0;
+        let moved = frame(&mut chat, away, false, false);
+        assert_eq!(moved.y, pushed.y - 30.0);
     }
 
     #[test]
