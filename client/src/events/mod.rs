@@ -89,6 +89,9 @@ pub(crate) fn preload_window<W: UiWindow>(
         let loaded = renderer.preload_textures(&paths, grf);
         window.set_has_grf_textures(loaded);
         if loaded {
+            let mut optional = W::optional_texture_paths();
+            optional.retain(|path| grf.file_exists(path));
+            renderer.preload_textures(&optional, grf);
             window.set_texture_sizes(&|name| renderer.texture_cache.texture_size(name));
         }
     }

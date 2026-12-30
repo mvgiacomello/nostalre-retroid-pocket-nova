@@ -90,6 +90,11 @@ pub fn load_layer_order(grf: &GrfArchive, job: u16, sex: u8) -> Option<ImfLayerO
     }
 }
 
+/// The data has clothes colours for this body, so one it lacks is past the last kRO drew
+fn has_body_colors(grf: &GrfArchive, job: u16, sex: u8) -> bool {
+    grf.file_exists(&body_palette_path(job, sex, 1))
+}
+
 pub fn load_body_sprite(
     grf: &GrfArchive,
     job: u16,
@@ -140,6 +145,11 @@ pub fn load_body_sprite(
                     None
                 }
             },
+            // servers pick from as many colours for every job, kRO drew fewer for some: those stay undyed
+            Err(_) if has_body_colors(grf, job, sex) => {
+                tracing::info!("no body palette {cloth_color} for this job, drawn undyed: {pal_path}");
+                None
+            }
             Err(_) => {
                 tracing::warn!("Body palette not found: {pal_path}");
                 None
@@ -631,4 +641,23 @@ pub fn load_entity_sprite_data(
     )?;
     let shadow = load_shadow_sprite(grf);
     Some(SimpleEntitySpriteData { body, shadow })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_with_fewer_colours_is_no_missing_file() {
+        let path = std::env::temp_dir().join(format!("palettes-{}.grf", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut grf = GrfArchive::create(&path).unwrap();
+        // a Blacksmith's stop short of the seven a server may pick
+        grf.set_override("data/palette/몸/제철공_남_1.pal", Vec::new());
+        assert!(has_body_colors(&grf, 10, 1));
+        // none at all: the data, or the name looked for, is wrong
+        assert!(!has_body_colors(&grf, 10, 0));
+        drop(grf);
+        std::fs::remove_file(&path).unwrap();
+    }
 }

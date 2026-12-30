@@ -82,6 +82,13 @@ pub trait Window {
     fn grf_texture_paths() -> Vec<&'static str>
     where
         Self: Sized;
+    /// Textures only some game data has: loaded where they are, and `set_texture_sizes` tells the window which
+    fn optional_texture_paths() -> Vec<&'static str>
+    where
+        Self: Sized,
+    {
+        Vec::new()
+    }
 }
 
 pub trait InGameWindow: Window {

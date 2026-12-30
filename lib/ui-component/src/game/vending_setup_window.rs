@@ -87,6 +87,8 @@ pub struct VendingSetupWindow {
     avail_scroll_offset: usize,
     btn_size: (f32, f32),
     reset_size: (f32, f32),
+    /// The game data has Reset's pictures (kRO's of 2025 has not): else it is drawn as a plain button
+    reset_art: bool,
 }
 
 impl Default for VendingSetupWindow {
@@ -107,6 +109,7 @@ impl VendingSetupWindow {
             avail_scroll_offset: 0,
             btn_size: (FALLBACK_BTN_W, FALLBACK_BTN_H),
             reset_size: (FALLBACK_BTN_W, FALLBACK_BTN_H),
+            reset_art: false,
         }
     }
 
@@ -358,7 +361,12 @@ impl Window for VendingSetupWindow {
         if let Some((w, h)) = size_fn(OK_BTN.normal) {
             self.btn_size = (w as f32, h as f32);
         }
-        if let Some((w, h)) = size_fn(RESET_BTN.normal) {
+        self.reset_art = Self::optional_texture_paths()
+            .iter()
+            .all(|path| size_fn(path).is_some());
+        if self.reset_art
+            && let Some((w, h)) = size_fn(RESET_BTN.normal)
+        {
             self.reset_size = (w as f32, h as f32);
         }
     }
@@ -382,12 +390,13 @@ impl Window for VendingSetupWindow {
             CANCEL_BTN.normal,
             CANCEL_BTN.hover,
             CANCEL_BTN.pressed,
-            RESET_BTN.normal,
-            RESET_BTN.hover,
-            RESET_BTN.pressed,
         ];
         paths.extend(scrollbar::grf_texture_paths());
         paths
+    }
+
+    fn optional_texture_paths() -> Vec<&'static str> {
+        vec![RESET_BTN.normal, RESET_BTN.hover, RESET_BTN.pressed]
     }
 }
 
@@ -588,6 +597,8 @@ impl InGameWindow for VendingSetupWindow {
             .button(OK_ID, Rect::new(bx, btn_y, btn_w, btn_h), &OK_BTN, "OK")
             .clicked();
         bx -= reset_w + 4.0;
+        let art = ui.has_grf_textures;
+        ui.has_grf_textures &= self.reset_art;
         let reset = ui
             .button(
                 RESET_ID,
@@ -596,6 +607,7 @@ impl InGameWindow for VendingSetupWindow {
                 "Reset",
             )
             .clicked();
+        ui.has_grf_textures = art;
 
         if ok {
             if let Some(request) = self.open_request() {
@@ -641,6 +653,39 @@ fn reformat_price(input: &mut TextInput) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// kRO's data of 2025 has no picture for Reset
+    #[test]
+    fn reset_without_its_pictures_is_a_plain_button() {
+        use nostalre_ui::draw::TextureRef;
+        let has = |art: bool| {
+            let mut window = VendingSetupWindow::new();
+            window.has_grf_textures = true;
+            window.set_texture_sizes(&|path| (art || path != RESET_BTN.hover).then_some((40, 20)));
+            window.open(3);
+            let mut character = nostalre_game::character::Character::new();
+            let data = nostalre_game::data_table::DataTable::new();
+            let mut state = nostalre_ui::state::StateCache::new();
+            let mut ctx = nostalre_ui::context::UiContext::new(853.0, 640.0);
+            let mut ui = nostalre_ui::test_support::test_frame(&mut ctx, &mut state);
+            ui.has_grf_textures = true;
+            window.build(&mut ui, &mut BuildCtx::test(&mut character, &data));
+            assert!(ui.has_grf_textures);
+            let drawn = |path: &str| {
+                ui.draw_calls
+                    .iter()
+                    .any(|c| matches!(&c.texture, TextureRef::Named(n) if **n == *path))
+            };
+            assert!(drawn(CANCEL_BTN.normal));
+            drawn(RESET_BTN.normal)
+        };
+        assert!(has(true));
+        assert!(!has(false));
+        // what the window cannot do without does not name them: one missing file turns all its art off
+        for path in VendingSetupWindow::optional_texture_paths() {
+            assert!(!VendingSetupWindow::grf_texture_paths().contains(&path));
+        }
+    }
 
     #[test]
     fn collect_items_only_returns_priced_staged_slots() {
