@@ -25,6 +25,8 @@ pub struct Camera {
     pub third_person: bool,
     /// The third-person eye where something is in its way; `distance` and `pitch` stay the player's
     arm: Option<Arm>,
+    /// The eighth `yaw` is in, as sprites are drawn in third person ([`Camera::settle_sector`])
+    sector: u8,
     /// How far the black round a room is taken away from in front of the player, 0 to 1
     uncovered: f32,
     /// Only right round the player: a painted wall's black top
@@ -52,6 +54,7 @@ impl Default for Camera {
             eye_floor: None,
             third_person: false,
             arm: None,
+            sector: 0,
             uncovered: 0.0,
             uncovers_top: false,
             pending: 0.0,
@@ -107,6 +110,8 @@ const ANGLE_SNAP_DEG: f32 = 0.06;
 const DISTANCE_SNAP: f32 = 0.04;
 /// Seconds the black in front of the player takes to go
 const UNCOVER_TIME: f32 = 0.2;
+/// In third person the next eighth starts this far past the border
+const SECTOR_SLACK_DEG: f32 = 4.0;
 const TARGET_BIG: f32 = 5.0;
 const TARGET_SMALL: f32 = 0.08;
 const TARGET_BIG_DIVISOR: f32 = 9.0;
@@ -286,12 +291,14 @@ impl Camera {
         (self.yaw, self.dest_yaw) = (view.yaw, view.yaw);
         (self.pitch, self.dest_pitch) = (view.pitch, view.pitch);
         (self.distance, self.dest_distance) = (view.distance, view.distance);
+        self.sector = self.yaw_sector();
         self.snap_target();
     }
 
     /// Turns at once to look at the back of a character facing `yaw`
     pub fn snap_behind(&mut self, yaw: f32) {
         (self.yaw, self.dest_yaw) = (yaw, yaw);
+        self.sector = self.yaw_sector();
         self.arm = None;
     }
 
@@ -757,6 +764,23 @@ impl Camera {
 
     /// 0=S, 1=SW, 2=W, 3=NW, 4=N, 5=NE, 6=E, 7=SE
     pub fn direction_index(&self) -> u8 {
+        if self.third_person {
+            self.sector
+        } else {
+            self.yaw_sector()
+        }
+    }
+
+    /// Once a frame in third person: a view that turns with the walk may rest right on a border between two
+    /// directions, where every sprite would flip back and forth. All of a frame is drawn by the one
+    pub fn settle_sector(&mut self) {
+        let off = wrap_pi(self.yaw - f32::from(self.sector) * std::f32::consts::FRAC_PI_4).abs();
+        if off > std::f32::consts::FRAC_PI_8 + SECTOR_SLACK_DEG.to_radians() {
+            self.sector = self.yaw_sector();
+        }
+    }
+
+    fn yaw_sector(&self) -> u8 {
         let angle = self.yaw.rem_euclid(std::f32::consts::TAU);
         let sector = ((angle + std::f32::consts::FRAC_PI_8) / std::f32::consts::FRAC_PI_4) as u8;
         sector % 8
@@ -966,6 +990,34 @@ mod tests {
         assert_eq!(camera.direction_index(), 2);
         camera.yaw = std::f32::consts::PI;
         assert_eq!(camera.direction_index(), 4);
+    }
+
+    #[test]
+    fn a_view_on_a_border_does_not_flip_the_sprites() {
+        let mut camera = Camera::default();
+        camera.set_view(true, SavedCameraView::third_person());
+        for border in 0..8u8 {
+            let at = f32::from(border) * 45.0 + 22.5;
+            let mut look = |deg: f32| {
+                camera.yaw = wrap_pi(deg.to_radians());
+                camera.settle_sector();
+                camera.direction_index()
+            };
+            assert_eq!(look(at - 10.0), border);
+            for off in [-2.0, 2.0, -2.0, 2.0] {
+                assert_eq!(look(at + off), border, "{off} off {at}");
+            }
+            let next = (border + 1) % 8;
+            assert_eq!(look(at + 4.5), next);
+            assert_eq!(look(at - 2.0), next);
+        }
+        // a jump is seen from where it ends, at once
+        camera.snap_behind(std::f32::consts::PI);
+        assert_eq!(camera.direction_index(), 4);
+        // the classic view as ever
+        camera.set_view(false, SavedCameraView::default());
+        camera.yaw = 24f32.to_radians();
+        assert_eq!(camera.direction_index(), 1);
     }
 
     #[test]

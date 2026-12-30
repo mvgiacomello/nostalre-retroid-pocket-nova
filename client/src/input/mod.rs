@@ -1,4 +1,5 @@
 pub(crate) mod auto_fight;
+mod follow;
 pub(crate) mod gamepad;
 mod look;
 mod pad_cursor;

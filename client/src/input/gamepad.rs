@@ -30,6 +30,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, KeyCode, NativeKey, PhysicalKey};
 use winit::window::WindowId;
 
+use super::follow::{Follow, Walk};
 use super::look::Look;
 use super::pad_cursor::{CursorSwitch, StickOwner, StickUse};
 use super::pad_target::{Quick, QuickPress};
@@ -355,6 +356,9 @@ pub(crate) struct Gamepad {
     /// Whether the player has a cursor to drive
     pub(super) mouse: CursorSwitch,
     look: Look,
+    follow: Follow,
+    /// Where the player was on the last frame, in cells, while something walks them
+    walks_from: Option<(f32, f32)>,
     /// When a dialog, a shop or the menu last had the buttons: the press that ends a talk must not start it again
     pub(super) keys_at: Option<Instant>,
     /// The part of a row the right stick has scrolled the menu's text by, not handed over yet
@@ -830,8 +834,8 @@ impl App {
         self.gamepad_wheel(now);
         let look = self.gamepad_stick(event_loop, window, dt);
         self.gamepad_walk(now);
-        self.walk_facing(now);
-        self.gamepad_camera(look, dt);
+        let walks = self.walk_facing(now);
+        self.gamepad_camera(look, walks, dt);
         self.gamepad_bar();
         self.touch_actions();
 
@@ -1316,10 +1320,10 @@ impl App {
         }
     }
 
-    /// The camera: the right stick's `look`, and while buttons are held L2/R2 or the touch turn buttons turn it (tilt
-    /// with Select), Select+Up/Down or the touch zoom buttons zoom. Not while the menu is open. The HUD's readout
-    /// shows while the buttons move it and a moment after
-    fn gamepad_camera(&mut self, look: Option<(f32, f32)>, dt: f32) {
+    /// The camera: the right stick's `look`, the walk it follows while the player `walks`, and while buttons are held
+    /// L2/R2 or the touch turn buttons turn it (tilt with Select), Select+Up/Down or the touch zoom buttons zoom. Not
+    /// while the menu is open. The HUD's readout shows while the buttons move it and a moment after
+    fn gamepad_camera(&mut self, look: Option<(f32, f32)>, walks: bool, dt: f32) {
         self.gamepad.readout = (self.gamepad.readout - dt).max(0.0);
         let playing =
             self.game.session.app_state == AppState::InGame && !self.windows.menu.is_open();
@@ -1350,6 +1354,10 @@ impl App {
                 (0.0, 0.0)
             }
         };
+        let hand = turn != 0.0
+            || look.is_some_and(|stick| stick != (0.0, 0.0))
+            || (self.input.right_mouse_down && self.input.right_dragged);
+        let follow_turn = self.camera_follow(hand, walks, dt);
         let control = self.camera_control();
         let map_zoom = self.game.session.map_coords.as_ref().map(|c| c.zoom());
         let Some(renderer) = &mut self.renderer else {
@@ -1358,7 +1366,7 @@ impl App {
         let screen_h = renderer.device.surface_config.height as f32;
         let camera = &mut renderer.camera;
         // the readout stays away: with the stick it would never go
-        camera.look_by(look_turn, look_tilt, control);
+        camera.look_by(look_turn + follow_turn, look_tilt, control);
         if zoom != 0.0 && playing {
             self.gamepad.zoom_from.get_or_insert(camera.dest_distance);
         } else if let Some(from) = self.gamepad.zoom_from.take()
@@ -1892,12 +1900,14 @@ impl App {
         }
     }
 
-    /// The direction the stick's walk is drawn in (`SteadyFacing`), to the end of the walk
-    fn walk_facing(&mut self, now: Instant) {
-        let camera = self.renderer.as_ref().map(|r| &r.camera);
-        let view = camera
-            .filter(|c| c.third_person)
-            .map(|c| (c.yaw, c.direction_index()));
+    /// The direction the stick's walk is drawn in (`SteadyFacing`), to the end of the walk. Whether the player walks
+    fn walk_facing(&mut self, now: Instant) -> bool {
+        let camera = self.renderer.as_mut().map(|r| &mut r.camera);
+        let view = camera.filter(|c| c.third_person).map(|c| {
+            // first: the player is drawn by the same one as everyone else this frame
+            c.settle_sector();
+            (c.yaw, c.direction_index())
+        });
         let pad = &mut self.gamepad;
         if let Some(walk) = &pad.walk {
             pad.walk_drawn = Some((walk.push(), None));
@@ -1905,7 +1915,7 @@ impl App {
             *let_go = Some(now);
         }
         let Some(player) = self.game.world.entities.player_mut() else {
-            return;
+            return false;
         };
         if player.state() == EntityState::Moving {
             pad.walked = Some(now);
@@ -1925,6 +1935,46 @@ impl App {
             pad.facing = SteadyFacing::default();
             pad.walk_drawn = pad.walk_drawn.filter(|(_, let_go)| let_go.is_none());
         }
+        walks
+    }
+
+    /// The walk the third-person view turns with; `None` in a fight, where the view would swing about
+    fn followed_walk(&mut self, walks: bool) -> Option<Walk> {
+        let fights = self.game.combat.attack_target_id.is_some() || self.gamepad.auto_fight.on;
+        let player = self.game.world.entities.player();
+        let at = player.filter(|_| walks).map(|p| p.movement.position());
+        let from = std::mem::replace(&mut self.gamepad.walks_from, at);
+        if fights {
+            return None;
+        }
+        let (at, from) = (at?, from?);
+        let stick = self.walk_stick();
+        Some(match (&self.gamepad.walk, stick) {
+            (Some(walk), Some((x, y))) => Walk::Stick {
+                push: walk.push(),
+                tilt: x.hypot(y),
+            },
+            _ => Walk::Way(at.0 - from.0, at.1 - from.1),
+        })
+    }
+
+    /// Degrees the view turns with the walk (`Follow`); `hand`: the player turns it
+    fn camera_follow(&mut self, hand: bool, walks: bool, dt: f32) -> f32 {
+        let walk = self.followed_walk(walks);
+        let camera = self.renderer.as_ref().map(|r| &r.camera);
+        let off = !self.config.camera.follow
+            || self.gamepad.aim.is_some()
+            || self.windows.menu.is_open()
+            || self.game.session.app_state != AppState::InGame;
+        let follow = &mut self.gamepad.follow;
+        let Some(camera) = camera.filter(|c| c.third_person && !off) else {
+            follow.stop();
+            return 0.0;
+        };
+        if hand {
+            follow.hand();
+        }
+        follow.frame(camera.yaw, walk, dt)
     }
 
     /// The monster X takes with nothing locked, and how many cells off it is
