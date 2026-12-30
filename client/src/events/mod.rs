@@ -3200,6 +3200,14 @@ impl App {
                     self.windows.hud.layout = layout;
                     self.save_config_soon();
                 }
+                GameEvent::TouchControlsChanged(on) => {
+                    self.config.touch_controls = on;
+                    self.windows.hud.touch_controls = crate::input::touch::has_screen() && on;
+                    if !on && let Some(ctx) = &mut self.ui_context {
+                        ctx.pad_labels = true;
+                    }
+                    self.save_config_soon();
+                }
                 GameEvent::GraphicsSettingsChanged { settings, persist } => {
                     self.apply_graphics_settings(settings, persist);
                 }

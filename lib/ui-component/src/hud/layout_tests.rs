@@ -7,7 +7,7 @@ use crate::menu::layouts::SCREENS;
 use crate::{InGameWindow, Window};
 use nostalre_game::character::Character;
 use nostalre_game::data_table::DataTable;
-use nostalre_ui::context::UiContext;
+use nostalre_ui::context::{Finger, UiContext};
 use nostalre_ui::frame::WidgetId;
 use nostalre_ui::layout_check::{Shot, atlas_at, meet};
 use nostalre_ui::state::StateCache;
@@ -465,6 +465,39 @@ fn the_auto_fight_pill_shows_and_a_tap_on_it_is_told() {
         stage.frame();
         assert!(stage.hud.take_auto_fight_tap(), "{screen:?}");
         assert!(!stage.hud.take_auto_fight_tap(), "told once");
+    }
+}
+
+#[test]
+fn touch_controls_switched_off_are_gone_with_either_hints() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        let stick = stage.frame().widget(WidgetId(7010)).unwrap();
+        // a thumb on the stick, pushed up
+        let mut thumb = Finger {
+            id: 1,
+            x: stick.x + stick.w / 2.0,
+            y: stick.y + stick.h / 2.0,
+            landed: true,
+            lifted: false,
+        };
+        stage.ctx.fingers = vec![thumb];
+        stage.frame();
+        (thumb.y, thumb.landed) = (stick.y, false);
+        stage.ctx.fingers = vec![thumb];
+        stage.frame();
+        assert!(stage.hud.touch_input().stick.1 < 0.0);
+
+        stage.hud.touch_controls = false;
+        for pad_labels in [false, true] {
+            stage.ctx.pad_labels = pad_labels;
+            let shot = stage.frame();
+            let (w, h) = (screen.0 as u32, screen.1 as u32);
+            shot.check(&format!("hud-touch-off-{pad_labels}-{w}x{h}"));
+            assert_eq!(stage.hud.touch_input().stick, (0.0, 0.0), "the walk stops");
+            assert!(stage.hud.touch_zones().is_empty(), "a tap is the ground's");
+            assert!(controls(&shot).is_empty());
+        }
     }
 }
 

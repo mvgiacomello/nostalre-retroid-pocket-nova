@@ -1345,6 +1345,8 @@ pub enum GameEvent {
     HudLayoutChanged {
         layout: crate::display::HudLayout,
     },
+    /// The menu's "Touch controls": the stick and buttons on the screen
+    TouchControlsChanged(bool),
     GraphicsSettingsChanged {
         settings: crate::display::GraphicsSettings,
         persist: bool,

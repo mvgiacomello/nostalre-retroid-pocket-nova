@@ -65,6 +65,8 @@ pub struct SettingsValues {
     pub graphics: GraphicsSettings,
     pub sound: SoundSettings,
     pub hud: HudLayout,
+    /// The stick and buttons on a touch screen
+    pub touch_controls: bool,
     pub keys: KeyBindings,
     /// Alt+1 to Alt+0
     pub chat_lines: Vec<String>,
@@ -87,6 +89,7 @@ enum Opt {
     Fullscreen,
     Scale,
     Hud,
+    TouchControls,
     FilterWorld,
     FilterEffects,
     FilterSprites,
@@ -135,6 +138,7 @@ enum Opt {
 enum Group {
     Graphics,
     Hud,
+    Touch,
     Sound,
 }
 
@@ -154,6 +158,7 @@ impl Opt {
             Self::Fullscreen => "Full screen",
             Self::Scale => "Interface scale",
             Self::Hud => "HUD",
+            Self::TouchControls => "Touch controls",
             Self::FilterWorld => "Map textures",
             Self::FilterEffects => "Effect textures",
             Self::FilterSprites => "Sprite textures",
@@ -204,6 +209,9 @@ impl Opt {
             Self::Scale => "How large the HUD, the menu and text draw.",
             Self::Hud => {
                 "Frameless: nostalRE's HUD and this menu. Classic: kRO's windows (closes this menu)."
+            }
+            Self::TouchControls => {
+                "The on-screen stick and buttons. Off: a finger can only tap, not turn the camera."
             }
             Self::FilterWorld => "Smooth ground and model textures. Off: sharp pixels.",
             Self::FilterEffects => "Smooth skill and effect textures.",
@@ -273,14 +281,19 @@ impl Opt {
     fn group(self) -> Group {
         match self {
             Self::Hud => Group::Hud,
+            Self::TouchControls => Group::Touch,
             Self::Music | Self::Effects | Self::Stereo | Self::Background => Group::Sound,
             _ => Group::Graphics,
         }
     }
 
-    /// A handheld has no window to leave
+    /// A handheld has no window to leave, a desktop no screen to touch (its tests see the row)
     fn shown(self) -> bool {
-        !(HANDHELD && self == Self::Fullscreen)
+        match self {
+            Self::Fullscreen => !HANDHELD,
+            Self::TouchControls => HANDHELD || cfg!(test),
+            _ => true,
+        }
     }
 
     /// An on/off option's flag; for a name, the flag hides it
@@ -288,6 +301,7 @@ impl Opt {
         let (g, s) = (&mut v.graphics, &mut v.sound);
         Some(match self {
             Self::Fullscreen => &mut g.fullscreen,
+            Self::TouchControls => &mut v.touch_controls,
             Self::FilterWorld => &mut g.filter_world,
             Self::FilterEffects => &mut g.filter_effects,
             Self::FilterSprites => &mut g.filter_sprites,
@@ -674,7 +688,13 @@ impl Page {
     fn entries(self) -> &'static [Entry] {
         use Entry::{Opt as O, Section as S};
         match self {
-            Self::Display => &[S("Screen"), O(Opt::Fullscreen), O(Opt::Scale), O(Opt::Hud)],
+            Self::Display => &[
+                S("Screen"),
+                O(Opt::Fullscreen),
+                O(Opt::Scale),
+                O(Opt::Hud),
+                O(Opt::TouchControls),
+            ],
             Self::Graphics => &[
                 S("Smoothing"),
                 O(Opt::FilterWorld),
@@ -1231,6 +1251,9 @@ impl Settings {
         }
         if sent(Group::Hud) {
             events.push(GameEvent::HudLayoutChanged { layout: now.hud });
+        }
+        if sent(Group::Touch) {
+            events.push(GameEvent::TouchControlsChanged(now.touch_controls));
         }
     }
 
@@ -2177,6 +2200,27 @@ mod tests {
                 layout: HudLayout::Classic
             }]
         ));
+    }
+
+    #[test]
+    fn the_touch_controls_row_sends_its_own_change_and_no_other() {
+        let mut s = on_page(Page::Display);
+        s.values.as_mut().unwrap().defaults.touch_controls = true;
+        s.picked = Page::Display
+            .opts()
+            .position(|o| o == Opt::TouchControls)
+            .unwrap();
+        let remove = press(|k| k.remove = true);
+        for (keys, on) in [(enter(), true), (enter(), false), (remove, true)] {
+            let events = frame_on(&mut s, keys, |_| {});
+            let [GameEvent::TouchControlsChanged(sent)] = events.as_slice() else {
+                panic!("{events:?}");
+            };
+            assert_eq!(*sent, on);
+        }
+        let now = &s.values.as_ref().unwrap().now;
+        assert_eq!(now.graphics.ui_scale, values().graphics.ui_scale);
+        assert_eq!(now.hud, values().hud);
     }
 
     fn press(set: impl FnOnce(&mut Keys)) -> Keys {

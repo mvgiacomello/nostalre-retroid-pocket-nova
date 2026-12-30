@@ -492,6 +492,9 @@ pub struct Config {
     /// The first screens are a controller's, its buttons in the hints and no on-screen controls: the hub says what
     /// Play was pressed with. What the player uses next changes it as ever
     pub start_with_pad: bool,
+    /// The stick and buttons on a touch screen while no controller was used last. Without them a finger taps windows
+    /// and the ground, and the hints stay the controller's
+    pub touch_controls: bool,
     /// Selectable connection (login) servers. The first is used by default; when
     /// more than one is present the client shows a selection screen before login.
     pub login_servers: Vec<LoginServer>,
@@ -656,6 +659,11 @@ impl Config {
         self.player_commands.unwrap_or(self.solo.is_some())
     }
 
+    /// The first hints are the controller's: see [`Config::start_with_pad`] and [`Config::touch_controls`]
+    pub fn starts_with_pad(&self) -> bool {
+        self.start_with_pad || !self.touch_controls
+    }
+
     /// See [`Config::auto_reconnect`]
     pub fn reconnects(&self) -> bool {
         self.solo.is_some() && self.auto_reconnect.unwrap_or(true)
@@ -680,6 +688,7 @@ impl Default for Config {
             player_commands: None,
             auto_reconnect: None,
             start_with_pad: cfg!(target_os = "android"),
+            touch_controls: true,
             era: Default::default(),
             login_servers: vec![LoginServer::default()],
             keep_login_id: false,
@@ -1153,6 +1162,17 @@ mod tests {
         assert!(!starts(r#"{"start_with_pad": false}"#));
         // an older hub says nothing: a handheld has its pad, a desktop its keyboard
         assert_eq!(starts("{}"), cfg!(target_os = "android"));
+    }
+
+    #[test]
+    fn without_touch_controls_the_first_hints_are_the_controllers() {
+        let config = |json: &str| serde_json::from_str::<Config>(json).unwrap();
+        assert!(config("{}").touch_controls, "an older config keeps them");
+        assert!(!config(r#"{"start_with_pad": false}"#).starts_with_pad());
+        let off = config(r#"{"start_with_pad": false, "touch_controls": false}"#);
+        assert!(off.starts_with_pad());
+        let saved = serde_json::to_string(&off).unwrap();
+        assert!(!config(&saved).touch_controls);
     }
 
     /// A config of before the pad's back buttons and combat settings, and one that sets them

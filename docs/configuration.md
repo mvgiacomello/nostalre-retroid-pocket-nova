@@ -28,6 +28,7 @@ are lost on the next save.
 | `player_commands` | Whether the server takes this account's `@` commands. The menu's Commands page lists them (`@go`, `@autoloot`...) only then. Unset, it does when `solo` is there. | none | No |
 | `auto_reconnect` | When the connection is lost in the game, log in again and enter the same character by itself, with a screen that says so and a Leave button. Needs `solo`, whose account it uses. Not after another login, a GM's kick or a refused password. | `true` with `solo` | No |
 | `start_with_pad` | Start as if a controller was used last: its buttons in the hints, no on-screen controls. The app writes what Play was pressed with. The first touch, key or button after that decides again. | `true` on Android, else `false` | No |
+| `touch_controls` | On a touch screen, draw the stick and buttons while no controller was used last. Off: a finger only taps windows and the ground, and the hints stay the controller's. | `true` | No |
 | `era` | The game the server was built as: `renewal` or `classic` (before 2010). See [Classic](#classic). | `renewal` | No |
 | `screen_width` | Requested initial window width, in logical pixels. Multiplied by the OS scale factor, not by `dpi_scale`. Only a request, and rewritten on exit: see [Window size](#window-size). | `1024` | No |
 | `screen_height` | Requested initial window height, in logical pixels. Same handling as `screen_width`. | `768` | No |

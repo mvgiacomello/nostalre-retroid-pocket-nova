@@ -213,9 +213,7 @@ impl App {
             .set_excluded(&config.custom.window.exclude_close_via_esc);
         windows.item_info_window.wrap_title = config.custom.window.wrap_item_info_title;
         windows.hud.layout = config.hud_layout;
-        // a handheld's screen, or a desktop checking them (NOSTALRE_TOUCH_CONTROLS=1)
-        windows.hud.touch_controls = cfg!(target_os = "android")
-            || std::env::var("NOSTALRE_TOUCH_CONTROLS").is_ok_and(|v| v == "1");
+        windows.hud.touch_controls = input::touch::has_screen() && config.touch_controls;
         windows.menu.set_key_labels(&config.keybindings);
         game.prefs.self_config.refuse_party_invite = config.refuse_party_invite;
         let mut effect_queue = EffectQueue::new();
@@ -878,7 +876,7 @@ impl ApplicationHandler for App {
         );
         ui_ctx.dpi_scale = dpi_scale;
         ui_ctx.lock_account_windows = true;
-        ui_ctx.pad_labels = self.config.start_with_pad;
+        ui_ctx.pad_labels = self.config.starts_with_pad();
         self.ui_context = Some(ui_ctx);
         self.label_pad(self.config.pad_buttons);
 
@@ -1069,8 +1067,8 @@ impl ApplicationHandler for App {
             let mut landed = input::touch::Landed::Elsewhere;
             let mut slop = TOUCH_SLOP;
             if let Some(ctx) = &mut self.ui_context {
-                // a finger after a controller: the on-screen controls and the hints come back
-                ctx.pad_labels = false;
+                // a finger after a controller: the on-screen controls and their hints come back, unless they are off
+                ctx.pad_labels &= !self.config.touch_controls;
                 let (x, y) = ctx.handle_touch(&touch);
                 // a window drawn over a control takes the finger
                 let on_control = self.game.session.app_state == AppState::InGame

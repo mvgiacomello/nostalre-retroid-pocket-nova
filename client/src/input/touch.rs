@@ -12,6 +12,11 @@ use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, MouseButton, Touch, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
 
+/// A handheld's screen, or a desktop checking its controls (NOSTALRE_TOUCH_CONTROLS=1)
+pub(crate) fn has_screen() -> bool {
+    cfg!(target_os = "android") || std::env::var("NOSTALRE_TOUCH_CONTROLS").is_ok_and(|v| v == "1")
+}
+
 /// Android's Back (button or gesture) as Escape: it closes windows and opens the game menu, like the original
 /// client's Escape. Other events pass through.
 pub(crate) fn back_as_escape(event: WindowEvent) -> WindowEvent {
