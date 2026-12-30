@@ -399,6 +399,29 @@ fn the_announcements_have_a_place_of_their_own() {
     }
 }
 
+/// At 200% the party and the minimap leave a strip no line fits in: it ran down over the gauges, off the screen. The
+/// announcement goes over the minimap there
+#[test]
+fn an_announcement_is_no_tower_at_the_largest_scale() {
+    let tip = "[Tip] You can move to the next save point with the Kafra Employee's teleport service, \
+               and come back the same way for a small fee.";
+    let data = DataTable::new();
+    for (others, pad) in [(0, true), (0, false), (5, true), (5, false)] {
+        let party = party_of(others);
+        let mut stage = Stage::at((640.0, 480.0, 2.0));
+        stage.ctx.pad_labels = pad;
+        let atlas = atlas_at(stage.dpi);
+        let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas);
+        let mut ctx = BuildCtx::test(&mut stage.character, &data);
+        ctx.party = Some(&party);
+        let mut place = stage.hud.build(&mut ui, &ctx, dock_height(1)).announce;
+        assert!(place.left >= party::RIGHT_EDGE && place.right <= 640.0);
+        place.say(&mut ui, tip, [1.0, 0.0, 0.0, 1.0], 1.0);
+        Shot::take(ui, atlas).save(&format!("announce-640-{others}-{pad}"));
+        assert!(place.top < 240.0, "{others} others, pad {pad}: {place:?}");
+    }
+}
+
 /// With a controller in hand its row is drawn, and a finger on a slot is the slot's; off it, the first finger back
 /// lands on the control that comes up there
 #[test]

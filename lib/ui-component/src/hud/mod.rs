@@ -46,6 +46,9 @@ pub fn chat_w(screen_w: f32) -> f32 {
 const CHAT_GAP: f32 = 14.0;
 /// Between the party and the attackers' list beside it
 const BESIDE_GAP: f32 = 24.0;
+/// Between the party and the minimap, or the announcements go over the minimap for the moment they stand (a small
+/// screen at 200%)
+const LEAST_ANNOUNCE_W: f32 = 180.0;
 
 /// A cast in progress, read from the caster's entity
 #[derive(Debug, Clone, PartialEq)]
@@ -143,7 +146,7 @@ pub struct HudPlacement {
     pub party: Option<Rect>,
     /// The middle and the bottom of the "up" buttons (status and skill points to spend)
     pub up: (f32, f32),
-    /// The top of the screen between the party and the minimap: the server's announcements
+    /// The top of the screen between the party and the minimap (`LEAST_ANNOUNCE_W`): the server's announcements
     pub announce: AnnouncePlace,
 }
 
@@ -268,9 +271,13 @@ impl Hud {
         } else {
             CHAT_GAP
         };
+        let mut right = minimap.x - beside_map;
+        if right - beside < LEAST_ANNOUNCE_W {
+            right = minimap.x + minimap.w;
+        }
         let announce = AnnouncePlace {
             left: beside,
-            right: minimap.x - beside_map,
+            right,
             top: under_attackers.unwrap_or(plate.unwrap_or(0.0)) + CHAT_GAP,
         };
         // the skill rows and the gauges under them, down to the screen's bottom
