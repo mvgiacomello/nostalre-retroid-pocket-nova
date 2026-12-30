@@ -36,6 +36,7 @@ pub struct Around {
     pub room: Option<Room>,
 }
 
+/// Draws them and returns the skill rows' place, and the middle and the bottom of the "up" buttons' over them all
 pub fn build(
     ui: &mut UiFrame,
     ctx: &BuildCtx,
@@ -43,7 +44,7 @@ pub fn build(
     dock_h: f32,
     around: Around,
     hp_trail: &mut Trail,
-) -> HotkeyDock {
+) -> (HotkeyDock, (f32, f32)) {
     let c = &*ctx.character;
     let line = style::line(ui);
     let w = DOCK_W;
@@ -165,6 +166,8 @@ pub fn build(
         y -= ((shown - 1) / per_row) as f32 * pitch;
     }
     y -= GAP;
+    // over the cast bar, there or not: the middle, clear of the chat and of the quests
+    let up = (x + w / 2.0, y - CAST_H - LABEL_GAP - line - GAP);
 
     if let Some(cast) = &input.player_cast {
         let cast_w = CAST_W.min(w);
@@ -182,7 +185,7 @@ pub fn build(
         style::text_right(ui, cx + cast_w, baseline, &left, style::DIM);
     }
 
-    dock
+    (dock, up)
 }
 
 /// How high the gauges and the levels under them stand from the screen's bottom

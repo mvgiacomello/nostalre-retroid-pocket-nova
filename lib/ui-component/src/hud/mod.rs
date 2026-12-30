@@ -111,6 +111,8 @@ pub struct HudPlacement {
     pub minimap: Rect,
     /// "Esc  Menu" was tapped
     pub menu_tapped: bool,
+    /// The middle and the bottom of the "up" buttons (status and skill points to spend)
+    pub up: (f32, f32),
 }
 
 #[derive(Debug, Default)]
@@ -201,7 +203,7 @@ impl Hud {
         let minimap = corner::build(ui, ctx, &self.input, room);
         let (menu_tapped, wallet) = corner::wallet(ui, ctx);
         let around = player::Around { wallet, room };
-        let hotkeys = player::build(ui, ctx, &self.input, dock_h, around, &mut self.hp_trail);
+        let (hotkeys, up) = player::build(ui, ctx, &self.input, dock_h, around, &mut self.hp_trail);
         // the auto fight pill under the target's plate, the camera's readout under that
         let plate = self.build_auto_fight(ui, plate).or(plate);
         if let Some(readout) = &self.input.camera {
@@ -227,6 +229,7 @@ impl Hud {
             hotkeys_hidden: room.is_some(),
             minimap,
             menu_tapped,
+            up,
         }
     }
 }

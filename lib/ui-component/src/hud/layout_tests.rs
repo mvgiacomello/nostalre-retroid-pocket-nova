@@ -1,9 +1,10 @@
 //! The HUD at the screens it must fit, its on-screen controls drawn: nothing on the hotbar or the gauges.
 //! `NOSTALRE_UI_SHOTS=<folder>` saves the pictures.
 use super::*;
-use crate::InGameWindow;
 use crate::game::hotkey_bar::{HotkeyBarWindow, dock_height};
+use crate::game::levelup_notification_window::LevelUpNotificationWindow;
 use crate::menu::layouts::SCREENS;
+use crate::{InGameWindow, Window};
 use nostalre_game::character::Character;
 use nostalre_game::data_table::DataTable;
 use nostalre_ui::context::UiContext;
@@ -20,6 +21,7 @@ struct Stage {
     character: Character,
     hud: Hud,
     bar: HotkeyBarWindow,
+    up: LevelUpNotificationWindow,
     dpi: f32,
 }
 
@@ -61,6 +63,7 @@ impl Stage {
             character,
             hud,
             bar: HotkeyBarWindow::new(),
+            up: LevelUpNotificationWindow::new(),
             dpi,
         }
     }
@@ -74,6 +77,7 @@ impl Stage {
         self.bar.dock = Some(placed.hotkeys);
         self.bar.hidden = placed.hotkeys_hidden;
         self.bar.build(&mut ui, &mut ctx);
+        self.up.build(&mut ui, ctx.character, Some(placed.up));
         Shot::take(ui, atlas)
     }
 }
@@ -133,6 +137,34 @@ fn the_on_screen_controls_stand_clear_of_the_hotbar_and_the_gauges() {
             {
                 for c in &controls {
                     assert!(!meet(t.rect, *c), "{screen:?}: {c:?} on {t:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The buttons that lead to a level's points, over the gauges' middle: on no word and no control
+#[test]
+fn the_up_buttons_cover_nothing() {
+    for screen in SCREENS {
+        for pad in [true, false] {
+            let mut stage = Stage::at(screen);
+            stage.ctx.pad_labels = pad;
+            // the size of kRO's picture at 150%
+            stage.up.set_texture_sizes(&|_| Some((42, 42)));
+            stage.up.notify_base_level_up();
+            stage.up.notify_job_level_up();
+            (stage.character.status_point, stage.character.skill_point) = (3, 1);
+            stage.frame();
+            let shot = stage.frame();
+            shot.save(&format!("hud-up-{pad}-{}", screen.0 as u32));
+            for id in [2711, 2712] {
+                let up = shot.widget(WidgetId(id)).expect("drawn");
+                for t in &shot.texts {
+                    assert!(!meet(up, t.rect), "{screen:?} pad {pad}: on {t:?}");
+                }
+                for c in controls(&shot) {
+                    assert!(!meet(up, c), "{screen:?} pad {pad}: on {c:?}");
                 }
             }
         }

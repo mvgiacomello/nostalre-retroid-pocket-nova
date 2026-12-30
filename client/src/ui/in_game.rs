@@ -319,7 +319,19 @@ pub fn build_in_game_ui(
 
     events.extend(windows.map_missing_window.build(ui));
 
-    match windows.levelup_notification.build(ui) {
+    // not over a page, nor in the way of a dialog
+    let covered = menu_open
+        || other_modal
+        || windows_panel_up
+        || windows.world_map_window.is_open()
+        || windows.system_menu.dead;
+    let up_click = if windows.hud.is_modern() && covered {
+        LevelUpClick::None
+    } else {
+        let at = placement.map(|p| p.up);
+        windows.levelup_notification.build(ui, ctx.character, at)
+    };
+    match up_click {
         LevelUpClick::Base if windows.hud.is_modern() => {
             windows.menu.open_on(HotkeyAction::ToggleStatus)
         }
@@ -1034,6 +1046,35 @@ mod tests {
             .iter()
             .any(|call| call.vertices.iter().any(|v| v.color == color));
         (events, shown)
+    }
+
+    /// The "up" buttons, whose clicks lead to the points a level gave, stay off the menu's pages, go with the last
+    /// point and cover no words of the HUD
+    #[test]
+    fn the_up_buttons_show_in_the_field_while_there_are_points() {
+        use nostalre_resources::ui::basic::LV_UP_OFF;
+        use nostalre_ui::draw::TextureRef;
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        windows.levelup_notification.notify_base_level_up();
+        windows.levelup_notification.notify_job_level_up();
+        let mut shown = |game: &mut GameState, windows: &mut Windows| {
+            let mut ctx = UiContext::new(853.0, 640.0);
+            ctx.pad_labels = true;
+            let mut ui = test_frame(&mut ctx, &mut state);
+            build_in_game_ui(game, windows, &mut ui, &|_| None, &[]);
+            let up = |t: &TextureRef| matches!(t, TextureRef::Named(n) if &**n == LV_UP_OFF);
+            ui.draw_calls.iter().filter(|c| up(&c.texture)).count()
+        };
+        assert_eq!(shown(&mut game, &mut windows), 0);
+        game.character.skill_point = 1;
+        assert_eq!(shown(&mut game, &mut windows), 1);
+        game.character.status_point = 1;
+        assert_eq!(shown(&mut game, &mut windows), 2);
+        windows.menu.open();
+        assert_eq!(shown(&mut game, &mut windows), 0);
+        windows.menu.close();
+        assert_eq!(shown(&mut game, &mut windows), 2);
     }
 
     /// Of nothing else on screen

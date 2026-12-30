@@ -1,4 +1,5 @@
 use crate::Window;
+use nostalre_game::character::Character;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
@@ -13,6 +14,8 @@ const LV_UP_ON: &str = nostalre_resources::ui::basic::LV_UP_ON;
 const MARGIN: f32 = 0.0;
 const BOTTOM_MARGIN: f32 = 8.0;
 const DEFAULT_SIZE: (f32, f32) = (52.0, 20.0);
+/// Between the two where the frameless HUD puts them
+const GAP: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelUpClick {
@@ -62,21 +65,43 @@ impl LevelUpNotificationWindow {
         });
     }
 
-    pub fn build(&mut self, ui: &mut UiFrame) -> LevelUpClick {
+    /// Each shows only while the player has points to spend on its page. `at`: the frameless HUD's place, the middle
+    /// and the bottom of the two; kRO's corners without it
+    pub fn build(
+        &mut self,
+        ui: &mut UiFrame,
+        character: &Character,
+        at: Option<(f32, f32)>,
+    ) -> LevelUpClick {
         let (icon_w, icon_h) = self.icon_size;
-        let y = ui.ctx.screen_height - icon_h - BOTTOM_MARGIN;
+        let show_job = self.show_job && character.skill_point > 0;
+        let show_base =
+            self.show_base && (character.status_point > 0 || character.traits.points > 0);
+        let (job_x, base_x, y) = match at {
+            Some((middle, bottom)) => {
+                let count = if show_job && show_base { 2.0 } else { 1.0 };
+                let left = (middle - (count * (icon_w + GAP) - GAP) / 2.0).floor();
+                let base = left + (count - 1.0) * (icon_w + GAP);
+                (left, base, (bottom - icon_h).floor())
+            }
+            None => (
+                MARGIN,
+                ui.ctx.screen_width - icon_w - MARGIN,
+                ui.ctx.screen_height - icon_h - BOTTOM_MARGIN,
+            ),
+        };
         let mut result = LevelUpClick::None;
 
-        if self.show_job {
-            let rect = Rect::new(MARGIN, y, icon_w, icon_h);
+        if show_job {
+            let rect = Rect::new(job_x, y, icon_w, icon_h);
             if self.icon(ui, JOB_BTN_ID, rect) {
                 self.show_job = false;
                 result = LevelUpClick::Job;
             }
         }
 
-        if self.show_base {
-            let rect = Rect::new(ui.ctx.screen_width - icon_w - MARGIN, y, icon_w, icon_h);
+        if show_base {
+            let rect = Rect::new(base_x, y, icon_w, icon_h);
             if self.icon(ui, BASE_BTN_ID, rect) {
                 self.show_base = false;
                 result = LevelUpClick::Base;
@@ -138,8 +163,15 @@ mod tests {
         ctx.mouse_clicked = true;
 
         let mut ui = test_frame(&mut ctx, &mut state);
-        assert_eq!(win.build(&mut ui), LevelUpClick::Base);
-        assert_eq!(win.build(&mut ui), LevelUpClick::None);
+        let mut c = Character::new();
+        assert_eq!(
+            win.build(&mut ui, &c, None),
+            LevelUpClick::None,
+            "no points"
+        );
+        c.status_point = 3;
+        assert_eq!(win.build(&mut ui, &c, None), LevelUpClick::Base);
+        assert_eq!(win.build(&mut ui, &c, None), LevelUpClick::None);
     }
 
     #[test]
@@ -152,6 +184,8 @@ mod tests {
 
         let mut win = LevelUpNotificationWindow::new();
         win.notify_job_level_up();
+        let mut c = Character::new();
+        c.skill_point = 1;
 
         let mut state = StateCache::new();
         let mut ctx = UiContext::new(800.0, 600.0);
@@ -164,7 +198,7 @@ mod tests {
             ui.compute_hovered_window(&z_order);
             ui.enter_window(CHAT_ID, chat_rect);
             ui.enter_window(MINIMAP_ID, minimap_rect);
-            win.build(&mut ui);
+            win.build(&mut ui, &c, None);
         }
 
         ctx.mouse_clicked = true;
@@ -173,6 +207,6 @@ mod tests {
         assert_eq!(ui.hovered_window(), Some(CHAT_ID));
         ui.enter_window(CHAT_ID, chat_rect);
         ui.enter_window(MINIMAP_ID, minimap_rect);
-        assert_eq!(win.build(&mut ui), LevelUpClick::Job);
+        assert_eq!(win.build(&mut ui, &c, None), LevelUpClick::Job);
     }
 }
