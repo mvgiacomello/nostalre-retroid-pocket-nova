@@ -79,6 +79,25 @@ pub(super) enum StickOwner {
     Nobody,
 }
 
+/// Who had the right stick when it left its rest. One still tilted after a cast or a pick from the wheel is not the
+/// camera's yet: the view would swing off with every cast
+#[derive(Default)]
+pub(super) struct StickHold(Option<StickOwner>);
+
+impl StickHold {
+    /// Once a frame: who has the stick, of whose turn it is by [`StickUse::owner`]
+    pub fn frame(&mut self, owner: StickOwner, tilted: bool) -> StickOwner {
+        if !tilted {
+            self.0 = None;
+            return owner;
+        }
+        match *self.0.get_or_insert(owner) {
+            first @ (StickOwner::Aim | StickOwner::Wheel) if owner != first => StickOwner::Nobody,
+            _ => owner,
+        }
+    }
+}
+
 /// What could want the right stick this frame
 #[derive(Clone, Copy, Default, Debug)]
 pub(super) struct StickUse {
@@ -198,6 +217,23 @@ mod tests {
         let mut own = switch(PadCursor::On);
         own.plays(true);
         assert!(!own.leaves);
+    }
+
+    #[test]
+    fn a_stick_that_aimed_turns_no_camera_until_it_was_let_go() {
+        use StickOwner::*;
+        for picks in [Aim, Wheel] {
+            let mut hold = StickHold::default();
+            let frames = [(picks, true), (Camera, true), (Cursor, true), (picks, true)];
+            let owners = frames.map(|(owner, tilted)| hold.frame(owner, tilted));
+            assert_eq!(owners, [picks, Nobody, Nobody, picks]);
+            hold.frame(Camera, false);
+            assert_eq!(hold.frame(Camera, true), Camera);
+        }
+        // a quick cast in the middle of a turn does not stop it
+        let mut hold = StickHold::default();
+        let owners = [Camera, Aim, Camera].map(|owner| hold.frame(owner, true));
+        assert_eq!(owners, [Camera, Aim, Camera]);
     }
 
     /// Where the player may be, each with whatever else may be true at the time

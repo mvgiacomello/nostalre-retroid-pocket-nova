@@ -32,7 +32,7 @@ use winit::window::WindowId;
 
 use super::follow::{Follow, Walk};
 use super::look::Look;
-use super::pad_cursor::{CursorSwitch, StickOwner, StickUse};
+use super::pad_cursor::{CursorSwitch, StickHold, StickOwner, StickUse};
 use super::pad_target::{Quick, QuickPress};
 use super::walk_line::{SteadyFacing, WalkLine};
 use crate::App;
@@ -355,6 +355,7 @@ pub(crate) struct Gamepad {
     cursor: Option<(f32, f32)>,
     /// Whether the player has a cursor to drive
     pub(super) mouse: CursorSwitch,
+    stick_hold: StickHold,
     look: Look,
     follow: Follow,
     /// Where the player was on the last frame, in cells, while something walks them
@@ -1770,6 +1771,7 @@ impl App {
             cursor: self.gamepad.mouse.kept(),
         }
         .owner();
+        let owner = self.gamepad.stick_hold.frame(owner, stick != (0.0, 0.0));
         if owner == StickOwner::Scroll {
             let rows = self.gamepad.menu_scroll(stick.1, dt);
             self.with_ui(|ui| ui.pad_scroll = rows);
