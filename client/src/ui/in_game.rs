@@ -86,8 +86,14 @@ pub fn build_in_game_ui(
         era: game.era,
     };
 
+    // the menu's World Map closes the menu; one opened over the map covers it for good
+    if windows.hud.is_modern() && windows.menu.is_open() {
+        windows.world_map_window.close();
+    }
+    windows
+        .world_map_window
+        .set_place(game.session.current_map.as_deref(), ctx.data);
     if windows.world_map_window.is_open() {
-        windows.world_map_window.current_map = game.session.current_map.clone();
         if let Some(coords) = &game.session.map_coords {
             windows.world_map_window.map_width = coords.gat_width();
             windows.world_map_window.map_height = coords.gat_height();
@@ -140,13 +146,15 @@ pub fn build_in_game_ui(
     if !windows.hud.is_modern() || other_modal || windows.system_menu.dead {
         windows.menu.close();
     }
-    if windows.menu.is_open() && windows.chat_window.is_active() {
-        windows.chat_window.cancel_input();
-    }
     // the menu covers the HUD and the windows it places
     let menu_open = windows.menu.is_open();
+    // a page of the frameless HUD over the whole screen: the menu, the world map
+    let full_page = menu_open || windows.hud.is_modern() && windows.world_map_window.is_open();
+    if full_page && windows.chat_window.is_active() {
+        windows.chat_window.cancel_input();
+    }
     // Under every window: an open one covers the HUD
-    if !windows.hud.is_modern() || menu_open {
+    if !windows.hud.is_modern() || full_page {
         windows.hud.hidden();
     } else if windows.hud.shows_touch(ui.ctx.pad_labels) {
         let base = windows.hud.input.touch_slots.slot(0);
@@ -156,7 +164,7 @@ pub fn build_in_game_ui(
                 .refresh_face(base + i, ctx.character, face);
         }
     }
-    let placement = (windows.hud.is_modern() && !menu_open).then(|| {
+    let placement = (windows.hud.is_modern() && !full_page).then(|| {
         // a controller used last: its one row in place of the skill rows
         let dock_h = if windows.hotkey_bar.pad_row_shown(ui.ctx.pad_labels) {
             PAD_ROW_H
@@ -179,8 +187,8 @@ pub fn build_in_game_ui(
     let z_order = ui.get_z_order();
     ui.compute_hovered_window(&z_order);
     let first_window_call = ui.draw_calls.len();
-    // the menu's own text would run through the chat's
-    let covered = |id: WidgetId| menu_open && id == CHAT_WINDOW_ID;
+    // the page's own text would run through the chat's
+    let covered = |id: WidgetId| full_page && id == CHAT_WINDOW_ID;
     for &win_id in z_order.iter().filter(|&&id| !covered(id)) {
         dispatch_window(windows, win_id, ui, &mut ctx, &mut events);
     }
@@ -216,7 +224,7 @@ pub fn build_in_game_ui(
             .companion_skills
             .extend(h.skills.iter().cloned());
     }
-    if !menu_open {
+    if !full_page {
         events.extend(windows.hotkey_bar.build(ui, &mut ctx));
     }
 
@@ -251,7 +259,7 @@ pub fn build_in_game_ui(
         game.session.current_map.as_deref(),
         ctx.local_aid,
     );
-    if !menu_open {
+    if !full_page {
         events.extend(windows.minimap_window.build(ui, &mut ctx));
     }
     // the hotbar and the minimap are drawn over the windows, but a panel (the storage, an amount) covers them
@@ -322,11 +330,7 @@ pub fn build_in_game_ui(
     events.extend(windows.map_missing_window.build(ui));
 
     // not over a page, nor in the way of a dialog
-    let covered = menu_open
-        || other_modal
-        || windows_panel_up
-        || windows.world_map_window.is_open()
-        || windows.system_menu.dead;
+    let covered = full_page || other_modal || windows_panel_up || windows.system_menu.dead;
     let up_click = if windows.hud.is_modern() && covered {
         LevelUpClick::None
     } else {
@@ -439,7 +443,7 @@ pub fn build_in_game_ui(
     );
 
     drop(ctx);
-    update_broadcast_overlays(game, ui, windows.menu.is_open());
+    update_broadcast_overlays(game, ui, full_page || windows.menu.is_open());
 
     if ui.hovered_window().is_some() {
         ui.ctx.scroll_delta = 0.0;
@@ -1079,6 +1083,36 @@ mod tests {
         assert_eq!(shown(&mut game, &mut windows), 2);
     }
 
+    /// The world map is a page over the whole screen: nothing of the HUD, nor the chat, is drawn on it
+    #[test]
+    fn the_world_map_covers_the_hud_and_the_chat() {
+        use nostalre_ui_component::game::chat_window::ChatChannel;
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        windows
+            .chat_window
+            .add_message("Welcome".into(), INK, ChatChannel::System);
+        let mut hud_up = |windows: &mut Windows| {
+            let chat = frame(&mut game, windows, &mut state, INK, |_| {}).1;
+            (
+                chat,
+                windows.hotkey_bar.dock.is_some(),
+                windows.minimap_window.round.is_some(),
+            )
+        };
+        assert_eq!(hud_up(&mut windows), (true, true, true));
+        windows.world_map_window.open();
+        assert_eq!(hud_up(&mut windows), (false, false, false));
+        windows.menu.open();
+        hud_up(&mut windows);
+        assert!(
+            !windows.world_map_window.is_open(),
+            "the menu takes its place"
+        );
+        windows.menu.close();
+        assert_eq!(hud_up(&mut windows), (true, true, true));
+    }
+
     /// Of nothing else on screen
     const INK: [f32; 4] = [0.11, 0.22, 0.33, 1.0];
 
@@ -1086,10 +1120,11 @@ mod tests {
     fn an_announcement_waits_for_the_menu_to_close() {
         let (mut game, mut windows, mut state) =
             (GameState::new(), Windows::new(), StateCache::new());
-        game.broadcast.notice.show("[Tip] Leave this area".into(), INK);
-        let mut shown = |windows: &mut Windows| {
-            frame(&mut game, windows, &mut state, INK, |_| {}).1
-        };
+        game.broadcast
+            .notice
+            .show("[Tip] Leave this area".into(), INK);
+        let mut shown =
+            |windows: &mut Windows| frame(&mut game, windows, &mut state, INK, |_| {}).1;
         assert!(shown(&mut windows));
         windows.menu.open();
         assert!(!shown(&mut windows));
@@ -1105,9 +1140,8 @@ mod tests {
         windows
             .chat_window
             .add_message("Welcome".into(), INK, ChatChannel::System);
-        let mut shown = |windows: &mut Windows| {
-            frame(&mut game, windows, &mut state, INK, |_| {}).1
-        };
+        let mut shown =
+            |windows: &mut Windows| frame(&mut game, windows, &mut state, INK, |_| {}).1;
         assert!(shown(&mut windows));
         windows.menu.open();
         assert!(!shown(&mut windows));

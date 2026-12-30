@@ -1,8 +1,11 @@
+use super::panel::{self, Button, Press};
 use crate::helper::window_chrome::fill;
 use crate::helper::window_chrome::{
     SYS_BASE_OFF_TEX, SYS_BASE_ON_TEX, TITLEBAR_TEX, draw_sys_button, draw_titlebar, text_color,
 };
+use crate::hud::{place_name, style};
 use crate::{BuildCtx, InGameWindow, Window};
+use nostalre_game::data_table::DataTable;
 use nostalre_game::data_table::map_position_table::WorldMapRect;
 use nostalre_game::event::GameEvent;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
@@ -37,6 +40,25 @@ const CURRENT_MAP_COLOR: [f32; 4] = [1.0, 0.85, 0.2, 1.0];
 const PANEL_BG: [f32; 4] = [0.04, 0.04, 0.06, 0.92];
 const PANEL_BORDER: [f32; 4] = [0.55, 0.5, 0.4, 1.0];
 
+/// The frameless HUD's page: its edges, and the line of names and buttons under the map
+const PAGE_EDGE: f32 = 14.0;
+const PAGE_GAP: f32 = 8.0;
+const PAGE_FOOT_H: f32 = 36.0;
+const CLOSE_W: f32 = 130.0;
+const PAGE_VEIL: [f32; 4] = style::shade(0.94);
+/// The player's sign, larger than kRO's where the map is as large as a handheld's screen
+const PAGE_ARROW: f32 = 20.0;
+
+/// Where the map's picture is on the screen
+#[derive(Clone, Copy)]
+struct MapArea {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    scale: f32,
+}
+
 pub struct WorldMapWindow {
     pub has_grf_textures: bool,
     open: bool,
@@ -48,6 +70,8 @@ pub struct WorldMapWindow {
     pub player_direction: u8,
     image_size: (f32, f32),
     selected_map: Option<String>,
+    /// The last map on the picture the player was on: a dungeon or a house is not on it
+    way_in: Option<String>,
     /// Texture paths already asked of the client, so a missing file is requested
     /// once rather than every frame.
     requested: Vec<String>,
@@ -74,6 +98,7 @@ impl WorldMapWindow {
             player_direction: 0,
             image_size: (IMAGE_W, IMAGE_H),
             selected_map: None,
+            way_in: None,
             requested: Vec::new(),
             loaded: Vec::new(),
             size: (IMAGE_W / 2.0, IMAGE_H / 2.0 + TITLE_H),
@@ -98,6 +123,22 @@ impl WorldMapWindow {
             self.close();
         } else {
             self.open();
+        }
+    }
+
+    /// The map the player is on now, open or not
+    pub fn set_place(&mut self, map: Option<&str>, data: &DataTable) {
+        if self.current_map.as_deref() == map {
+            return;
+        }
+        self.current_map = map.map(str::to_string);
+        let on_it = |m: &&str| {
+            data.map_position
+                .as_ref()
+                .is_some_and(|p| p.rect(m).is_some())
+        };
+        if let Some(map) = map.filter(on_it) {
+            self.way_in = Some(map.to_string());
         }
     }
 
@@ -139,6 +180,140 @@ impl WorldMapWindow {
         let avail_h = (screen_h - SCREEN_MARGIN * 2.0 - TITLE_H).max(64.0);
         let scale = (avail_w / img_w).min(avail_h / img_h);
         (scale, (img_w * scale).floor(), (img_h * scale).floor())
+    }
+
+    /// kRO's window: its frame, its title and its close button; `None` once that is pressed
+    fn window(&mut self, ui: &mut UiFrame, title: &str) -> Option<MapArea> {
+        let grf = self.has_grf_textures;
+        let (scale, map_w, map_h) = self.layout(ui.ctx.screen_width, ui.ctx.screen_height);
+        let win_w = map_w;
+        let win_h = map_h + TITLE_H;
+        self.size = (win_w, win_h);
+
+        let default_x = ((ui.ctx.screen_width - win_w) / 2.0).max(0.0).floor();
+        let default_y = ((ui.ctx.screen_height - win_h) / 2.0).max(0.0).floor();
+        let win = ui.window_at(
+            WORLD_MAP_WINDOW_ID,
+            win_w,
+            win_h,
+            TITLE_H,
+            default_x,
+            default_y,
+        );
+        let resp = ui.interact(WORLD_MAP_WINDOW_ID, Rect::new(win.x, win.y, win_w, win_h));
+        if resp.hovered() {
+            ui.any_interactive_hovered = true;
+        }
+        draw_titlebar(ui, win.x, win.y, win_w, TITLE_H, grf);
+        ui.text(win.x + 20.0, win.y + TITLE_H - 5.0, title, text_color(grf));
+
+        let close_rect = Rect::new(
+            win.x + win_w - CLOSE_SIZE - 4.0,
+            win.y + 4.0,
+            CLOSE_SIZE,
+            CLOSE_SIZE,
+        );
+        let close_resp = ui.interact(CLOSE_BTN_ID, close_rect);
+        if close_resp.hovered() {
+            ui.any_interactive_hovered = true;
+        }
+        draw_sys_button(
+            ui,
+            close_rect,
+            (CLOSE_SIZE, CLOSE_SIZE),
+            close_resp.hovered(),
+            grf,
+            CLOSE_ON_TEX,
+            CLOSE_OFF_TEX,
+            Some('x'),
+        );
+        (!close_resp.clicked()).then_some(MapArea {
+            x: win.x,
+            y: win.y + TITLE_H,
+            w: map_w,
+            h: map_h,
+            scale,
+        })
+    }
+
+    /// The frameless HUD's page over the whole screen: where the player is above the map, the buttons under it;
+    /// `None` once Close is pressed
+    fn page(&mut self, ui: &mut UiFrame, place: &str) -> Option<MapArea> {
+        let (w, h) = (ui.ctx.screen_width, ui.ctx.screen_height);
+        self.size = (w, h);
+        if ui.window_opens(WORLD_MAP_WINDOW_ID) {
+            ui.bring_to_front(WORLD_MAP_WINDOW_ID);
+        }
+        ui.window_fixed(WORLD_MAP_WINDOW_ID, w, h, 0.0, 0.0);
+        if ui
+            .interact(WORLD_MAP_WINDOW_ID, Rect::new(0.0, 0.0, w, h))
+            .hovered()
+        {
+            ui.any_interactive_hovered = true;
+        }
+        style::fill(ui, Rect::new(0.0, 0.0, w, h), PAGE_VEIL);
+
+        let line = style::line(ui);
+        let baseline = style::baseline(ui, PAGE_EDGE);
+        style::heading(ui, PAGE_EDGE, baseline, "World map");
+        let left = PAGE_EDGE + style::heading_width(ui, "World map") + 2.0 * PAGE_EDGE;
+        let place = style::fit(ui, place, w - PAGE_EDGE - left);
+        style::text_right(ui, w - PAGE_EDGE, baseline, &place, style::TEXT);
+
+        let foot = h - PAGE_EDGE - PAGE_FOOT_H;
+        let close = Rect::new(w - PAGE_EDGE - CLOSE_W, foot, CLOSE_W, PAGE_FOOT_H);
+        let closed = panel::button(
+            ui,
+            close,
+            &Button::new(CLOSE_BTN_ID, Press::Cancel, "Close"),
+        );
+
+        let top = PAGE_EDGE + line + PAGE_GAP;
+        let (img_w, img_h) = self.image_size;
+        let scale = ((w - 2.0 * PAGE_EDGE) / img_w).min((foot - PAGE_GAP - top) / img_h);
+        let (map_w, map_h) = ((img_w * scale).floor(), (img_h * scale).floor());
+        (!closed).then_some(MapArea {
+            x: ((w - map_w) / 2.0).floor(),
+            y: top,
+            w: map_w,
+            h: map_h,
+            scale,
+        })
+    }
+
+    /// Under the page's map: the map pointed at, and what the controller does
+    fn page_foot(ui: &mut UiFrame, pointed: Option<&str>) {
+        let line = style::line(ui);
+        let top = ui.ctx.screen_height - PAGE_EDGE - PAGE_FOOT_H;
+        let y = top + ((PAGE_FOOT_H - line) / 2.0).floor();
+        let baseline = style::baseline(ui, y);
+        let mut right = ui.ctx.screen_width - PAGE_EDGE - CLOSE_W - 2.0 * PAGE_EDGE;
+        if ui.ctx.pad_labels {
+            for (cap, what) in [(ui.ctx.pad_caps.a, "Look closer"), ("D-pad", "Next map")] {
+                right -= style::measure(ui, what);
+                style::text(ui, right, baseline, what, style::DIM);
+                right -= style::key_cap_width(ui, cap) + 6.0;
+                style::key_cap(ui, right, y, cap);
+                right -= PAGE_EDGE;
+            }
+        }
+        if let Some(name) = pointed {
+            let name = style::fit_bold(ui, name, right - PAGE_EDGE);
+            style::text_bold(ui, PAGE_EDGE, baseline, &name, style::TEXT);
+        }
+    }
+
+    /// A word on a dark back right above (or, at the map's top, under) the rectangle it is about
+    fn tag(ui: &mut UiFrame, area: MapArea, (x, y, w, h): (f32, f32, f32, f32), word: &str) {
+        let line = style::line(ui);
+        let tag_w = (style::measure_bold(ui, word) + 12.0).ceil();
+        let left = (x + (w - tag_w) / 2.0).clamp(area.x, area.x + area.w - tag_w);
+        let above = y - line - 5.0;
+        let top = if above >= area.y { above } else { y + h + 3.0 };
+        let back = draw::rounded_rect(left, top, tag_w, line + 2.0, 5.0, style::shade(0.9));
+        style::push_white(ui, back);
+        let baseline = style::baseline(ui, top + 1.0);
+        style::text_bold(ui, left + 6.0, baseline, word, CURRENT_MAP_COLOR);
     }
 
     fn rect_on_screen(
@@ -254,27 +429,53 @@ impl InGameWindow for WorldMapWindow {
         ui.has_grf_textures = self.has_grf_textures;
         let grf = self.has_grf_textures;
 
-        let (scale, map_w, map_h) = self.layout(ui.ctx.screen_width, ui.ctx.screen_height);
-        let win_w = map_w;
-        let win_h = map_h + TITLE_H;
-        self.size = (win_w, win_h);
-
-        let default_x = ((ui.ctx.screen_width - win_w) / 2.0).max(0.0).floor();
-        let default_y = ((ui.ctx.screen_height - win_h) / 2.0).max(0.0).floor();
-        let win = ui.window_at(
-            WORLD_MAP_WINDOW_ID,
-            win_w,
-            win_h,
-            TITLE_H,
-            default_x,
-            default_y,
-        );
-        let resp = ui.interact(WORLD_MAP_WINDOW_ID, Rect::new(win.x, win.y, win_w, win_h));
-        if resp.hovered() {
-            ui.any_interactive_hovered = true;
-        }
-        let map_x = win.x;
-        let map_y = win.y + TITLE_H;
+        let page = ui.ctx.frameless;
+        let positions = ctx.data.map_position.as_ref();
+        let current_rect = positions
+            .zip(self.current_map.as_deref())
+            .and_then(|(p, map)| p.rect(map));
+        let current_name = self
+            .current_map
+            .as_deref()
+            .map(|m| place_name(ctx.data, m).to_string())
+            .unwrap_or_default();
+        // a dungeon or a house: the map the player came in from is marked in its place
+        let way_in = self
+            .way_in
+            .clone()
+            .filter(|_| page && current_rect.is_none())
+            .and_then(|map| Some((positions?.rect(&map)?, map)));
+        let area = if page {
+            let place = match (&way_in, current_rect) {
+                _ if current_name.is_empty() => String::new(),
+                (_, Some(_)) => format!("You are in {current_name}"),
+                (Some((_, from)), None) => format!(
+                    "You are in {current_name}, not on this map; you came by way of {}",
+                    place_name(ctx.data, from)
+                ),
+                (None, None) => format!("You are in {current_name}, not on this map"),
+            };
+            self.page(ui, &place)
+        } else {
+            let title = if current_name.is_empty() {
+                "World Map".to_string()
+            } else {
+                format!("World Map - {current_name}")
+            };
+            self.window(ui, &title)
+        };
+        let Some(area) = area else {
+            self.close();
+            ui.has_grf_textures = prev_grf;
+            return events;
+        };
+        let MapArea {
+            x: map_x,
+            y: map_y,
+            w: map_w,
+            h: map_h,
+            scale,
+        } = area;
 
         if image_loaded {
             let (v, i) = draw::quad_vertices_uv(
@@ -294,63 +495,18 @@ impl InGameWindow for WorldMapWindow {
         } else {
             fill(ui, map_x, map_y, map_w, map_h, [0.05, 0.06, 0.09, 1.0]);
         }
-        Self::outline(ui, map_x, map_y, map_w, map_h, PANEL_BORDER);
-
-        draw_titlebar(ui, win.x, win.y, win_w, TITLE_H, grf);
-        let current_name = self
-            .current_map
-            .as_deref()
-            .map(|m| {
-                ctx.data
-                    .map_name
-                    .as_ref()
-                    .and_then(|t| t.display_name(m))
-                    .unwrap_or(m)
-                    .to_string()
-            })
-            .unwrap_or_default();
-        let title = if current_name.is_empty() {
-            "World Map".to_string()
+        let border = if page {
+            style::faded(style::ACCENT, 0.3)
         } else {
-            format!("World Map - {current_name}")
+            PANEL_BORDER
         };
-        ui.text(win.x + 20.0, win.y + TITLE_H - 5.0, &title, text_color(grf));
+        Self::outline(ui, map_x, map_y, map_w, map_h, border);
 
-        let close_rect = Rect::new(
-            win.x + win_w - CLOSE_SIZE - 4.0,
-            win.y + 4.0,
-            CLOSE_SIZE,
-            CLOSE_SIZE,
-        );
-        let close_resp = ui.interact(CLOSE_BTN_ID, close_rect);
-        if close_resp.hovered() {
-            ui.any_interactive_hovered = true;
-        }
-        draw_sys_button(
-            ui,
-            close_rect,
-            (CLOSE_SIZE, CLOSE_SIZE),
-            close_resp.hovered(),
-            grf,
-            CLOSE_ON_TEX,
-            CLOSE_OFF_TEX,
-            Some('x'),
-        );
-        if close_resp.clicked() {
-            self.close();
-            ui.has_grf_textures = prev_grf;
-            return events;
-        }
-
-        let Some(positions) = ctx.data.map_position.as_ref() else {
+        let Some(positions) = positions else {
             ui.has_grf_textures = prev_grf;
             return events;
         };
 
-        let current_rect = self
-            .current_map
-            .as_deref()
-            .and_then(|map| positions.rect(map));
         if let Some(rect) = current_rect {
             let (x, y, w, h) = Self::rect_on_screen(rect, scale, map_x, map_y);
             Self::outline(ui, x, y, w, h, CURRENT_MAP_COLOR);
@@ -368,14 +524,29 @@ impl InGameWindow for WorldMapWindow {
                 let angle = crate::game::minimap_window::MinimapWindow::direction_angle(
                     self.player_direction,
                 );
+                let arrow = if page { PAGE_ARROW } else { ARROW_SIZE };
                 let (v, i) =
-                    draw::quad_vertices_rotated(px, py, ARROW_SIZE, angle, [1.0, 1.0, 1.0, 1.0]);
+                    draw::quad_vertices_rotated(px, py, arrow, angle, [1.0, 1.0, 1.0, 1.0]);
                 ui.draw_calls.push(DrawCall {
                     vertices: v.into(),
                     indices: i.into(),
                     texture: TextureRef::Named(PLAYER_ARROW_TEX.into()),
                 });
             }
+        }
+
+        let mark = current_rect
+            .map(|rect| (rect, "You"))
+            .or(way_in.map(|(rect, _)| (rect, "Way in")))
+            .filter(|_| page);
+        if let Some((rect, word)) = mark {
+            let r = Self::rect_on_screen(rect, scale, map_x, map_y);
+            let (x, y, w, h) = r;
+            for by in [0.0, 1.0, 2.0] {
+                let side = 2.0 * by;
+                Self::outline(ui, x - by, y - by, w + side, h + side, CURRENT_MAP_COLOR);
+            }
+            Self::tag(ui, area, r, word);
         }
 
         // Party members, keyed by the map they are on: only same-map members
@@ -437,6 +608,7 @@ impl InGameWindow for WorldMapWindow {
         // Hover and click both work off the rect under the cursor.
         let (mouse_x, mouse_y) = (ui.ctx.mouse_x, ui.ctx.mouse_y);
         let map_resp = ui.interact(MAP_AREA_ID, Rect::new(map_x, map_y, map_w, map_h));
+        let mut pointed = None;
         if map_resp.hovered() {
             let img_x = ((mouse_x - map_x) / scale) as u16;
             let img_y = ((mouse_y - map_y) / scale) as u16;
@@ -457,13 +629,20 @@ impl InGameWindow for WorldMapWindow {
                         tip.push_str(name);
                     }
                 }
-                ui.tooltip(mouse_x, mouse_y, &tip);
+                if !page {
+                    ui.tooltip(mouse_x, mouse_y, &tip);
+                }
+                pointed = Some(tip);
 
                 if map_resp.clicked() {
                     self.selected_map = Some(map.to_string());
                     self.request(Self::minimap_texture_path(map), &mut events);
                 }
             }
+        }
+
+        if page {
+            Self::page_foot(ui, pointed.as_deref());
         }
 
         if let Some(selected) = self.selected_map.clone() {
@@ -534,7 +713,6 @@ impl InGameWindow for WorldMapWindow {
 mod tests {
     use super::*;
     use nostalre_game::character::Character;
-    use nostalre_game::data_table::DataTable;
     use nostalre_game::data_table::map_position_table::MapPositionTable;
     use nostalre_game::party::{Party, PartyMember};
 
@@ -663,6 +841,66 @@ mod tests {
         win.request(missing, &mut events);
         win.request(prontera, &mut events);
         assert!(events.is_empty(), "already answered, got {events:?}");
+    }
+
+    /// The frameless HUD's page: whole on every screen, with the player's map marked, the one pointed at named, and a
+    /// Close that B names
+    #[test]
+    fn the_page_marks_where_the_player_is() {
+        use nostalre_ui::layout_check::{Shot, atlas_at};
+        use nostalre_ui::test_support::frame_at;
+        let mut data = DataTable::new();
+        data.map_position = Some(table());
+        for screen in crate::menu::layouts::SCREENS {
+            let mut win = WorldMapWindow::new();
+            win.open();
+            win.texture_loaded(WORLD_MAP_TEX, true);
+            let mut character = Character::new();
+            let mut state = StateCache::new();
+            let mut ctx = UiContext::new(screen.0, screen.1);
+            (ctx.frameless, ctx.pad_labels) = (true, true);
+            let mut frame = |win: &mut WorldMapWindow, ctx: &mut UiContext, map: &str| {
+                win.set_place(Some(map), &data);
+                win.player_position = Some((0.5, 0.5));
+                let atlas = atlas_at(screen.2);
+                let mut ui = frame_at(ctx, &mut state, atlas);
+                win.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+                Shot::take(ui, atlas)
+            };
+            let says = |shot: &Shot, words: &str| {
+                let bare = |t: &str| t.replace(' ', "");
+                shot.texts
+                    .iter()
+                    .any(|t| bare(&t.text).contains(&bare(words)))
+            };
+            // a dungeon the player began the game in: no map to mark, and it is said
+            let shot = frame(&mut win, &mut ctx, "pay_dun00");
+            assert!(says(&shot, "pay_dun00, not on this map") && !says(&shot, "Way in"));
+            let shot = frame(&mut win, &mut ctx, "prontera");
+            shot.save(&format!("world-map-{}", screen.0 as u32));
+            for words in ["You are in prontera", "You", "Close", "B", "D-pad"] {
+                assert!(says(&shot, words), "{screen:?}: {words}");
+            }
+            let shot = frame(&mut win, &mut ctx, "prt_sewb1");
+            shot.save(&format!("world-map-dungeon-{}", screen.0 as u32));
+            assert!(says(&shot, "Way in") && says(&shot, "by way of prontera"));
+
+            // the D-pad's next map is named under the map
+            let spots: Vec<Rect> = ctx.spots.iter().map(|s| s.rect).collect();
+            let on_map = |r: &&Rect| r.y < screen.1 * 0.2 && r.w < 100.0;
+            let hugel = spots.iter().find(on_map).expect("hugel's place");
+            (ctx.mouse_x, ctx.mouse_y) = (hugel.x + hugel.w / 2.0, hugel.y + hugel.h / 2.0);
+            frame(&mut win, &mut ctx, "prontera");
+            assert!(says(&frame(&mut win, &mut ctx, "prontera"), "hugel"));
+
+            let close = shot.widget(CLOSE_BTN_ID).expect("a Close to tap");
+            assert!(close.h >= 36.0 && close.y + close.h <= screen.1);
+            (ctx.mouse_x, ctx.mouse_y) = (close.x + 5.0, close.y + 5.0);
+            frame(&mut win, &mut ctx, "prontera");
+            ctx.mouse_clicked = true;
+            frame(&mut win, &mut ctx, "prontera");
+            assert!(!win.is_open());
+        }
     }
 
     /// The D-pad's places are the maps, each where A opens that map
