@@ -26,7 +26,7 @@ impl Default for WindowStateEntry {
 pub use nostalre_game::cursor::MouseSnapPrefs;
 pub use nostalre_game::display::{DisplayOptions, HudLayout};
 pub use nostalre_game::keybinding::{EmotionKeys, KeyBindings};
-pub use nostalre_game::pad::{PadButtons, PadCombat, PadHotbar, PadKeys, PadWheel};
+pub use nostalre_game::pad::{PadButtons, PadCombat, PadHotbar, PadKeys, PadPrint, PadWheel};
 pub use nostalre_profiling::debug::PacketTrace;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -564,6 +564,9 @@ pub struct Config {
     /// The controller's buttons as the player moved them (`input/gamepad.rs`)
     #[serde(default)]
     pub pad_buttons: PadButtons,
+    /// How the controller's face buttons are printed: where the hotbar's diamond draws them
+    #[serde(default)]
+    pub pad_printed: PadPrint,
     /// What holding Select's wheel opens
     #[serde(default)]
     pub pad_wheel: PadWheel,
@@ -723,6 +726,7 @@ impl Default for Config {
             keybindings: KeyBindings::defaults(),
             emotion_keys: EmotionKeys::default(),
             pad_buttons: PadButtons::default(),
+            pad_printed: PadPrint::default(),
             pad_wheel: PadWheel::default(),
             pad_hotbar: PadHotbar::default(),
             pad_keys: PadKeys::default(),
@@ -1158,10 +1162,14 @@ mod tests {
         let old: Config = serde_json::from_str("{}").unwrap();
         assert_eq!(old.pad_keys, PadKeys::default());
         assert_eq!(old.pad_combat, PadCombat::default());
+        // a handheld is printed as Nintendo's, a desktop's pad as Xbox's
+        let handheld = cfg!(target_os = "android");
+        assert_eq!(old.pad_printed == PadPrint::Nintendo, handheld);
         let set: Config = serde_json::from_str(
-            r#"{"pad_keys": {"M1": {"Hotbar": 4}}, "pad_combat": {"x": "LockFirst"}}"#,
+            r#"{"pad_printed": "Nintendo", "pad_keys": {"M1": {"Hotbar": 4}}, "pad_combat": {"x": "LockFirst"}}"#,
         )
         .unwrap();
+        assert_eq!(set.pad_printed, PadPrint::Nintendo);
         assert_eq!(set.pad_keys.get(PadKey::M1), PadAction::Hotbar(4));
         assert_eq!(set.pad_combat.x, PadAttack::LockFirst);
         assert!(!set.pad_combat.quick_cast);

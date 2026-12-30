@@ -85,7 +85,8 @@ impl PadButton {
 pub enum PadPreset {
     /// Every button is itself
     Standard,
-    /// A and B, X and Y swapped: the confirm button on the right as on a Nintendo pad
+    /// A and B, X and Y trade jobs: on a pad printed like Xbox's, the confirm button on the right as Nintendo has it.
+    /// Where the buttons are drawn is [`PadPrint`]'s
     Nintendo,
 }
 
@@ -95,7 +96,8 @@ impl PadPreset {
     pub fn label(self) -> &'static str {
         match self {
             Self::Standard => "Standard",
-            Self::Nintendo => "Nintendo",
+            // not by its name: "Nintendo" is how a pad is printed
+            Self::Nintendo => "Swapped",
         }
     }
 
@@ -106,6 +108,64 @@ impl PadPreset {
             buttons.assign(PadButton::Y, PadButton::X);
         }
         buttons
+    }
+}
+
+/// How the four face buttons are printed on the controller in hand. It only moves where one is drawn: what a button is
+/// called and what it does stay
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum PadPrint {
+    /// X on top, Y left, A right, B at the bottom: most handhelds, the Retroid Pocket Nova too
+    Nintendo,
+    /// Y on top, X left, B right, A at the bottom
+    Xbox,
+}
+
+impl Default for PadPrint {
+    fn default() -> Self {
+        if cfg!(target_os = "android") {
+            Self::Nintendo
+        } else {
+            Self::Xbox
+        }
+    }
+}
+
+impl PadPrint {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Nintendo => "Nintendo",
+            Self::Xbox => "Xbox",
+        }
+    }
+
+    pub fn other(self) -> Self {
+        match self {
+            Self::Nintendo => Self::Xbox,
+            Self::Xbox => Self::Nintendo,
+        }
+    }
+
+    /// The buttons on the top, the left, the right and the bottom
+    fn printed(self) -> [PadButton; 4] {
+        use PadButton::{A, B, X, Y};
+        match self {
+            Self::Nintendo => [X, Y, A, B],
+            Self::Xbox => [Y, X, B, A],
+        }
+    }
+
+    /// Where the player finds the in-game Y, X, B and A (a hotbar group's order), right and down from the middle of
+    /// the four: the place of the physical button each is on. One moved off the four takes a place left free
+    pub fn places(self, buttons: &PadButtons) -> [(i8, i8); 4] {
+        const PLACES: [(i8, i8); 4] = [(0, -1), (-1, 0), (1, 0), (0, 1)];
+        let printed = self.printed();
+        let own = [PadButton::Y, PadButton::X, PadButton::B, PadButton::A].map(|logical| {
+            let physical = buttons.physical(logical);
+            printed.iter().position(|&p| p == physical)
+        });
+        let mut free = (0..PLACES.len()).filter(|i| !own.contains(&Some(*i)));
+        own.map(|at| PLACES[at.or_else(|| free.next()).unwrap_or(0)])
     }
 }
 
@@ -541,6 +601,36 @@ mod tests {
         let mut custom = nintendo;
         custom.assign(PadButton::L1, PadButton::R1);
         assert_eq!(custom.preset(), None);
+    }
+
+    #[test]
+    fn a_face_button_is_drawn_where_it_is_printed() {
+        const TOP: (i8, i8) = (0, -1);
+        const LEFT: (i8, i8) = (-1, 0);
+        const RIGHT: (i8, i8) = (1, 0);
+        const BOTTOM: (i8, i8) = (0, 1);
+        // the in-game Y, X, B, A
+        let standard = PadButtons::default();
+        let places = |print: PadPrint, buttons| print.places(buttons);
+        assert_eq!(
+            places(PadPrint::Xbox, &standard),
+            [TOP, LEFT, RIGHT, BOTTOM]
+        );
+        assert_eq!(
+            places(PadPrint::Nintendo, &standard),
+            [LEFT, TOP, BOTTOM, RIGHT]
+        );
+        // swapped jobs: the in-game A is the button printed B, wherever that is
+        let swapped = PadPreset::Nintendo.buttons();
+        assert_eq!(places(PadPrint::Xbox, &swapped), [LEFT, TOP, BOTTOM, RIGHT]);
+        assert_eq!(
+            places(PadPrint::Nintendo, &swapped),
+            [TOP, LEFT, RIGHT, BOTTOM]
+        );
+        // Y's job on L3: the place L3's left is free for it
+        let mut moved = standard;
+        moved.assign(PadButton::L3, PadButton::Y);
+        assert_eq!(places(PadPrint::Xbox, &moved), [TOP, LEFT, RIGHT, BOTTOM]);
     }
 
     #[test]

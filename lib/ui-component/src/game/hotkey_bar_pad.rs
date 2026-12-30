@@ -42,8 +42,6 @@ const FADED: f32 = 0.28;
 const DIMMED: f32 = 0.5;
 /// How far a set's icons slide as the next one rolls in
 const ROLL: f32 = 6.0;
-/// Where each face button's slot sits in the diamond, in reaches from its middle: Y, X, B, A
-const SPOTS: [(f32, f32); 4] = [(0.0, -1.0), (-1.0, 0.0), (1.0, 0.0), (0.0, 1.0)];
 
 /// The controller's hold on the bar, set by the client each frame
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -481,6 +479,8 @@ impl HotkeyBarWindow {
         // the diamonds, the one rising last (on top)
         let badge = style::line(ui) + 4.0;
         let faces_caps = [caps.y, caps.x, caps.b, caps.a];
+        // each slot where its button is on the pad, in reaches from the middle
+        let spots = caps.places.map(|(x, y)| (f32::from(x), f32::from(y)));
         let mut order: [usize; PAD_GROUPS] = std::array::from_fn(|g| g);
         order.sort_by(|&a, &b| anim.pop[a].total_cmp(&anim.pop[b]));
         for g in order {
@@ -496,7 +496,7 @@ impl HotkeyBarWindow {
                 ui,
                 draw::radial_gradient(cx, cy, far, far, style::shade(0.55), style::shade(0.0)),
             );
-            for (face, &(sx, sy)) in SPOTS.iter().enumerate() {
+            for (face, &(sx, sy)) in spots.iter().enumerate() {
                 let slot = pad_slot(view.set, g, face);
                 let from = row.slot(g, face);
                 let (fx, fy) = (from.x + from.w / 2.0, from.y + from.h / 2.0);
@@ -522,7 +522,7 @@ impl HotkeyBarWindow {
             let shown = ((e - 0.55) / 0.45).clamp(0.0, 1.0);
             if shown > 0.0 {
                 let first = ui.draw_calls.len();
-                for (face, &(sx, sy)) in SPOTS.iter().enumerate() {
+                for (face, &(sx, sy)) in spots.iter().enumerate() {
                     let (bx, by) = (cx + sx * (REACH + BADGE_OUT), cy + sy * (REACH + BADGE_OUT));
                     style::badge(
                         ui,
@@ -721,6 +721,64 @@ mod tests {
         bar.pad_pressed(slot);
         frame(false, 1100, &mut character, &mut bar);
         assert!(bar.pad_anim.pressed.is_empty());
+    }
+
+    #[test]
+    fn a_lifted_slot_stands_where_its_button_is_printed() {
+        use nostalre_game::pad::{PadButtons, PadPrint};
+        use nostalre_game::skill::{SkillData, SkillEnum, SkillTargetType, skill_icon_path};
+        use nostalre_ui::context::UiContext;
+        use nostalre_ui::state::StateCache;
+        use nostalre_ui::test_support::test_frame;
+
+        let mut character = Character::new();
+        let skill = SkillEnum::SmBash;
+        character.skills.add_skill(SkillData {
+            skill,
+            level: 1,
+            selected_level: 1,
+            sp_cost: 1,
+            attack_range: 1,
+            upgradable: false,
+            skill_target_type: SkillTargetType::Target,
+        });
+        // L1+R1's Y, whatever the pad looks like
+        let y = HotkeySlotContent::Skill { skill, level: 1 };
+        character.hotkeys.set_slot(pad_slot(0, 1, 0), y);
+        let data = DataTable::default();
+        let mut icon_at = |printed: PadPrint| {
+            let mut bar = HotkeyBarWindow::new();
+            bar.dock = Some(HotkeyDock { x: 151.0, y: 500.0 });
+            bar.pad = Some(view(Some(1), PadHotbar::Always));
+            let mut state = StateCache::new();
+            let mut at = (0.0, 0.0);
+            for frame in 0..10 {
+                let mut ctx = UiContext::new(800.0, 640.0);
+                ctx.pad_labels = true;
+                ctx.pad_caps.places = printed.places(&PadButtons::default());
+                ctx.now_ms = 1000 + frame * 50;
+                let mut ui = test_frame(&mut ctx, &mut state);
+                bar.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+                let icon = skill_icon_path(skill);
+                let call = ui
+                    .draw_calls
+                    .iter()
+                    .rfind(|c| matches!(&c.texture, TextureRef::Named(name) if **name == *icon));
+                let corner = call.expect("the skill's icon").vertices[0].position;
+                at = (corner[0], corner[1]);
+            }
+            at
+        };
+        let (xbox, nintendo) = (icon_at(PadPrint::Xbox), icon_at(PadPrint::Nintendo));
+        // from the top to the left
+        assert!(
+            (xbox.0 - nintendo.0 - REACH).abs() <= 1.0,
+            "{xbox:?} {nintendo:?}"
+        );
+        assert!(
+            (nintendo.1 - xbox.1 - REACH).abs() <= 1.0,
+            "{xbox:?} {nintendo:?}"
+        );
     }
 
     #[test]

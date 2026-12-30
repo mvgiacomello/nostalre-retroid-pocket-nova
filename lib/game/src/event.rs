@@ -1331,6 +1331,8 @@ pub enum GameEvent {
     KeyBindingsChanged(Box<crate::keybinding::KeyBindings>),
     /// The Controller page: the button layout, after one button moved
     PadButtonsChanged(crate::pad::PadButtons),
+    /// The Controller page: how the face buttons are printed
+    PadPrintChanged(crate::pad::PadPrint),
     /// The Controller page: the wheel's entries, after one changed
     PadWheelChanged(crate::pad::PadWheel),
     /// The Controller page: how the hotbar row shows

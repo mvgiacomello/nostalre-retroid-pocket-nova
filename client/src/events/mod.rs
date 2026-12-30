@@ -3205,6 +3205,11 @@ impl App {
                 }
                 GameEvent::KeyBindingsChanged(keys) => self.apply_key_bindings(*keys),
                 GameEvent::PadButtonsChanged(buttons) => self.apply_pad_buttons(buttons),
+                GameEvent::PadPrintChanged(printed) => {
+                    self.config.pad_printed = printed;
+                    self.label_pad(self.config.pad_buttons);
+                    self.save_config_soon();
+                }
                 GameEvent::PadWheelChanged(wheel) => {
                     self.config.pad_wheel = wheel;
                     self.save_config_soon();

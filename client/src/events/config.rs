@@ -35,6 +35,7 @@ fn settings_values(config: &Config) -> SettingsValues {
         keys: config.keybindings.clone(),
         chat_lines: config.shortcut_commands.clone(),
         pad: config.pad_buttons,
+        printed: config.pad_printed,
         wheel: config.pad_wheel,
         hotbar: config.pad_hotbar,
         pad_keys: config.pad_keys,
@@ -89,10 +90,12 @@ impl App {
         self.save_config_soon();
     }
 
-    /// The menu's hints name the physical buttons that do A, B, X, Y, L1 and R1's jobs
+    /// The menu's hints name the physical buttons that do A, B, X, Y, L1 and R1's jobs, and the hotbar's diamond shows
+    /// the four where they are printed
     pub(crate) fn label_pad(&mut self, buttons: nostalre_game::pad::PadButtons) {
         use nostalre_game::pad::PadButton;
         let name = |logical| buttons.physical(logical).name();
+        let places = self.config.pad_printed.places(&buttons);
         if let Some(ui) = &mut self.ui_context {
             ui.pad_caps = nostalre_ui::context::PadCaps {
                 a: name(PadButton::A),
@@ -102,6 +105,7 @@ impl App {
                 l1: name(PadButton::L1),
                 r1: name(PadButton::R1),
                 start: name(PadButton::Start),
+                places,
             };
         }
     }

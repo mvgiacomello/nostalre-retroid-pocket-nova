@@ -62,6 +62,7 @@ are lost on the next save.
 | `keybindings` | Key chord per hotkey action. Missing actions are filled from the defaults at load time. See [Keybindings](#keybindings). | every action bound, listed in [Keybindings](#keybindings) | No |
 | `emotion_keys` | Trigger key per emote, keyed by emote type. See [Emotion keys](#emotion-keys). | `{}` | No |
 | `pad_buttons` | The controller's twelve buttons that were moved, physical to in-game. See [Controller](#controller). | `{}` | No |
+| `pad_printed` | Where A, B, X and Y are on the controller, for the pictures that show them in their places: `"Nintendo"` (X on top, Y left, A right, B at the bottom) or `"Xbox"` (Y on top, X left, B right, A at the bottom). It changes no button's job or name: `pad_buttons` does. | `"Nintendo"` on Android, else `"Xbox"` | No |
 | `pad_wheel` | What each of the eight sections of the wheel (Select held alone) opens, clockwise from the top: a hotkey action or `null`. | see [Controller](#controller) | No |
 | `pad_hotbar` | How the controller's hotbar row shows while no shoulder is held: `"Always"`, `"Fade"` or `"OnHold"`. | `"Always"` | No |
 | `pad_keys` | What the back buttons and the D-pad in the field do. See [Controller](#controller). | `{}` | No |

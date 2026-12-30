@@ -32,6 +32,8 @@ pub struct PadCaps {
     pub l1: &'static str,
     pub r1: &'static str,
     pub start: &'static str,
+    /// Where y, x, b and a are on the controller, each right and down from the middle of the four
+    pub places: [(i8, i8); 4],
 }
 
 impl Default for PadCaps {
@@ -44,6 +46,7 @@ impl Default for PadCaps {
             l1: "L1",
             r1: "R1",
             start: "Start",
+            places: [(0, -1), (-1, 0), (1, 0), (0, 1)],
         }
     }
 }

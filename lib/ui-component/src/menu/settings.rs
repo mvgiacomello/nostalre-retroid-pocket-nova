@@ -10,8 +10,8 @@ use nostalre_game::event::GameEvent;
 use nostalre_game::hd::HdPreset;
 use nostalre_game::keybinding::{HotkeyAction, KeyBindings, KeyChord};
 use nostalre_game::pad::{
-    PadAction, PadButton, PadButtons, PadCombat, PadHotbar, PadKey, PadKeys, PadPreset, PadWheel,
-    WHEEL_DIRECTIONS, WHEEL_SLOTS,
+    PadAction, PadButton, PadButtons, PadCombat, PadHotbar, PadKey, PadKeys, PadPreset, PadPrint,
+    PadWheel, WHEEL_DIRECTIONS, WHEEL_SLOTS,
 };
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
@@ -51,8 +51,9 @@ const PAD_BUTTONS: [PadButton; 12] = [
     PadButton::R3,
 ];
 const PAD_COLUMN: usize = PAD_BUTTONS.len() / 2;
-/// The Controller page's Layout rows, before the buttons: the preset, the hotbar row, how it fights
-const PAD_LAYOUT_ROWS: usize = 5;
+/// The Controller page's Layout rows, before the buttons: the preset, how the buttons are printed, the hotbar row,
+/// how it fights
+const PAD_LAYOUT_ROWS: usize = 6;
 /// The Controller page's rows: the layout's, the buttons, the back buttons and the D-pad, the wheel's entries
 const PAD_ROWS: usize = PAD_LAYOUT_ROWS + PAD_BUTTONS.len() + PadKey::ALL.len() + WHEEL_SLOTS;
 /// A button waited for this long is left as it was
@@ -69,6 +70,8 @@ pub struct SettingsValues {
     pub chat_lines: Vec<String>,
     /// The controller's buttons
     pub pad: PadButtons,
+    /// How its face buttons are printed
+    pub printed: PadPrint,
     /// What holding Select's wheel opens
     pub wheel: PadWheel,
     /// How the controller's hotbar row shows
@@ -573,6 +576,8 @@ fn pages() -> &'static [Page] {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PadRow {
     Preset,
+    /// Where the face buttons are drawn
+    Printed,
     /// How the controller's hotbar row shows
     Hotbar,
     /// What X does without a locked target
@@ -591,10 +596,11 @@ impl PadRow {
     fn of(row: usize) -> Self {
         match row {
             0 => Self::Preset,
-            1 => Self::Hotbar,
-            2 => Self::Attack,
-            3 => Self::QuickCast,
-            4 => Self::AutoFight,
+            1 => Self::Printed,
+            2 => Self::Hotbar,
+            3 => Self::Attack,
+            4 => Self::QuickCast,
+            5 => Self::AutoFight,
             r if r < PAD_LAYOUT_ROWS + PAD_BUTTONS.len() => Self::Button(r - PAD_LAYOUT_ROWS),
             r => {
                 let r = r - PAD_LAYOUT_ROWS - PAD_BUTTONS.len();
@@ -1322,7 +1328,12 @@ impl Settings {
             .map_or("Select", |v| v.now.pad.physical(PadButton::Select).name());
         match PadRow::of(self.picked) {
             PadRow::Preset => {
-                "Nintendo: A and B, X and Y swapped. A moved button makes it Custom.".to_string()
+                "Swapped: A trades jobs with B, and X with Y. A moved button makes it Custom.".to_string()
+            }
+            PadRow::Printed => {
+                "What your controller looks like. Nintendo: X on top, A right. Xbox: Y on top, B right. No button \
+                 changes its job."
+                    .to_string()
             }
             PadRow::Hotbar => {
                 "Always: the row stays. Fade: it dims after a few seconds without a shoulder. On hold: only \
@@ -1414,9 +1425,11 @@ impl Settings {
 
         let Loaded { now, defaults, .. } = &mut *loaded;
         let (old_pad, old_wheel, old_hotbar) = (now.pad, now.wheel, now.hotbar);
+        let old_printed = now.printed;
         let (old_keys, old_combat) = (now.pad_keys, now.combat);
         if reset_all {
             now.pad = defaults.pad;
+            now.printed = defaults.printed;
             now.wheel = defaults.wheel;
             now.hotbar = defaults.hotbar;
             now.pad_keys = defaults.pad_keys;
@@ -1431,6 +1444,14 @@ impl Settings {
                 }
                 if keys.remove {
                     now.pad = defaults.pad;
+                }
+            }
+            PadRow::Printed => {
+                if keys.left || keys.right || keys.enter {
+                    now.printed = now.printed.other();
+                }
+                if keys.remove {
+                    now.printed = defaults.printed;
                 }
             }
             PadRow::Hotbar => {
@@ -1517,6 +1538,7 @@ impl Settings {
         };
         let row_rect = |row: usize, scroll: f32| match PadRow::of(row) {
             PadRow::Preset
+            | PadRow::Printed
             | PadRow::Hotbar
             | PadRow::Attack
             | PadRow::QuickCast
@@ -1569,8 +1591,13 @@ impl Settings {
             let baseline = frame::row_baseline(ui, rect);
             let tap = match PadRow::of(row) {
                 PadRow::Preset => {
-                    style::text(ui, rect.x + ROW_TEXT, baseline, "Preset", style::TEXT);
+                    style::text(ui, rect.x + ROW_TEXT, baseline, "Button jobs", style::TEXT);
                     value(ui, rect, Shown::Choice(preset_label(&now.pad)))
+                }
+                PadRow::Printed => {
+                    let name = "A, B, X, Y printed as on";
+                    style::text(ui, rect.x + ROW_TEXT, baseline, name, style::TEXT);
+                    value(ui, rect, Shown::Choice(now.printed.label()))
                 }
                 PadRow::Hotbar => {
                     style::text(ui, rect.x + ROW_TEXT, baseline, "Hotbar row", style::TEXT);
@@ -1646,6 +1673,7 @@ impl Settings {
                 (PadRow::Preset, Tap::Change(how)) => {
                     now.pad = step_preset(&now.pad, how != Change::Prev);
                 }
+                (PadRow::Printed, Tap::Change(_)) => now.printed = now.printed.other(),
                 (PadRow::Hotbar, Tap::Change(how)) => {
                     now.hotbar = now.hotbar.step(how != Change::Prev);
                 }
@@ -1663,6 +1691,9 @@ impl Settings {
 
         if now.pad != old_pad {
             events.push(GameEvent::PadButtonsChanged(now.pad));
+        }
+        if now.printed != old_printed {
+            events.push(GameEvent::PadPrintChanged(now.printed));
         }
         if now.wheel != old_wheel {
             events.push(GameEvent::PadWheelChanged(now.wheel));
@@ -2209,9 +2240,26 @@ mod tests {
     }
 
     #[test]
-    fn the_hotbar_row_steps_and_del_puts_its_default_back() {
+    fn how_the_buttons_are_printed_moves_no_job() {
         let mut s = on_page(Page::Controller);
         s.picked = 1;
+        assert_eq!(PadRow::of(s.picked), PadRow::Printed);
+        let events = frame_on(&mut s, press(|k| k.right = true), |_| {});
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::PadPrintChanged(PadPrint::Nintendo)]
+        ));
+        let events = frame_on(&mut s, press(|k| k.remove = true), |_| {});
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::PadPrintChanged(PadPrint::Xbox)]
+        ));
+    }
+
+    #[test]
+    fn the_hotbar_row_steps_and_del_puts_its_default_back() {
+        let mut s = on_page(Page::Controller);
+        s.picked = 2;
         assert_eq!(PadRow::of(s.picked), PadRow::Hotbar);
         let events = frame_on(&mut s, press(|k| k.right = true), |_| {});
         assert!(matches!(
@@ -2241,18 +2289,18 @@ mod tests {
     fn x_and_quick_cast_flip_and_del_puts_their_defaults_back() {
         use nostalre_game::pad::PadAttack;
         let mut s = on_page(Page::Controller);
-        s.picked = 2;
+        s.picked = 3;
         assert_eq!(PadRow::of(s.picked), PadRow::Attack);
         let mut last = |s: &mut Settings, keys| match frame_on(s, keys, |_| {}).as_slice() {
             [GameEvent::PadCombatChanged(combat)] => *combat,
             events => panic!("{events:?}"),
         };
         assert_eq!(last(&mut s, enter()).x, PadAttack::LockFirst);
-        s.picked = 3;
+        s.picked = 4;
         assert!(last(&mut s, press(|k| k.right = true)).quick_cast);
         let back = last(&mut s, press(|k| k.remove = true));
         assert_eq!((back.x, back.quick_cast), (PadAttack::LockFirst, false));
-        s.picked = 4;
+        s.picked = 5;
         assert!(!back.auto_fight, "off until asked for");
         assert!(last(&mut s, enter()).auto_fight);
         assert!(!last(&mut s, press(|k| k.remove = true)).auto_fight);
