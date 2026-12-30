@@ -565,7 +565,9 @@ impl App {
             return;
         };
         let gat = self.game.session.gat.as_ref();
-        let gat = gat.filter(|_| self.config.custom.draw_missing_minimaps);
+        // a map that did not load leaves the last one's cells
+        let loaded = !self.windows.map_missing_window.is_open();
+        let gat = gat.filter(|_| loaded && self.config.custom.draw_missing_minimaps);
         let texture = minimap_texture(renderer, grf, map, gat);
         self.windows.minimap_window.set_map_texture(texture);
     }
