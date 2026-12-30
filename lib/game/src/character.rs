@@ -297,9 +297,6 @@ impl Character {
         }
     }
 
-    /// Moves the acked add request off the inventory and onto my side of the deal.
-    /// The server never reports the deduction: it deletes silently on commit and
-    /// re-sends a pickup for every staged item on cancel.
     /// The storage with the items the server listed for it, and the inventory beside it
     pub fn open_storage(&mut self, count: i16, max: i16) {
         self.storage.open_with_pending(count, max);
@@ -315,6 +312,9 @@ impl Character {
         }
     }
 
+    /// Moves the acked add request off the inventory and onto my side of the deal.
+    /// The server never reports the deduction: it deletes silently on commit and
+    /// re-sends a pickup for every staged item on cancel.
     pub fn commit_trade_add(&mut self) {
         let Some((index, count)) = self.trade.take_pending_add() else {
             return;
