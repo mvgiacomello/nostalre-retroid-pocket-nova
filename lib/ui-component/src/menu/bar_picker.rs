@@ -1,5 +1,6 @@
-//! Putting a skill or an item on the skill bar from the menu: the bar's four rows of nine drawn over the screen,
-//! a slot picked with the arrows or a tap. What it sends is what a drop on the bar sends (`hotkey_bar::assign_*`).
+//! Putting a skill or an item on the skill bar from the menu: the bar drawn over the screen, a slot picked with the
+//! arrows or a tap. To a keyboard it is four rows of nine under their keys, to a controller its three sets of twelve, by
+//! the shoulders held and the face button pressed. What it sends is what a drop on the bar sends (`hotkey_bar::assign_*`).
 //! A skill whose level can be picked (Teleport, Heal...) goes on at the level shown by the heading, stepped with
 //! the shoulders or a tap on its arrows, as kRO's skill window picks it before a drag.
 use super::SLOT_BASE_ID;
@@ -12,7 +13,9 @@ use crate::game::hotkey_bar::{
 use crate::hud::style;
 use nostalre_game::data_table::skill_name_table::format_skill_display_name;
 use nostalre_game::event::GameEvent;
-use nostalre_game::hotkey::{HOTKEY_COLS, HOTKEY_ROWS, HOTKEY_TOTAL, HotkeySlotContent};
+use nostalre_game::hotkey::{
+    HOTKEY_COLS, HOTKEY_TOTAL, HotkeySlotContent, PAD_GROUPS, PAD_SET_SLOTS,
+};
 use nostalre_game::skill::{SkillEnum, skill_icon_path};
 use nostalre_ui::draw;
 use nostalre_ui::frame::{UiFrame, WidgetId};
@@ -23,6 +26,9 @@ const SHADE: [f32; 4] = style::shade(0.88);
 const ABSENT: [f32; 4] = [1.0, 1.0, 1.0, 0.35];
 const KEY_GAP: f32 = 4.0;
 const ROW_GAP: f32 = 22.0;
+/// Between a controller's groups of four, and between its sets
+const GROUP_GAP: f32 = 18.0;
+const SET_GAP: f32 = 12.0;
 /// The level's arrows, past the slots in the picker's range
 const LEVEL_DOWN_ID: WidgetId = WidgetId(SLOT_BASE_ID + 40);
 const LEVEL_UP_ID: WidgetId = WidgetId(SLOT_BASE_ID + 41);
@@ -37,6 +43,115 @@ pub(super) enum ToBar {
         item_id: u32,
     },
     Skill(SkillEnum),
+}
+
+/// Where the slots go: a row of the keyboard's nine keys, or a controller's set with its groups' names over it
+struct Grid {
+    pad: bool,
+    cols: usize,
+    x: f32,
+    top: f32,
+    w: f32,
+    slot: f32,
+    row_h: f32,
+    /// Over a row's slots, for a controller's groups
+    head_h: f32,
+}
+
+impl Grid {
+    fn new(ui: &UiFrame, area: Rect) -> Self {
+        let pad = ui.ctx.pad_labels;
+        let (cols, slot, w, head_h, row_h, gap) = if pad {
+            let gaps = (PAD_SET_SLOTS - PAD_GROUPS) as f32 * DOCK_GAP
+                + (PAD_GROUPS - 1) as f32 * GROUP_GAP;
+            let cols = PAD_SET_SLOTS as f32;
+            let slot = ((area.w - gaps) / cols).floor().clamp(DOCK_ICON, DOCK_SLOT);
+            let head_h = style::tag_height(ui) + KEY_GAP;
+            let row_h = head_h + slot + KEY_GAP + style::line(ui) + SET_GAP;
+            let w = cols * slot + gaps;
+            (PAD_SET_SLOTS, slot, w, head_h, row_h, SET_GAP)
+        } else {
+            let w = HOTKEY_COLS as f32 * (DOCK_SLOT + DOCK_GAP) - DOCK_GAP;
+            let row_h = DOCK_SLOT + KEY_GAP + ui.atlas.line_height + ROW_GAP;
+            (HOTKEY_COLS, DOCK_SLOT, w, 0.0, row_h, ROW_GAP)
+        };
+        let h = (HOTKEY_TOTAL / cols) as f32 * row_h - gap;
+        let heading = style::line(ui) + 12.0;
+        Self {
+            pad,
+            cols,
+            x: area.x + ((area.w - w) / 2.0).floor().max(0.0),
+            top: area.y + ((area.h - h - heading) / 2.0).floor().max(0.0) + heading,
+            w,
+            slot,
+            row_h,
+            head_h,
+        }
+    }
+
+    fn rect(&self, slot: usize) -> Rect {
+        let (row, col) = (slot / self.cols, slot % self.cols);
+        let mut x = self.x + col as f32 * (self.slot + DOCK_GAP);
+        if self.pad {
+            x += (col / 4) as f32 * (GROUP_GAP - DOCK_GAP);
+        }
+        let y = self.top + row as f32 * self.row_h + self.head_h;
+        Rect::new(x, y, self.slot, self.slot)
+    }
+
+    /// The slot an arrow goes to from `slot`, wrapping round
+    fn step(&self, slot: usize, keys: &Keys) -> usize {
+        let rows = HOTKEY_TOTAL / self.cols;
+        let (mut row, mut col) = (slot / self.cols, slot % self.cols);
+        if keys.up {
+            row = (row + rows - 1) % rows;
+        } else if keys.down {
+            row = (row + 1) % rows;
+        }
+        if keys.left {
+            col = (col + self.cols - 1) % self.cols;
+        } else if keys.right {
+            col = (col + 1) % self.cols;
+        }
+        row * self.cols + col
+    }
+
+    /// A controller's sets by number, their groups by the shoulders to hold; `picked`'s own is lit
+    fn draw_heads(&self, ui: &mut UiFrame, picked: usize) {
+        if !self.pad {
+            return;
+        }
+        let caps = ui.ctx.pad_caps;
+        let both = format!("{}+{}", caps.l1, caps.r1);
+        let shoulders = [caps.l1, &both, caps.r1];
+        for first in (0..HOTKEY_TOTAL).step_by(4) {
+            let (left, right) = (self.rect(first), self.rect(first + 3));
+            let top = left.y - self.head_h;
+            let group = first % PAD_SET_SLOTS / 4;
+            if group == 0 {
+                let set = format!("Set {}", first / PAD_SET_SLOTS + 1);
+                style::text(ui, left.x, style::baseline(ui, top - 1.0), &set, style::DIM);
+            }
+            let centre = (left.x + right.x + right.w) / 2.0;
+            style::tag(ui, centre, top, shoulders[group], picked / 4 == first / 4);
+        }
+    }
+
+    /// What fires `slot`, under it: its key, or the face button
+    fn draw_key(&self, ui: &mut UiFrame, slot: usize, rect: Rect) {
+        let top = rect.y + rect.h + KEY_GAP;
+        if self.pad {
+            let caps = &ui.ctx.pad_caps;
+            let cap = [caps.y, caps.x, caps.b, caps.a][slot % 4];
+            let w = style::key_cap_width(ui, cap);
+            style::key_cap(ui, rect.x + ((rect.w - w) / 2.0).floor(), top, cap);
+        } else if let Some(code) = slot_key(slot) {
+            let label = ui.ctx.key_labels.display(code);
+            let w = ui.atlas.measure_text(&label);
+            let x = rect.x + ((rect.w - w) / 2.0).floor();
+            style::outlined(ui, x, top + ui.atlas.ascent, &label, style::DIM);
+        }
+    }
 }
 
 pub(super) struct BarPicker {
@@ -108,49 +223,22 @@ impl BarPicker {
         }
         style::fill(ui, area, SHADE);
 
-        let (row, col) = (self.slot / HOTKEY_COLS, self.slot % HOTKEY_COLS);
-        let row = if keys.up {
-            (row + HOTKEY_ROWS - 1) % HOTKEY_ROWS
-        } else if keys.down {
-            (row + 1) % HOTKEY_ROWS
-        } else {
-            row
-        };
-        let col = if keys.left {
-            (col + HOTKEY_COLS - 1) % HOTKEY_COLS
-        } else if keys.right {
-            (col + 1) % HOTKEY_COLS
-        } else {
-            col
-        };
-        self.slot = row * HOTKEY_COLS + col;
+        let grid = Grid::new(ui, area);
+        self.slot = grid.step(self.slot, keys);
 
-        let line = style::line(ui);
-        let key_h = ui.atlas.line_height;
-        let pitch = DOCK_SLOT + DOCK_GAP;
-        let grid_w = HOTKEY_COLS as f32 * pitch - DOCK_GAP;
-        let row_h = DOCK_SLOT + KEY_GAP + key_h + ROW_GAP;
-        let grid_h = HOTKEY_ROWS as f32 * row_h - ROW_GAP;
-        let x0 = area.x + ((area.w - grid_w) / 2.0).floor().max(0.0);
-        let y0 = area.y + ((area.h - grid_h - line - 12.0) / 2.0).floor().max(0.0);
-        let stepper_w = self.level_stepper(ui, keys, x0 + grid_w, y0);
+        let y0 = grid.top - style::line(ui) - 12.0;
+        let stepper_w = self.level_stepper(ui, keys, grid.x + grid.w, y0);
         let rule_w = if stepper_w > 0.0 {
-            grid_w - stepper_w - LEVEL_GAP
+            grid.w - stepper_w - LEVEL_GAP
         } else {
-            grid_w
+            grid.w
         };
-        style::heading_rule(ui, x0, y0, rule_w, "Skill bar");
-        let top = y0 + line + 12.0;
+        style::heading_rule(ui, grid.x, y0, rule_w, "Skill bar");
+        grid.draw_heads(ui, self.slot);
 
         let mut put = keys.enter.then_some(self.slot);
         for slot in 0..HOTKEY_TOTAL {
-            let (r, c) = (slot / HOTKEY_COLS, slot % HOTKEY_COLS);
-            let rect = Rect::new(
-                x0 + c as f32 * pitch,
-                top + r as f32 * row_h,
-                DOCK_SLOT,
-                DOCK_SLOT,
-            );
+            let rect = grid.rect(slot);
             let resp = ui.interact(WidgetId(SLOT_BASE_ID + slot as u32), rect);
             if slot == self.slot {
                 style::push_white(
@@ -168,7 +256,7 @@ impl BarPicker {
             style::slot(ui, rect, resp.hovered());
             if let Some((path, tint)) = slot_icon(ctx, ctx.character.hotkeys.get_slot(slot)) {
                 textures.want(&path);
-                let pad = ((DOCK_SLOT - DOCK_ICON) / 2.0).floor();
+                let pad = ((rect.w - DOCK_ICON) / 2.0).floor();
                 let icon = Rect::new(rect.x + pad, rect.y + pad, DOCK_ICON, DOCK_ICON);
                 frame::image(ui, icon, path, tint);
             }
@@ -179,13 +267,7 @@ impl BarPicker {
                 let (right, baseline) = (rect.x + rect.w - 5.0, rect.y + rect.h - 5.0);
                 style::text_right(ui, right, baseline, &level.to_string(), style::TEXT);
             }
-            if let Some(code) = slot_key(slot) {
-                let label = ui.ctx.key_labels.display(code);
-                let w = ui.atlas.measure_text(&label);
-                let x = rect.x + ((DOCK_SLOT - w) / 2.0).floor();
-                let baseline = rect.y + DOCK_SLOT + KEY_GAP + ui.atlas.ascent;
-                style::outlined(ui, x, baseline, &label, style::DIM);
-            }
+            grid.draw_key(ui, slot, rect);
             if resp.clicked() {
                 self.slot = slot;
                 put = Some(slot);
@@ -322,9 +404,20 @@ mod tests {
         data: &DataTable,
         keys: Keys,
     ) -> Vec<GameEvent> {
+        frame_with(picker, character, data, keys, false)
+    }
+
+    fn frame_with(
+        picker: &mut BarPicker,
+        character: &mut Character,
+        data: &DataTable,
+        keys: Keys,
+        pad_labels: bool,
+    ) -> Vec<GameEvent> {
         let mut ctx = BuildCtx::test(character, data);
         let mut state = StateCache::new();
         let mut ui_ctx = UiContext::new(1280.0, 720.0);
+        ui_ctx.pad_labels = pad_labels;
         let mut ui = test_frame(&mut ui_ctx, &mut state);
         let mut events = Vec::new();
         let area = Rect::new(0.0, 0.0, 1280.0, 720.0);
@@ -382,6 +475,34 @@ mod tests {
             frame_on(&mut picker, &mut character, &data, up);
         }
         assert_eq!(picker.level, Some((2, 2)));
+    }
+
+    /// With a controller the bar is its own three sets of twelve, and the D-pad goes as they are drawn
+    #[test]
+    fn a_controllers_bar_is_its_sets_and_groups() {
+        let mut character = Character::new();
+        learn(&mut character, SkillEnum::SmBash, 5);
+        let data = DataTable::new();
+        let bash = ToBar::Skill(SkillEnum::SmBash);
+        let mut put_after = |pad_labels: bool, presses: &[fn(&mut Keys)]| {
+            let mut picker = open(bash, &mut character, &data);
+            for press in presses {
+                let mut keys = Keys::default();
+                press(&mut keys);
+                frame_with(&mut picker, &mut character, &data, keys, pad_labels);
+            }
+            picker.slot
+        };
+        let down: fn(&mut Keys) = |k| k.down = true;
+        let left: fn(&mut Keys) = |k| k.left = true;
+        let up: fn(&mut Keys) = |k| k.up = true;
+        // under set 1's first slot stands set 2's; a keyboard's rows are nine long
+        assert_eq!(put_after(true, &[down]), PAD_SET_SLOTS);
+        assert_eq!(put_after(false, &[down]), HOTKEY_COLS);
+        // round the row's end: R1 with the group's last button
+        assert_eq!(put_after(true, &[left]), PAD_SET_SLOTS - 1);
+        assert_eq!(put_after(true, &[up, left]), HOTKEY_TOTAL - 1);
+        assert_eq!(put_after(false, &[up, left]), HOTKEY_TOTAL - 1);
     }
 
     #[test]

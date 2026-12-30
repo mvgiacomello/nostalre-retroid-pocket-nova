@@ -420,6 +420,13 @@ fn skills_and_the_skill_bar_picker_fit() {
         s.frame(|ui| ui.pressed_codes.push(Code::KeyS));
         assert!(s.menu.picker.is_some());
         s.check("picker");
+        let shot = s.frame(|_| {});
+        assert!(shot.text("L1+R1").is_some() && shot.text("F1").is_none());
+        // the keyboard's rows under its keys, once one is used
+        let shot = s.frame(|ui| ui.pad_labels = false);
+        let (w, h, _) = s.screen;
+        s.look(&shot, &format!("menu-picker-keys-{w:.0}x{h:.0}"));
+        assert!(shot.text("F1").is_some() && shot.text("L1+R1").is_none());
     });
 }
 
