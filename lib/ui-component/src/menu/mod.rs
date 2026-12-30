@@ -5,6 +5,7 @@ mod bar_picker;
 mod commands;
 mod equipment;
 mod frame;
+mod friends;
 mod home;
 mod item_detail;
 mod items;
@@ -158,6 +159,7 @@ impl Command {
             Self::Status => Screen::Status,
             Self::Quests => Screen::Quests,
             Self::Party => Screen::Party,
+            Self::Friends => Screen::Friends,
             Self::Commands => Screen::Commands,
             Self::Settings => Screen::Settings,
             _ => return None,
@@ -197,6 +199,7 @@ enum Screen {
     Status,
     Quests,
     Party,
+    Friends,
     Commands,
     Settings,
 }
@@ -219,6 +222,7 @@ pub struct Menu {
     status: status::Status,
     quests: quests::Quests,
     party: party::Party,
+    friends: friends::Friends,
     commands: commands::Commands,
     settings: settings::Settings,
     textures: frame::Textures,
@@ -245,6 +249,7 @@ impl Menu {
         self.equipment.back();
         self.settings.leave();
         self.party.leave();
+        self.friends.leave();
     }
 
     /// Settings is open and wants the client's values ([`Menu::set_settings`])
@@ -277,6 +282,7 @@ impl Menu {
             && match self.screen {
                 Screen::Settings => self.settings.is_editing(),
                 Screen::Party => self.party.is_typing(),
+                Screen::Friends => self.friends.is_typing(),
                 _ => false,
             }
     }
@@ -450,6 +456,7 @@ impl InGameWindow for Menu {
             Screen::Items => self.items.back(),
             Screen::Settings => self.settings.back(),
             Screen::Party => self.party.back(),
+            Screen::Friends => self.friends.back(),
             _ => false,
         };
         if left_inner {
@@ -519,6 +526,7 @@ impl InGameWindow for Menu {
                 Screen::Status => self.status.footer(),
                 Screen::Quests => self.quests.footer(ctx),
                 Screen::Party => self.party.footer(ctx),
+                Screen::Friends => self.friends.footer(ctx),
                 Screen::Commands => self.commands.footer(ctx),
                 Screen::Settings => self.settings.footer(),
             }
@@ -598,6 +606,7 @@ impl InGameWindow for Menu {
                 let here = self.place.as_ref().map(|p| p.map.as_str());
                 self.party.build(ui, ctx, area, here, &keys, &mut events)
             }
+            Screen::Friends => self.friends.build(ui, ctx, area, &keys, &mut events),
             Screen::Commands => {
                 let textures = &mut self.textures;
                 if self
@@ -614,7 +623,8 @@ impl InGameWindow for Menu {
             self.picker = Some(BarPicker::new(what, ctx));
         }
         let party_asks = self.screen == Screen::Party && self.party.asking();
-        if self.picker.is_some() || self.items.asking() || party_asks {
+        let friends_ask = self.screen == Screen::Friends && self.friends.asking();
+        if self.picker.is_some() || self.items.asking() || party_asks || friends_ask {
             // over the page: the page under it takes no taps from the next frame on
             ui.ensure_in_z_order_with(MODAL_ID, WindowOrder::Foreground);
             ui.enter_window(MODAL_ID, area);
@@ -665,6 +675,7 @@ impl Menu {
             Screen::Status => format!("Status points {}", c.status_point),
             Screen::Quests => quests::summary(ctx.quest_log),
             Screen::Party => party::summary(ctx.party),
+            Screen::Friends => friends::summary(ctx.friends),
         };
         (crumb, info)
     }
@@ -740,7 +751,10 @@ mod tests {
         assert_eq!(menu.screen, Screen::Quests);
         assert!(menu.toggle_for(HotkeyAction::ToggleParty));
         assert_eq!(menu.screen, Screen::Party);
-        assert!(!menu.toggle_for(HotkeyAction::ToggleFriends));
+        assert!(menu.toggle_for(HotkeyAction::ToggleFriends));
+        assert_eq!(menu.screen, Screen::Friends);
+        // the world map is a page of its own
+        assert!(!menu.toggle_for(HotkeyAction::ToggleWorldMap));
     }
 
     #[test]
@@ -1156,7 +1170,7 @@ mod tests {
         menu.open();
         menu.cursor = COMMANDS
             .iter()
-            .position(|&c| c == Command::Friends)
+            .position(|&c| c == Command::WorldMap)
             .unwrap();
         let events = frame_with(&mut menu, |ui| ui.key_enter = true);
         // opened, never closed: the client leaves an open window as it is
@@ -1166,7 +1180,7 @@ mod tests {
         assert!(matches!(
             **window,
             GameEvent::RunHotkeyAction {
-                action: HotkeyAction::ToggleFriends
+                action: HotkeyAction::ToggleWorldMap
             }
         ));
         assert!(!menu.is_open());

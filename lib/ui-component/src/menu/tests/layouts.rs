@@ -9,6 +9,7 @@ use nostalre_game::data_table::DataTable;
 use nostalre_game::data_table::item_description_table::ItemDescriptionTable;
 use nostalre_game::data_table::item_slot_count_table::ItemSlotCountTable;
 use nostalre_game::era::Era;
+use nostalre_game::friends::{Friend, FriendList};
 use nostalre_game::inventory::{EquipmentLocation, InventoryData};
 use nostalre_game::item::{Item, ItemType};
 use nostalre_game::party::{Party, PartyMember};
@@ -155,6 +156,23 @@ fn veteran(data: &DataTable) -> Character {
     c
 }
 
+/// More than any screen lists, the longest names the server takes among them
+fn friends() -> FriendList {
+    let friends = (0..40).map(|i| Friend {
+        aid: 100 + i,
+        gid: 200 + i,
+        name: if i % 3 == 0 {
+            format!("Wandering Priestess {i:03}")
+        } else {
+            format!("Gllien {i}")
+        },
+        online: i % 2 == 0,
+    });
+    FriendList {
+        friends: friends.collect(),
+    }
+}
+
 fn party() -> Party {
     let mut party = Party::new("The Wandering Pilgrims".into());
     let member = |aid, name: &str, leader| PartyMember {
@@ -209,6 +227,7 @@ struct Stage {
     data: DataTable,
     character: Character,
     party: Option<Party>,
+    friends: FriendList,
     quests: QuestLog,
     homunculus: HomunculusState,
     mercenary: MercenaryState,
@@ -247,6 +266,7 @@ impl Stage {
             character: veteran(&data),
             data,
             party: Some(party()),
+            friends: friends(),
             quests: quests(),
             homunculus,
             mercenary,
@@ -261,6 +281,7 @@ impl Stage {
         let (w, h, dpi) = self.screen;
         let mut ctx = BuildCtx::test(&mut self.character, &self.data);
         ctx.party = self.party.as_ref();
+        ctx.friends = &self.friends;
         ctx.quest_log = &self.quests;
         ctx.homunculus = Some(&self.homunculus);
         ctx.mercenary = Some(&self.mercenary);
@@ -484,6 +505,22 @@ fn quests_and_party_fit() {
         s.party = None;
         s.frame(|_| {});
         s.check("party-none");
+    });
+}
+
+#[test]
+fn the_friends_fit() {
+    on_every_screen(|s| {
+        s.menu.toggle_for(HotkeyAction::ToggleFriends);
+        s.check("friends");
+        s.frame(|ui| ui.key_enter = true);
+        s.frame(|ui| ui.key_enter = true);
+        s.check("friends-whisper");
+        s.friends = FriendList::default();
+        s.menu.toggle_for(HotkeyAction::ToggleFriends);
+        s.menu.toggle_for(HotkeyAction::ToggleFriends);
+        s.frame(|ui| ui.key_enter = true);
+        s.check("friends-none");
     });
 }
 

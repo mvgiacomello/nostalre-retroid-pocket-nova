@@ -17,9 +17,9 @@ use nostalre_ui::text_input::TextInput;
 const TABS: [&str; 2] = ["Members", "Settings"];
 const LIST_SHARE: f32 = 0.5;
 /// rAthena's NAME_LENGTH less its terminator
-const NAME_MAX: usize = 23;
+pub(super) const NAME_MAX: usize = 23;
 /// As the chat line takes
-const MESSAGE_MAX: usize = 100;
+pub(super) const MESSAGE_MAX: usize = 100;
 const DOT: f32 = 8.0;
 const HP_H: f32 = 8.0;
 const LINE_GAP: f32 = 4.0;
@@ -923,7 +923,13 @@ fn invite_row(ui: &mut UiFrame, id: WidgetId, rect: Rect, picked: bool) -> Respo
 
 /// A one-line text field: what is being typed with its cursor, else `shown`, else `placeholder` dimmed (or a
 /// dash)
-fn field(ui: &mut UiFrame, rect: Rect, input: Option<&TextInput>, shown: &str, placeholder: &str) {
+pub(super) fn field(
+    ui: &mut UiFrame,
+    rect: Rect,
+    input: Option<&TextInput>,
+    shown: &str,
+    placeholder: &str,
+) {
     let baseline = frame::row_baseline(ui, rect);
     let line = style::line(ui);
     let top = rect.y + ((rect.h - line) / 2.0).floor();
