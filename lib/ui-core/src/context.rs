@@ -124,8 +124,9 @@ impl UiContext {
         Self {
             screen_width,
             screen_height,
-            mouse_x: 0.0,
-            mouse_y: 0.0,
+            // off the screen until something moves it: the corner has a window (kRO's basic info)
+            mouse_x: -1.0,
+            mouse_y: -1.0,
             mouse_clicked: false,
             mouse_pressed: false,
             mouse_double_clicked: false,

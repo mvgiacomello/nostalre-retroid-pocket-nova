@@ -1051,6 +1051,26 @@ mod tests {
         assert!(shown(&mut windows));
     }
 
+    /// kRO's own windows start in the corner: a controller's A, with no cursor yet, must not take hold of them
+    #[test]
+    fn no_window_is_pointed_at_before_the_cursor_moved() {
+        use nostalre_game::display::HudLayout;
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        windows.hud.layout = HudLayout::Classic;
+        let mut ctx = UiContext::new(853.0, 640.0);
+        // windows are pointed at where they were the frame before
+        for _ in 0..2 {
+            let mut ui = test_frame(&mut ctx, &mut state);
+            build_in_game_ui(&mut game, &mut windows, &mut ui, &|_| None, &[]);
+            assert_eq!(ui.hovered_window(), None);
+        }
+        (ctx.mouse_x, ctx.mouse_y) = (0.0, 0.0);
+        let mut ui = test_frame(&mut ctx, &mut state);
+        build_in_game_ui(&mut game, &mut windows, &mut ui, &|_| None, &[]);
+        assert_eq!(ui.hovered_window(), Some(BASIC_INFO_WINDOW_ID));
+    }
+
     /// An invitation comes while the player lies dead, or an NPC talks: A answers the invitation, not what is under it
     #[test]
     fn a_confirmation_takes_enter_alone() {
