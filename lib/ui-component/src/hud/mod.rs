@@ -239,7 +239,8 @@ impl Hud {
         let floor = ui.ctx.screen_height - chat_reserve;
         let party_bottom = party::build(ui, ctx, floor - CHAT_GAP - LEAST_H);
         let plate = target::build(ui, self.input.target.as_ref(), &mut self.target_trail);
-        let minimap = corner::build(ui, ctx, &self.input, room);
+        let touch = self.shows_touch(ui.ctx.pad_labels);
+        let minimap = corner::build(ui, ctx, &self.input, room, touch);
         // the auto fight pill under the target's plate, the camera's readout under that
         let plate = self.build_auto_fight(ui, plate).or(plate);
         let plate = match &self.input.camera {

@@ -15,11 +15,20 @@ const MAX_QUESTS: usize = 3;
 const QUEST_GAP: f32 = 10.0;
 const OBJECTIVE_INDENT: f32 = 16.0;
 const DOT: f32 = 6.0;
+/// How far the place's name reaches left of the minimap, short of the on-screen buttons there
+const BESIDE_MINIMAP_GAP: f32 = 4.0;
 const MENU_BTN_ID: WidgetId = WidgetId(7000);
 
 /// Draws the corner and returns the minimap's square; the on-screen controls of a narrow screen want a smaller
-/// one, and leave the quests no place
-pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, input: &HudInput, room: Option<Room>) -> Rect {
+/// one, and leave the quests no place. `touch`: those controls are drawn, some of them left of the minimap and
+/// further down than it
+pub fn build(
+    ui: &mut UiFrame,
+    ctx: &BuildCtx,
+    input: &HudInput,
+    room: Option<Room>,
+    touch: bool,
+) -> Rect {
     let line = style::line(ui);
     let right = ui.ctx.screen_width - RIGHT;
     let mut y = TOP;
@@ -43,7 +52,12 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, input: &HudInput, room: Option<Ro
         let baseline = style::baseline(ui, y);
         let coords_w = style::measure(ui, &coords);
         style::text_right(ui, right, baseline, &coords, style::DIM);
-        let name = style::fit(ui, name, MAP.max(QUESTS_W) - coords_w - 8.0);
+        let most = if touch {
+            size + BESIDE_MINIMAP_GAP
+        } else {
+            MAP.max(QUESTS_W)
+        };
+        let name = style::fit(ui, name, most - coords_w - 8.0);
         style::text_right(ui, right - coords_w - 8.0, baseline, &name, style::TEXT);
         y += line;
     }

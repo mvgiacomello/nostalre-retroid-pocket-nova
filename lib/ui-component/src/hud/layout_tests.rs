@@ -251,6 +251,22 @@ fn the_party_the_attackers_and_the_chat_share_the_left_side() {
     }
 }
 
+/// A map's long name stops short of the buttons beside the minimap, which reach further down than it
+#[test]
+fn a_long_map_name_stays_clear_of_the_buttons_beside_the_minimap() {
+    for screen in SCREENS {
+        let mut stage = Stage::at(screen);
+        let place = stage.hud.input.place.as_mut().unwrap();
+        place.map = "Prontera, Capital of Rune Midgard".into();
+        let shot = stage.frame();
+        let name = shot.texts.iter().find(|t| t.text.contains("Pront"));
+        let name = name.expect("the map is named");
+        for c in controls(&shot) {
+            assert!(!meet(name.rect, c), "{screen:?}: {c:?} on {name:?}");
+        }
+    }
+}
+
 /// With a controller in hand its row is drawn, and a finger on a slot is the slot's; off it, the first finger back
 /// lands on the control that comes up there
 #[test]
