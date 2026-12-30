@@ -1,3 +1,4 @@
+use crate::camera_arm::{Arm, Surroundings, Wanted, out_of_ground};
 use crate::third_person;
 
 pub struct Camera {
@@ -21,6 +22,8 @@ pub struct Camera {
     pub eye_floor: Option<f32>,
     /// Low behind the character ([`crate::third_person`]) instead of the classic view; see [`Camera::set_view`]
     pub third_person: bool,
+    /// The third-person eye where something is in its way; `distance` and `pitch` stay the player's
+    arm: Option<Arm>,
     /// Time not stepped yet, when frames come faster than the steps
     pending: f32,
 }
@@ -43,6 +46,7 @@ impl Default for Camera {
             shake_offset: glam::Vec3::ZERO,
             eye_floor: None,
             third_person: false,
+            arm: None,
             pending: 0.0,
         }
     }
@@ -269,6 +273,7 @@ impl Camera {
         self.fov_y = fov.to_radians();
         self.near = near;
         self.eye_floor = None;
+        self.arm = None;
         (self.yaw, self.dest_yaw) = (view.yaw, view.yaw);
         (self.pitch, self.dest_pitch) = (view.pitch, view.pitch);
         (self.distance, self.dest_distance) = (view.distance, view.distance);
@@ -278,11 +283,29 @@ impl Camera {
     /// Turns at once to look at the back of a character facing `yaw`
     pub fn snap_behind(&mut self, yaw: f32) {
         (self.yaw, self.dest_yaw) = (yaw, yaw);
+        self.arm = None;
     }
 
-    /// `distance` as the classic lens would show it: sizes on screen made for that lens go by it
+    /// Keeps the third-person eye out of what is around, once a frame after [`Camera::interpolate`]
+    pub fn keep_clear(&mut self, around: &Surroundings, seconds: f32) {
+        if !self.third_person {
+            return;
+        }
+        self.target = out_of_ground(self.target, self.dest_target, around);
+        let want = Wanted {
+            look: self.look_point(),
+            yaw: self.yaw,
+            pitch: self.pitch,
+            distance: self.distance,
+        };
+        self.arm = Some(Arm::after(self.arm, want, around, seconds));
+    }
+
+    /// `distance`, or the arm's where that is shorter, as the classic lens would show it: sizes on screen made for that
+    /// lens go by it
     pub fn classic_distance(&self, distance: f32) -> f32 {
         if self.third_person {
+            let distance = self.arm.map_or(distance, |arm| arm.length.min(distance));
             let classic = third_person::CLASSIC_FOV_DEG.to_radians();
             distance * (self.fov_y / 2.0).tan() / (classic / 2.0).tan()
         } else {
@@ -558,6 +581,13 @@ impl Camera {
     /// Eye position before the terrain clamp; sample the ground here to fill
     /// [`Camera::eye_floor`].
     pub fn eye_unclamped(&self) -> glam::Vec3 {
+        if self.third_person {
+            let (length, lift) = self
+                .arm
+                .map_or((self.distance, 0.0), |a| (a.length, a.lift));
+            return self.look_point()
+                + third_person::distance_direction(self.yaw, self.pitch + lift) * length;
+        }
         self.look_point()
             + glam::Vec3::new(
                 self.distance * self.pitch.cos() * self.yaw.sin(),
@@ -1306,6 +1336,28 @@ mod tests {
         let look = camera.look_point();
         let scale = camera.perspective_scale(look.x, look.y, look.z, 960.0);
         assert!((scale * there / 300.0 - classic).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_arm_leaves_the_players_view_alone() {
+        let mut camera = third_person_at(SavedCameraView::third_person());
+        let own = camera.saved_view();
+        camera.keep_clear(
+            &Surroundings {
+                ground: &|at| Some(if at.y < -30.0 { -200.0 } else { 0.0 }),
+                wall: &|_, _| None,
+            },
+            1.0 / 60.0,
+        );
+        let eye = camera.eye();
+        assert!(eye.z > -30.0 && eye.distance(camera.look_point()) < 116.0);
+        assert!(camera.classic_distance(300.0) < 300.0);
+        let kept = camera.saved_view();
+        assert_eq!((own.pitch, own.distance), (kept.pitch, kept.distance));
+        // the classic view knows no arm
+        camera.set_view(false, SavedCameraView::default());
+        assert_eq!(camera.eye().y, camera.eye_unclamped().y);
+        assert_eq!(camera.classic_distance(300.0), 300.0);
     }
 
     #[test]

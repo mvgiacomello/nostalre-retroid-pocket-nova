@@ -195,6 +195,7 @@ impl App {
         };
         renderer.camera.interpolate(delta);
         if renderer.camera.third_person {
+            renderer.keep_camera_clear(delta);
             return;
         }
         renderer.camera.eye_floor = self

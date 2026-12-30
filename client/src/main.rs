@@ -405,6 +405,7 @@ impl App {
             let fog = if self.config.fog { map_data.fog } else { None };
             renderer.load_map(&map_data.gnd, &map_data.rsw, grf, fog);
             renderer.set_map_indoor(map_data.indoor);
+            renderer.set_relief(&map_data.gnd, &map_data.rsw, self.game.session.gat.as_ref());
             renderer.set_map_grade(map_name);
             renderer.load_grass(&map_data.gnd, &map_data.rsw, grf, map_name, map_data.indoor);
 

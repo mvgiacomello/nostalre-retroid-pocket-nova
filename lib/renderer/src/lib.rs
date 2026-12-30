@@ -1,4 +1,5 @@
 pub mod camera;
+mod camera_arm;
 pub mod damage_number;
 pub mod day_cycle;
 mod device;
@@ -20,6 +21,7 @@ pub use mesh_batch::{QUAD_INDICES, Vertices, Z_QUAD_INDICES, shared_indices};
 pub mod model;
 pub mod portrait;
 pub mod post;
+mod relief;
 pub mod rsm_anim;
 pub mod scene_light;
 pub mod shadow;
@@ -232,6 +234,8 @@ pub struct Renderer {
     server_night: bool,
     /// The map's own sun (RSW angles), the day cycle's noon
     map_sun: day_cycle::SunAngles,
+    /// What the third-person camera stays over; none until a map says
+    relief: Option<relief::Relief>,
     /// Where in the hour the wall clock is (0 to 1), and a `/sky` preview over it
     clock_phase: f32,
     sky_preview: Option<f32>,
@@ -572,6 +576,7 @@ impl Renderer {
             legacy_sprite_light: [1.0; 3],
             night: 0.0,
             server_night: false,
+            relief: None,
             map_sun: day_cycle::SunAngles {
                 longitude: 0.0,
                 latitude: 0.0,
@@ -790,6 +795,24 @@ impl Renderer {
         // the lamps and torch are picked again with the rows' new values
         self.point_light_center = None;
         self.refresh_light();
+    }
+
+    /// The map's surface, for the third-person camera
+    pub fn set_relief(&mut self, gnd: &GndFile, rsw: &RswFile, gat: Option<&nostalre_formats::gat::GatFile>) {
+        let water = map_water(&rsw.water, gnd);
+        self.relief = Some(relief::Relief::new(gnd, water.as_ref(), gat));
+    }
+
+    /// Once a frame, after the camera moved: the third-person eye stays out of the ground and on the map
+    pub fn keep_camera_clear(&mut self, seconds: f32) {
+        let Some(relief) = &self.relief else {
+            return;
+        };
+        let around = camera_arm::Surroundings {
+            ground: &|at| relief.at(at),
+            wall: &|_, _| None,
+        };
+        self.camera.keep_clear(&around, seconds);
     }
 
     /// Whether the current map is indoors (no HD night, clouds or torch there).

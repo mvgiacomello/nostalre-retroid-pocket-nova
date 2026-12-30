@@ -23,6 +23,12 @@ const HEIGHT_TIME: f32 = 0.2;
 /// It stays at most this far beside the character: a cell and a half
 const SIDE_MOST: f32 = 7.5;
 
+/// From the look-at point to the eye, of length 1
+pub(crate) fn distance_direction(yaw: f32, pitch: f32) -> Vec3 {
+    let over = -ahead(yaw) * pitch.cos();
+    Vec3::new(over.x, -pitch.sin(), over.y)
+}
+
 /// Where the view turned to `yaw` looks, over the ground (x, z)
 fn ahead(yaw: f32) -> Vec2 {
     Vec2::new(-yaw.sin(), yaw.cos())
