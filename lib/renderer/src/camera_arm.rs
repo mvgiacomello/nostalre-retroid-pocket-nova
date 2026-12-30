@@ -19,7 +19,7 @@ const STEEPER: f32 = 10.0;
 const STEEPEST: f32 = 70.0;
 const UP_RATE: f32 = 8.0;
 const DOWN_RATE: f32 = 2.0;
-/// Seconds a wall takes to pull the eye in: seen through meanwhile, unlike the ground
+/// Seconds the eye takes to come in from behind a wall or a rock: both are cut away before the player meanwhile
 const WALL_TIME: f32 = 0.12;
 /// Free for so long before the eye goes out again: posts passed by do not pump it
 const CLEAR_TIME: f32 = 0.3;
@@ -74,9 +74,8 @@ impl Arm {
         arm.tilt(want, around, before.is_some().then_some(seconds));
 
         let pitch = want.pitch + arm.lift;
-        let ground = ground_reach(want, pitch, around).max(SHORTEST);
-        let clear = ground.min(wall_reach(want, pitch, around)).max(SHORTEST);
-        let clear = clear.min(want.distance);
+        let clear = ground_reach(want, pitch, around).min(wall_reach(want, pitch, around));
+        let clear = clear.max(SHORTEST).min(want.distance);
         if before.is_none() {
             arm.length = clear;
             arm.held = clear < want.distance;
@@ -87,7 +86,7 @@ impl Arm {
             arm.length = want.distance;
             return arm;
         }
-        arm.length = arm.length.min(ground).min(want.distance);
+        arm.length = arm.length.min(want.distance);
         if clear < arm.length {
             arm.clear_for = 0.0;
             // a third of the time each: at its end a twentieth of the way is left
@@ -98,12 +97,7 @@ impl Arm {
             arm.length += (clear - arm.length) * (1.0 - (-OUT_RATE * late).exp());
             arm.held = want.distance - arm.length > 0.5;
         }
-        // a corner between two looks: the eye is where the arm ends now
-        let here = Wanted {
-            distance: arm.length,
-            ..want
-        };
-        arm.length = ground_reach(here, pitch, around).max(SHORTEST);
+        arm.length = out_of_what_is_there(want, pitch, arm.length, around);
         arm
     }
 
@@ -135,6 +129,46 @@ impl Arm {
     }
 }
 
+/// Whether the eye can be here
+fn is_free(eye: Vec3, ground: Ground) -> bool {
+    ground.hollow || eye.y <= ground.top - OVER_GROUND
+}
+
+/// `length`, or the next shorter one where the eye can be: in the ground, the water or off the map it is not for a
+/// single frame
+fn out_of_what_is_there(want: Wanted, pitch: f32, length: f32, around: &Surroundings) -> f32 {
+    let way = distance_direction(want.yaw, pitch);
+    let free = |length: f32| {
+        let eye = want.look + way * length;
+        (around.ground)(Vec2::new(eye.x, eye.z)).is_some_and(|ground| is_free(eye, ground))
+    };
+    let mut far = length;
+    while !free(far) {
+        let near = far - STEP;
+        if near <= SHORTEST {
+            return SHORTEST.min(length);
+        }
+        if free(near) {
+            return last_free(near, far, free);
+        }
+        far = near;
+    }
+    far
+}
+
+/// On from `near`, which is free, to where `far` is not, or a walk would shake the eye by steps
+fn last_free(mut near: f32, mut far: f32, free: impl Fn(f32) -> bool) -> f32 {
+    for _ in 0..6 {
+        let middle = (near + far) / 2.0;
+        if free(middle) {
+            near = middle;
+        } else {
+            far = middle;
+        }
+    }
+    near
+}
+
 /// How long the arm is before the ground, the water or the map's edge
 fn ground_reach(want: Wanted, pitch: f32, around: &Surroundings) -> f32 {
     let way = distance_direction(want.yaw, pitch);
@@ -147,7 +181,7 @@ fn ground_reach(want: Wanted, pitch: f32, around: &Surroundings) -> f32 {
         }
         // out of the black through its side is into another room, whose wall would be in the way
         let into_a_room = was_in.is_some_and(|top| eye.y > top);
-        (eye.y <= ground.top - OVER_GROUND && !into_a_room).then_some(None)
+        (is_free(eye, ground) && !into_a_room).then_some(None)
     };
     // the first of it is never given up, so what is there does not matter
     let mut length = SHORTEST.min(want.distance);
@@ -157,17 +191,7 @@ fn ground_reach(want: Wanted, pitch: f32, around: &Surroundings) -> f32 {
     while length < want.distance {
         let next = (length + STEP).min(want.distance);
         let Some(now_in) = look(next, was_in) else {
-            // on to where it is, or a walk would shake the eye by steps
-            let (mut near, mut far) = (length, next);
-            for _ in 0..6 {
-                let middle = (near + far) / 2.0;
-                if look(middle, was_in).is_some() {
-                    near = middle;
-                } else {
-                    far = middle;
-                }
-            }
-            return near;
+            return last_free(length, next, |length| look(length, was_in).is_some());
         };
         was_in = now_in;
         length = next;
@@ -357,6 +381,45 @@ mod tests {
                 assert!(eye.y <= top - OVER_GROUND + 0.01, "{eye} over {top}");
             }
             arm = Some(next);
+        }
+    }
+
+    #[test]
+    fn what_only_stands_between_does_not_cut_to_the_player() {
+        // for five frames a block 40 to 60 behind, of the black under a house or of rock: beyond it the eye has room
+        for hollow in [true, false] {
+            let around = |there: bool| {
+                move |at: Vec2| {
+                    let block = there && (440.0..460.0).contains(&at.y);
+                    let top = if block { -40.0 } else { 0.0 };
+                    let hollow = block && hollow;
+                    Some(Ground { top, hollow })
+                }
+            };
+            let (free, blocked) = (around(false), around(true));
+            let mut arm = None;
+            let mut lengths = Vec::new();
+            for n in 0..200 {
+                let ground: &dyn Fn(Vec2) -> Option<Ground> = if (20..25).contains(&n) {
+                    &blocked
+                } else {
+                    &free
+                };
+                let around = Surroundings {
+                    ground,
+                    wall: &no_wall,
+                };
+                let next = Arm::after(arm, WANT, &around, FRAME);
+                let eye = eye(WANT, next);
+                assert!(is_free(eye, ground(Vec2::new(eye.x, eye.z)).unwrap()));
+                lengths.push(next.length);
+                arm = Some(next);
+            }
+            let most = lengths.windows(2).map(|two| two[0] - two[1]);
+            let most = most.fold(0.0, f32::max);
+            // over the rock it goes at once, no further
+            assert!(most > 5.0 && most < 45.0, "{most} {hollow}");
+            assert_eq!(lengths[199], WANT.distance);
         }
     }
 
