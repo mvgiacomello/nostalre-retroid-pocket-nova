@@ -321,6 +321,10 @@ pub(crate) struct Gamepad {
     fresh: Vec<Button>,
     released: Vec<Button>,
     axes: [f32; 24],
+    /// Each stick's and trigger's value when it last counted as use, 0 at rest
+    noted: [f32; 24],
+    /// A stick or trigger was moved since the last frame
+    moved: bool,
     /// Hotbar set (Select+L1/R1): 0 to `PAD_SETS - 1`.
     set: u8,
     /// Seconds the camera readout still shows
@@ -429,6 +433,8 @@ impl Gamepad {
         self.released.clear();
         self.menu_presses.clear();
         self.axes = Default::default();
+        self.noted = Default::default();
+        self.moved = false;
         self.select_alone = None;
         self.wheel = None;
         self.arrow_repeat = None;
@@ -467,6 +473,7 @@ impl Gamepad {
             return;
         };
         *slot = value as f32;
+        self.note_moved(id);
         match id {
             axis::HAT_X => {
                 self.set_held(Button::Left, value < -0.5);
@@ -486,6 +493,23 @@ impl Gamepad {
                 self.set_physical(PadButton::R2, down);
             }
             _ => {}
+        }
+    }
+
+    /// A stick or trigger leaving its rest, or moving on from where it last counted, is the player's hand. One that
+    /// stays where it is (worn, or held while a finger taps) is not, or the on-screen controls would never show
+    fn note_moved(&mut self, id: u32) {
+        let rest = match id {
+            axis::X | axis::Y | axis::Z | axis::RZ => DEADZONE,
+            axis::LTRIGGER | axis::RTRIGGER | axis::GAS | axis::BRAKE => TRIGGER_REST,
+            _ => return,
+        };
+        let (value, noted) = (self.axes[id as usize], &mut self.noted[id as usize]);
+        if value.abs() <= rest {
+            *noted = 0.0;
+        } else if *noted == 0.0 || (value - *noted).abs() > DEADZONE {
+            *noted = value;
+            self.moved = true;
         }
     }
 
@@ -735,6 +759,9 @@ impl App {
             .last_frame
             .map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
         self.gamepad.last_frame = Some(now);
+        if std::mem::take(&mut self.gamepad.moved) {
+            self.with_ui(|ui| ui.pad_labels = true);
+        }
         if self.transition.state.blocks_input() {
             // under the loading screen: no walking, and no button acts on the map left behind or the one loading;
             // a button let go still lets go of its click, or A pressed before a warp walks on by itself after it
@@ -1890,6 +1917,27 @@ mod tests {
         pad.press_physical(PadButton::A);
         assert!(pad.held.contains(&Button::B));
         assert!(!pad.held.contains(&Button::A));
+    }
+
+    #[test]
+    fn a_stick_or_trigger_past_its_rest_is_the_controller_in_use() {
+        for id in [axis::X, axis::Y, axis::Z, axis::RZ, axis::LTRIGGER, axis::GAS] {
+            let mut pad = Gamepad::default();
+            pad.axis(id, 0.04);
+            assert!(!pad.moved, "axis {id} at rest");
+            pad.axis(id, 0.3);
+            assert!(std::mem::take(&mut pad.moved), "axis {id}");
+            // held still, or trembling: a finger's tap in between is not undone
+            pad.axis(id, 0.34);
+            assert!(!pad.moved);
+            pad.axis(id, 0.6);
+            assert!(std::mem::take(&mut pad.moved));
+            // back at rest it is let go, and the next push counts again
+            pad.axis(id, 0.0);
+            assert!(!pad.moved);
+            pad.axis(id, 0.6);
+            assert!(pad.moved);
+        }
     }
 
     #[test]
