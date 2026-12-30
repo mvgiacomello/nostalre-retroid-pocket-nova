@@ -586,7 +586,8 @@ impl App {
             return;
         }
         self.gamepad.auto_fight.last_potion = Some(now);
-        self.pending_events.push(GameEvent::RequestUseItem { index });
+        self.pending_events
+            .push(GameEvent::RequestUseItem { index });
     }
 
     /// Still fighting a live monster, or on the way to loot: true. Gives up on a fight that went on too long

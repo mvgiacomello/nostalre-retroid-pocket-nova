@@ -631,8 +631,8 @@ mod tests {
     use nostalre_formats::str_effect::{EffectFrame, EffectLayer};
 
     use super::{
-        Camera, MissingStrs, StrTurn, calculate_layer_anim, layer_blend, layer_offset, layer_quad_color,
-        str_angle_to_radians, turn_degrees,
+        Camera, MissingStrs, StrTurn, calculate_layer_anim, layer_blend, layer_offset,
+        layer_quad_color, str_angle_to_radians, turn_degrees,
     };
 
     #[test]

@@ -27,7 +27,7 @@ const SCROLL_THUMB_ID: WidgetId = WidgetId(3804);
 const RESIZE_ID: WidgetId = WidgetId(3805);
 const NUM_DIALOG_BASE: u32 = 3806; // uses 3806..3809
 const TAB_BASE_ID: u32 = 3810; // 3810..3816, 7 tabs
-                               // the panel's own: its buttons, and the player's side
+// the panel's own: its buttons, and the player's side
 const MOVE_BTN_ID: WidgetId = WidgetId(3816);
 const SWAP_BTN_ID: WidgetId = WidgetId(3817);
 const OWN_SCROLL_UP_ID: WidgetId = WidgetId(3818);

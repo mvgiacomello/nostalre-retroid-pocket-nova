@@ -99,9 +99,10 @@ mod tests {
         let bowling = find(KNIGHT, SkillEnum::KnBowlingbash).unwrap();
         assert_eq!(bowling.page, KNIGHT);
         assert!(bowling.entry.requires.contains(&(SkillEnum::SmBash, 10)));
-        assert_eq!(pages(KNIGHT, &tree(KNIGHT, Era::Renewal)), [
-            0, SWORDMAN, KNIGHT
-        ]);
+        assert_eq!(
+            pages(KNIGHT, &tree(KNIGHT, Era::Renewal)),
+            [0, SWORDMAN, KNIGHT]
+        );
     }
 
     #[test]

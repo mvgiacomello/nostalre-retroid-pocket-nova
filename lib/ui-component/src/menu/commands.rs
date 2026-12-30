@@ -223,12 +223,10 @@ impl Commands {
             return (format!("/{command}"), hints);
         }
         match self.rows(ctx).get(self.picked) {
-            Some(row) => (row.help.clone(), vec![
-                Hint::MOVE,
-                Hint::TABS,
-                run("do it"),
-                Hint::BACK,
-            ]),
+            Some(row) => (
+                row.help.clone(),
+                vec![Hint::MOVE, Hint::TABS, run("do it"), Hint::BACK],
+            ),
             None => (String::new(), vec![Hint::TABS, Hint::BACK]),
         }
     }
@@ -485,9 +483,10 @@ mod tests {
         let mut c = page();
         let (events, ran) = frame_with(&mut c, None, enter());
         assert!(ran);
-        assert!(matches!(events.as_slice(), [
-            GameEvent::RequestPartyInvite { target_aid: 7 }
-        ]));
+        assert!(matches!(
+            events.as_slice(),
+            [GameEvent::RequestPartyInvite { target_aid: 7 }]
+        ));
     }
 
     #[test]

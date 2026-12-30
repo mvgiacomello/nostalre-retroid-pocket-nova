@@ -433,14 +433,19 @@ mod tests {
         frame_on(&mut window, &mut character, &data, |c| c.key_down = true);
         let events = frame_on(&mut window, &mut character, &data, |c| c.key_enter = true);
         match events.as_slice() {
-            [GameEvent::AskUsePackageItem {
-                index,
-                box_id,
-                group,
-                name,
-            }] => {
+            [
+                GameEvent::AskUsePackageItem {
+                    index,
+                    box_id,
+                    group,
+                    name,
+                },
+            ] => {
                 assert_eq!((*index, *box_id, *group), (BOX_INDEX, METAL_WEAPON_BOX, 1));
-                assert_eq!(name, "+7 Item #1493", "the Metal Lance, named after its item");
+                assert_eq!(
+                    name, "+7 Item #1493",
+                    "the Metal Lance, named after its item"
+                );
             }
             other => panic!("expected one question, got {other:?}"),
         }
@@ -471,9 +476,18 @@ mod tests {
             random_option,
         };
         assert_eq!(item_row_texture(&item(0, false)), ui::SELECT_PACKAGE_ITEM);
-        assert_eq!(item_row_texture(&item(24, false)), ui::SELECT_PACKAGE_ITEM_TIME);
-        assert_eq!(item_row_texture(&item(0, true)), ui::SELECT_PACKAGE_ITEM_RANDOM);
-        assert_eq!(item_row_texture(&item(24, true)), ui::SELECT_PACKAGE_ITEM_TIME_RANDOM);
+        assert_eq!(
+            item_row_texture(&item(24, false)),
+            ui::SELECT_PACKAGE_ITEM_TIME
+        );
+        assert_eq!(
+            item_row_texture(&item(0, true)),
+            ui::SELECT_PACKAGE_ITEM_RANDOM
+        );
+        assert_eq!(
+            item_row_texture(&item(24, true)),
+            ui::SELECT_PACKAGE_ITEM_TIME_RANDOM
+        );
         assert!(SelectPackageWindow::grf_texture_paths().contains(&ui::SELECT_PACKAGE_CHOICE));
     }
 }

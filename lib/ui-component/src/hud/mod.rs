@@ -2,13 +2,13 @@
 //! places things. `HudLayout::Classic` keeps kRO's windows instead.
 mod camera;
 mod corner;
+#[cfg(test)]
+mod layout_tests;
 mod party;
 mod player;
 pub mod style;
 mod target;
 mod touch;
-#[cfg(test)]
-mod layout_tests;
 mod wheel;
 
 use crate::BuildCtx;

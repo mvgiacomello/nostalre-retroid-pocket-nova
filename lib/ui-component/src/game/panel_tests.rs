@@ -592,8 +592,8 @@ fn the_cart_fits_and_a_controller_moves_items_both_ways() {
         let mut win = CartWindow::new();
         let mut frame = |set: fn(&mut UiContext)| {
             set(&mut stage.ctx);
-            let out =
-                stage.frame(|ui, character, data| win.build(ui, &mut BuildCtx::test(character, data)));
+            let out = stage
+                .frame(|ui, character, data| win.build(ui, &mut BuildCtx::test(character, data)));
             let c = &mut stage.ctx;
             (c.key_enter, c.key_right, c.key_down) = (false, false, false);
             out

@@ -305,9 +305,10 @@ mod tests {
     #[test]
     fn a_finger_drags_a_list_and_presses_nothing() {
         let mut mouse = TouchMouse::default();
-        assert_eq!(on_list(&mut mouse, TouchPhase::Started, 50.0, 200.0), [
-            "move 50"
-        ]);
+        assert_eq!(
+            on_list(&mut mouse, TouchPhase::Started, 50.0, 200.0),
+            ["move 50"]
+        );
         // a finger is never still: no drag yet
         assert!(on_list(&mut mouse, TouchPhase::Moved, 52.0, 194.0).is_empty());
         assert_eq!(mouse.take_scrolled(), 0.0);
@@ -341,13 +342,15 @@ mod tests {
         assert!(on_list(&mut mouse, TouchPhase::Moved, 70.0, 205.0).is_empty());
         assert!(mouse.frame().is_empty());
         assert_eq!(summary(&mouse.frame()), ["press", "move 70"]);
-        assert_eq!(on_list(&mut mouse, TouchPhase::Moved, 80.0, 260.0), [
-            "move 80"
-        ]);
+        assert_eq!(
+            on_list(&mut mouse, TouchPhase::Moved, 80.0, 260.0),
+            ["move 80"]
+        );
         assert_eq!(mouse.take_scrolled(), 0.0);
-        assert_eq!(on_list(&mut mouse, TouchPhase::Ended, 80.0, 260.0), [
-            "move 80", "release"
-        ]);
+        assert_eq!(
+            on_list(&mut mouse, TouchPhase::Ended, 80.0, 260.0),
+            ["move 80", "release"]
+        );
     }
 
     /// Android takes the finger away (a system gesture): no tap where it was

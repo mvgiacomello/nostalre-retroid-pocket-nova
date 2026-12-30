@@ -167,7 +167,10 @@ mod tests {
         t.frame(count(40), ms(50));
         t.frame(count(0), ms(66));
         let second = t.second.as_ref().unwrap();
-        assert_eq!(second.lost, 2, "two drops, the second empty frame of a drop not counted again");
+        assert_eq!(
+            second.lost, 2,
+            "two drops, the second empty frame of a drop not counted again"
+        );
         assert_eq!((second.fewest, second.most), (0, 40));
         assert_eq!(second.frames, 5);
     }

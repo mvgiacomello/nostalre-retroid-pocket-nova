@@ -10,16 +10,17 @@ mod home;
 mod item_detail;
 mod items;
 mod package;
-mod upgrade;
 mod party;
 mod quests;
 mod settings;
 mod skills;
 mod status;
+mod upgrade;
 
 use crate::hud::Place;
 use crate::{BuildCtx, InGameWindow, Window};
 use bar_picker::BarPicker;
+pub use commands::{CommandsInfo, Recruit};
 pub(crate) use frame::HANDHELD;
 use frame::Keys;
 pub(crate) use frame::{scroll_rows, wheel_step};
@@ -27,7 +28,6 @@ use nostalre_game::event::GameEvent;
 use nostalre_game::keybinding::{HotkeyAction, KeyBindings, KeyChord};
 use nostalre_ui::frame::{UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
-pub use commands::{CommandsInfo, Recruit};
 pub use settings::SettingsValues;
 
 pub const MENU_WINDOW_ID: WidgetId = WidgetId(6300);

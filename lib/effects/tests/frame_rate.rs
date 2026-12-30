@@ -62,12 +62,15 @@ fn play(id: EffectId, anchor: EffectAnchor, rate: u32) -> Option<Played> {
                 continue;
             }
             let mut draws = EffectDrawList::new();
-            effect.collect_draws(&mut draws, &EffectRenderCtx {
-                camera: Default::default(),
-                screen_w: 800.0,
-                screen_h: 600.0,
-                elapsed: now,
-            });
+            effect.collect_draws(
+                &mut draws,
+                &EffectRenderCtx {
+                    camera: Default::default(),
+                    screen_w: 800.0,
+                    screen_h: 600.0,
+                    elapsed: now,
+                },
+            );
             looks.push(Look {
                 drawn: draws.primitives.len() + draws.behind.len(),
                 reach: reach(&draws),
@@ -99,10 +102,13 @@ fn alike(a: &[Look], b: &[Look]) -> bool {
 
 /// How many effects were made of `ids`, and what differs from 60 frames a second
 fn compare(ids: &[EffectId]) -> (usize, Vec<String>) {
-    let anchors = [EffectAnchor::Point(CASTER), EffectAnchor::Trail {
-        from: CASTER,
-        to: TARGET,
-    }];
+    let anchors = [
+        EffectAnchor::Point(CASTER),
+        EffectAnchor::Trail {
+            from: CASTER,
+            to: TARGET,
+        },
+    ];
     let mut seen = 0;
     let mut wrong = Vec::new();
     for &id in ids {

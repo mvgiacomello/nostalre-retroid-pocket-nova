@@ -1,8 +1,8 @@
 //! Bottom centre, built up from the screen's edge as FF14's parameter bar: EXP, HP / SP (and AP), the
 //! skill rows, buffs, the cast bar.
-use super::touch::Room;
 use super::HudInput;
 use super::style::{self, Fill, Trail};
+use super::touch::Room;
 use crate::BuildCtx;
 use crate::game::hotkey_bar::{DOCK_W, HotkeyDock};
 use crate::game::status_icon_bar::draw_status_icon;

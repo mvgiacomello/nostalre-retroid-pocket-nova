@@ -147,7 +147,9 @@ pub fn load_body_sprite(
             },
             // servers pick from as many colours for every job, kRO drew fewer for some: those stay undyed
             Err(_) if has_body_colors(grf, job, sex) => {
-                tracing::info!("no body palette {cloth_color} for this job, drawn undyed: {pal_path}");
+                tracing::info!(
+                    "no body palette {cloth_color} for this job, drawn undyed: {pal_path}"
+                );
                 None
             }
             Err(_) => {

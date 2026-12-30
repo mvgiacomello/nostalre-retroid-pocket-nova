@@ -121,11 +121,14 @@ pub struct CrimsonMarks {
 
 impl CrimsonMarks {
     pub fn apply(&mut self, aid: u32, x: i16, y: i16) {
-        self.marks.insert(aid, CrimsonMark {
-            x,
-            y,
-            secs_left: CRIMSON_MARK_SECS,
-        });
+        self.marks.insert(
+            aid,
+            CrimsonMark {
+                x,
+                y,
+                secs_left: CRIMSON_MARK_SECS,
+            },
+        );
     }
 
     /// Every mark counts down, those at 0 go

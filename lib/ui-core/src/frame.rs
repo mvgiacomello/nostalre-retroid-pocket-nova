@@ -245,7 +245,10 @@ impl StateCache {
         let z = self.get::<ZOrder>(Z_ORDER_STATE_ID)?;
         z.sorted_ids().into_iter().rev().find(|id| {
             !rects.non_interactable.contains(id)
-                && rects.current_rects.get(id).is_some_and(|r| r.contains(x, y))
+                && rects
+                    .current_rects
+                    .get(id)
+                    .is_some_and(|r| r.contains(x, y))
         })
     }
 
