@@ -59,6 +59,9 @@ pub fn build_in_game_ui(
         .hud
         .is_modern()
         .then(|| hud::chat_w(ui.ctx.screen_width));
+    if windows.hud.is_modern() {
+        game.character.hide_inventory_behind_storage();
+    }
 
     let local_aid = game
         .session
@@ -1135,6 +1138,23 @@ mod tests {
         assert!(!shown(&mut windows));
         windows.menu.close();
         assert!(shown(&mut windows));
+    }
+
+    /// The storage's page has the bag beside it: kRO's inventory window does not peek out behind it
+    #[test]
+    fn the_frameless_storage_has_no_inventory_window_behind_it() {
+        use nostalre_game::display::HudLayout;
+        use nostalre_ui_component::game::inventory_window::INV_WINDOW_ID;
+        for (layout, shown) in [(HudLayout::Modern, false), (HudLayout::Classic, true)] {
+            let (mut game, mut windows, mut state) =
+                (GameState::new(), Windows::new(), StateCache::new());
+            windows.hud.layout = layout;
+            game.character.open_storage(1, 600);
+            let mut ctx = UiContext::new(853.0, 640.0);
+            let mut ui = test_frame(&mut ctx, &mut state);
+            build_in_game_ui(&mut game, &mut windows, &mut ui, &|_| None, &[]);
+            assert_eq!(ui.get_z_order().contains(&INV_WINDOW_ID), shown);
+        }
     }
 
     #[test]

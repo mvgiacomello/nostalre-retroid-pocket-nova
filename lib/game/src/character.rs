@@ -92,6 +92,8 @@ pub struct Character {
     pub storage: StorageData,
     /// The inventory window came up with the storage, and goes with it
     storage_opened_inventory: bool,
+    /// The inventory window was open before the frameless storage took its place, and comes back after it
+    inventory_behind_storage: bool,
     pub trade: TradeData,
     pub refine: crate::refine::RefineSession,
     pub stylist: crate::stylist::StylistSession,
@@ -177,6 +179,7 @@ impl Character {
             cart: CartData::new(),
             storage: StorageData::new(),
             storage_opened_inventory: false,
+            inventory_behind_storage: false,
             trade: TradeData::new(),
             refine: Default::default(),
             stylist: Default::default(),
@@ -309,6 +312,17 @@ impl Character {
         self.storage.clear();
         if std::mem::take(&mut self.storage_opened_inventory) {
             self.inventory.close();
+        }
+        if std::mem::take(&mut self.inventory_behind_storage) {
+            self.inventory.open();
+        }
+    }
+
+    /// The frameless storage lists the bag itself: no inventory window stands behind it
+    pub fn hide_inventory_behind_storage(&mut self) {
+        if self.storage.is_open() && self.inventory.is_open() {
+            self.inventory.close();
+            self.inventory_behind_storage = !std::mem::take(&mut self.storage_opened_inventory);
         }
     }
 
@@ -641,6 +655,25 @@ mod tests {
         // the server's word that it is closed comes after the player closed it
         char.close_storage();
         assert!(char.inventory.is_open());
+    }
+
+    #[test]
+    fn the_inventory_behind_the_storage_comes_back_only_if_it_was_open() {
+        let mut char = Character::new();
+        for before in [false, true] {
+            if before {
+                char.inventory.open();
+            }
+            char.hide_inventory_behind_storage();
+            assert_eq!(char.inventory.is_open(), before, "no storage yet");
+            char.open_storage(1, 600);
+            for _ in 0..2 {
+                char.hide_inventory_behind_storage();
+                assert!(!char.inventory.is_open());
+            }
+            char.close_storage();
+            assert_eq!(char.inventory.is_open(), before);
+        }
     }
 
     #[test]
