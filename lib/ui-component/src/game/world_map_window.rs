@@ -72,6 +72,8 @@ pub struct WorldMapWindow {
     selected_map: Option<String>,
     /// The last map on the picture the player was on: a dungeon or a house is not on it
     way_in: Option<String>,
+    /// The middle of the map marked as the player's, on the last frame
+    home: Option<(f32, f32)>,
     /// Texture paths already asked of the client, so a missing file is requested
     /// once rather than every frame.
     requested: Vec<String>,
@@ -99,6 +101,7 @@ impl WorldMapWindow {
             image_size: (IMAGE_W, IMAGE_H),
             selected_map: None,
             way_in: None,
+            home: None,
             requested: Vec::new(),
             loaded: Vec::new(),
             size: (IMAGE_W / 2.0, IMAGE_H / 2.0 + TITLE_H),
@@ -116,6 +119,12 @@ impl WorldMapWindow {
     pub fn close(&mut self) {
         self.open = false;
         self.selected_map = None;
+        self.home = None;
+    }
+
+    /// Where the D-pad starts from while nothing is pointed at: the player's map, or the way in to it
+    pub fn home(&self) -> Option<(f32, f32)> {
+        self.home
     }
 
     /// Another character is not where this one came from
@@ -543,8 +552,12 @@ impl InGameWindow for WorldMapWindow {
 
         let mark = current_rect
             .map(|rect| (rect, "You"))
-            .or(way_in.map(|(rect, _)| (rect, "Way in")))
-            .filter(|_| page);
+            .or(way_in.map(|(rect, _)| (rect, "Way in")));
+        self.home = mark.map(|(rect, _)| {
+            let (x, y, w, h) = Self::rect_on_screen(rect, scale, map_x, map_y);
+            (x + w / 2.0, y + h / 2.0)
+        });
+        let mark = mark.filter(|_| page);
         if let Some((rect, word)) = mark {
             let r = Self::rect_on_screen(rect, scale, map_x, map_y);
             let (x, y, w, h) = r;
@@ -882,6 +895,7 @@ mod tests {
             // a dungeon the player began the game in: no map to mark, and it is said
             let shot = frame(&mut win, &mut ctx, "pay_dun00");
             assert!(says(&shot, "pay_dun00, not on this map") && !says(&shot, "Way in"));
+            assert_eq!(win.home(), None);
             let shot = frame(&mut win, &mut ctx, "prontera");
             shot.save(&format!("world-map-{}", screen.0 as u32));
             for words in ["You are in prontera", "You", "Close", "B", "D-pad"] {
@@ -890,8 +904,14 @@ mod tests {
             let shot = frame(&mut win, &mut ctx, "prt_sewb1");
             shot.save(&format!("world-map-dungeon-{}", screen.0 as u32));
             assert!(says(&shot, "Way in") && says(&shot, "by way of prontera"));
+            // where the D-pad starts: the place marked, in the dungeon too
+            let (x, y) = win.home().expect("the way in");
+            let marked: Vec<Rect> = ctx.spots.iter().map(|s| s.rect).collect();
+            let prontera = marked.iter().filter(|r| r.w < 100.0 && r.contains(x, y));
+            assert!(prontera.count() == 1 && y > screen.1 * 0.4, "{screen:?}");
 
             win.forget_place();
+            assert_eq!(win.home(), None);
             win.open();
             let elsewhere = frame(&mut win, &mut ctx, "prt_sewb1");
             assert!(!says(&elsewhere, "Way in"), "another character's");

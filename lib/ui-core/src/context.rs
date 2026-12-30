@@ -51,6 +51,10 @@ impl Default for PadCaps {
     }
 }
 
+/// The pointer while nothing points: off the screen, whose corner has a window (kRO's basic info), however far the
+/// on-screen keyboard lifts the UI
+const POINTS_NOWHERE: (f32, f32) = (-1e6, -1e6);
+
 /// Between a text field and the on-screen keyboard under it
 const KEYBOARD_GAP: f32 = 6.0;
 
@@ -135,9 +139,9 @@ impl UiContext {
         Self {
             screen_width,
             screen_height,
-            // off the screen until something moves it: the corner has a window (kRO's basic info)
-            mouse_x: -1.0,
-            mouse_y: -1.0,
+            // until something moves it
+            mouse_x: POINTS_NOWHERE.0,
+            mouse_y: POINTS_NOWHERE.1,
             mouse_clicked: false,
             mouse_pressed: false,
             mouse_double_clicked: false,
@@ -242,6 +246,11 @@ impl UiContext {
             _ => {}
         }
         (x, y)
+    }
+
+    /// Nothing is pointed at until the pointer moves again: a controller took over from it
+    pub fn put_pointer_away(&mut self) {
+        (self.mouse_x, self.mouse_y) = POINTS_NOWHERE;
     }
 
     /// The window lost focus or the app was put away: no finger stays down

@@ -134,6 +134,11 @@ impl TouchMouse {
         }
     }
 
+    /// A finger is the mouse, or what it did still waits to be sent
+    pub(crate) fn is_busy(&self) -> bool {
+        self.finger.is_some() || !self.waiting.is_empty() || !self.ready.is_empty()
+    }
+
     /// How far up the finger dragged the list since last asked, in pixels
     pub(crate) fn take_scrolled(&mut self) -> f64 {
         std::mem::take(&mut self.scrolled)

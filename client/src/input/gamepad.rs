@@ -763,6 +763,17 @@ fn walkable(spots: &[Spot], walked: &[WidgetId], drawn: &StateCache) -> Vec<Rect
         .collect()
 }
 
+/// Where the D-pad goes from what is `pointed` at; with nothing, from the world map's `home`, or without one to the
+/// first spot from the top left
+fn first_spot(
+    spots: &[Rect],
+    pointed: Option<(f32, f32)>,
+    home: Option<(f32, f32)>,
+    heading: Heading,
+) -> Option<(f32, f32)> {
+    next_spot(spots, pointed.or(home).unwrap_or((-1.0, -1.0)), heading)
+}
+
 impl App {
     /// Once per frame, before the UI is built: what the pad did since the last one.
     pub(crate) fn gamepad_frame(&mut self, event_loop: &ActiveEventLoop, window: WindowId) {
@@ -772,9 +783,11 @@ impl App {
             .last_frame
             .map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
         self.gamepad.last_frame = Some(now);
-        if std::mem::take(&mut self.gamepad.moved) {
+        let moved = std::mem::take(&mut self.gamepad.moved);
+        if moved {
             self.with_ui(|ui| ui.pad_labels = true);
         }
+        self.rest_cursor(moved);
         if self.transition.state.blocks_input() {
             // under the loading screen: no walking, and no button acts on the map left behind or the one loading;
             // a button let go still lets go of its click, or A pressed before a warp walks on by itself after it
@@ -808,6 +821,38 @@ impl App {
         }
         self.auto_fight_frame(now);
         self.gamepad_releases(event_loop, window);
+    }
+
+    /// The cursor is put away while the controller plays without it ([`super::InputState::cursor_rests`])
+    fn rest_cursor(&mut self, moved: bool) {
+        let clicking = self
+            .ui_context
+            .as_ref()
+            .is_some_and(|ui| ui.mouse_down || ui.mouse_pressed);
+        let fresh = &self.gamepad.fresh;
+        let (used, dpad) = (
+            moved || !fresh.is_empty(),
+            fresh.iter().any(|b| b.is_dpad()),
+        );
+        let pad = super::PadUse {
+            used,
+            holds: clicking
+                || self.input.left_mouse_down
+                || self.input.right_mouse_down
+                || self.touch_mouse.is_busy()
+                || self.gamepad.cursor.is_some(),
+            walks: self.gamepad.walk.is_some(),
+            menu: self.windows.menu.is_open(),
+            // only a cursor there is can rest
+            window: self.input.cursor().is_some()
+                && (self.windows.context_menu.is_open()
+                    || !windows_to_walk(&mut self.windows, &mut self.game).is_empty()),
+            map: self.windows.world_map_window.is_open(),
+            picks: dpad && (self.windows.npc_shop.shop.is_open() || self.keys_window_open()),
+        };
+        if self.input.cursor_rests(pad) {
+            self.with_ui(|ui| ui.put_pointer_away());
+        }
     }
 
     /// The buttons let go since the last frame: A and B let go of their mouse button
@@ -998,7 +1043,12 @@ impl App {
         let walked = windows_to_walk(&mut self.windows, &mut self.game);
         let ui = self.ui_context.as_ref()?;
         let spots = walkable(&ui.spots, &walked, &self.ui_state_cache);
-        next_spot(&spots, (ui.mouse_x, ui.mouse_y), heading)
+        let pointed = self
+            .input
+            .cursor()
+            .is_some()
+            .then_some((ui.mouse_x, ui.mouse_y));
+        first_spot(&spots, pointed, self.windows.world_map_window.home(), heading)
     }
 
     fn press_arrow(&mut self, button: Button) {
@@ -1596,6 +1646,7 @@ impl App {
                 position,
             },
         );
+        self.input.cursor_by_pad = true;
     }
 
     fn gamepad_click(
@@ -2249,6 +2300,24 @@ mod tests {
     fn deadzone_is_rest() {
         assert_eq!(dead(0.05), 0.0);
         assert_eq!(dead(-0.3), -0.3);
+    }
+
+    /// Three maps side by side and one below, the player in the middle one: the first press goes to its neighbour,
+    /// wherever a finger was
+    #[test]
+    fn the_dpad_starts_from_the_players_map() {
+        let map = |x, y| Rect::new(x, y, 40.0, 40.0);
+        let spots = [map(0.0, 0.0), map(50.0, 0.0), map(100.0, 0.0), map(50.0, 200.0)];
+        let home = Some((70.0, 20.0));
+        let go = |pointed, heading| first_spot(&spots, pointed, home, heading);
+        assert_eq!(go(None, Heading::Right), Some((120.0, 20.0)));
+        assert_eq!(go(None, Heading::Left), Some((20.0, 20.0)));
+        assert_eq!(go(Some((120.0, 20.0)), Heading::Left), Some((70.0, 20.0)));
+        assert_eq!(
+            first_spot(&spots, None, None, Heading::Down),
+            Some((20.0, 20.0)),
+            "another window's first"
+        );
     }
 
     /// Two windows, the second over part of the first: the D-pad stops only at what shows of the ones B would

@@ -505,6 +505,42 @@ mod tests {
         assert_eq!(put_after(false, &[up, left]), HOTKEY_TOTAL - 1);
     }
 
+    /// Where a finger was, a second slot was lit beside the picked one
+    #[test]
+    fn only_the_picked_slot_is_lit_once_the_pointer_is_put_away() {
+        let mut character = Character::new();
+        learn(&mut character, SkillEnum::SmBash, 5);
+        let data = DataTable::new();
+        let mut picker = open(ToBar::Skill(SkillEnum::SmBash), &mut character, &data);
+        let area = Rect::new(0.0, 0.0, 1280.0, 720.0);
+        let mut drawn = |at: Option<(f32, f32)>, away: bool| {
+            let mut state = StateCache::new();
+            let mut ui_ctx = UiContext::new(1280.0, 720.0);
+            ui_ctx.pad_labels = true;
+            if let Some(at) = at {
+                (ui_ctx.mouse_x, ui_ctx.mouse_y) = at;
+            }
+            if away {
+                ui_ctx.put_pointer_away();
+            }
+            let mut ui = test_frame(&mut ui_ctx, &mut state);
+            let slot = Grid::new(&ui, area).rect(5);
+            let mut ctx = BuildCtx::test(&mut character, &data);
+            let (mut textures, mut events) = (Textures::default(), Vec::new());
+            let keys = Keys::default();
+            picker.build(&mut ui, &mut ctx, area, &keys, &mut textures, &mut events);
+            let colors: Vec<[f32; 4]> = ui
+                .draw_calls
+                .iter()
+                .flat_map(|c| c.vertices.iter().map(|v| v.color))
+                .collect();
+            (colors, (slot.x + slot.w / 2.0, slot.y + slot.h / 2.0))
+        };
+        let (plain, slot) = drawn(None, false);
+        assert_ne!(drawn(Some(slot), false).0, plain, "a mouse lights it");
+        assert_eq!(drawn(Some(slot), true).0, plain);
+    }
+
     #[test]
     fn a_skill_without_a_level_to_pick_goes_on_as_before() {
         let mut character = Character::new();

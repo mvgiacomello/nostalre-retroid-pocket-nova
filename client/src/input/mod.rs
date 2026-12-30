@@ -25,6 +25,24 @@ pub(crate) fn is_press(event: &winit::event::WindowEvent) -> bool {
 /// The cursor before anything moved it: far off the screen, over nothing
 const NOWHERE: (f64, f64) = (-1e6, -1e6);
 
+/// What the controller is doing this frame, for whether the cursor stays ([`InputState::cursor_rests`])
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PadUse {
+    /// A button, a stick or a trigger was used since the last frame
+    pub used: bool,
+    /// The right stick moves the cursor, or a mouse button or a finger is down: it stays
+    pub holds: bool,
+    pub walks: bool,
+    /// The menu is open, which reads the buttons and shows its own pick
+    pub menu: bool,
+    /// Another window is open that the D-pad walks the cursor over
+    pub window: bool,
+    /// The world map is open: the D-pad starts from the player's map
+    pub map: bool,
+    /// The D-pad was pressed in a window that marks its own pick
+    pub picks: bool,
+}
+
 pub struct InputState {
     pub right_mouse_down: bool,
     pub right_dragged: bool,
@@ -38,6 +56,12 @@ pub struct InputState {
     pub last_right_press: Option<(std::time::Instant, (f64, f64))>,
     pub last_mouse_pos: Option<(f64, f64)>,
     pub mouse_position: (f64, f64),
+    /// The controller moved the cursor last, not a mouse or a finger
+    pub cursor_by_pad: bool,
+    /// The controller was used since a mouse or a finger moved the cursor
+    pad_since: bool,
+    /// The last frame's
+    pad_before: PadUse,
     pub walk_packet_cooldown: f32,
     pub walk_server_acked: bool,
     pub alt_pressed: bool,
@@ -58,6 +82,9 @@ impl InputState {
             last_right_press: None,
             last_mouse_pos: None,
             mouse_position: NOWHERE,
+            cursor_by_pad: false,
+            pad_since: false,
+            pad_before: PadUse::default(),
             walk_packet_cooldown: 0.0,
             walk_server_acked: true,
             alt_pressed: false,
@@ -72,6 +99,34 @@ impl InputState {
     /// and it is not drawn in the corner then
     pub fn cursor(&self) -> Option<(f64, f64)> {
         (self.mouse_position != NOWHERE).then_some(self.mouse_position)
+    }
+
+    /// A mouse, a finger or (`cursor_by_pad`, set after) the controller moved the cursor
+    pub fn move_cursor(&mut self, to: (f64, f64)) {
+        self.mouse_position = to;
+        (self.cursor_by_pad, self.pad_since) = (false, false);
+    }
+
+    /// Once per frame: puts the cursor away when the controller has no use for it, and says so. One a mouse or a
+    /// finger left goes as soon as the controller is used; the controller's own once the player walks on, the
+    /// window it was for closes, or one comes that shows its pick itself
+    pub fn cursor_rests(&mut self, pad: PadUse) -> bool {
+        let before = std::mem::replace(&mut self.pad_before, pad);
+        self.pad_since |= pad.used;
+        if pad.holds || self.cursor().is_none() {
+            return false;
+        }
+        let rests = if self.cursor_by_pad {
+            let opened_map = pad.map && !before.map;
+            let left_window = before.window && !pad.window;
+            pad.menu || pad.picks || opened_map || left_window || (pad.walks && !pad.window)
+        } else {
+            self.pad_since
+        };
+        if rests {
+            self.mouse_position = NOWHERE;
+        }
+        rests
     }
 
     /// Where a stick takes the cursor from: the middle of the `w` by `h` screen, the player, the first time
@@ -241,6 +296,72 @@ mod tests {
         input.mouse_position = (0.0, 0.0);
         assert_eq!(input.cursor(), Some((0.0, 0.0)));
         assert_eq!(input.cursor_or_centre(853.0, 640.0), (0.0, 0.0));
+    }
+
+    /// A finger's place, or the mouse's, is not pointed at while the controller plays; the next move brings it back
+    #[test]
+    fn the_controller_puts_away_the_cursor_a_finger_left() {
+        let idle = PadUse::default();
+        let used = PadUse { used: true, ..idle };
+        let mut input = InputState::new();
+        input.move_cursor((400.0, 600.0));
+        assert!(!input.cursor_rests(idle), "nobody took over");
+        // a finger still down keeps it, and it goes once that lifts
+        assert!(!input.cursor_rests(PadUse {
+            holds: true,
+            ..used
+        }));
+        assert!(input.cursor_rests(idle));
+        assert_eq!(input.cursor(), None);
+        assert_eq!(input.cursor_or_centre(853.0, 640.0), (426.5, 320.0));
+        input.move_cursor((10.0, 20.0));
+        assert!(!input.cursor_rests(idle));
+        assert_eq!(input.cursor(), Some((10.0, 20.0)));
+    }
+
+    /// The right stick's cursor, and the D-pad's in a window, stay to be clicked with, and go when they are done with
+    #[test]
+    fn the_controllers_own_cursor_stays_while_it_is_of_use() {
+        let used = PadUse {
+            used: true,
+            ..PadUse::default()
+        };
+        let window = PadUse {
+            window: true,
+            ..used
+        };
+        let rests = |frames: &[PadUse]| {
+            let mut input = InputState::new();
+            input.move_cursor((400.0, 300.0));
+            input.cursor_by_pad = true;
+            frames.iter().map(|&f| input.cursor_rests(f)).last()
+        };
+        let walks = PadUse {
+            walks: true,
+            ..used
+        };
+        assert_eq!(rests(&[used, used]), Some(false));
+        assert_eq!(rests(&[walks]), Some(true));
+        assert_eq!(rests(&[window, window]), Some(false));
+        assert_eq!(rests(&[window, used]), Some(true), "its window closed");
+        assert_eq!(rests(&[PadUse { menu: true, ..used }]), Some(true));
+        assert_eq!(
+            rests(&[PadUse {
+                picks: true,
+                ..used
+            }]),
+            Some(true)
+        );
+        let map = PadUse {
+            map: true,
+            ..window
+        };
+        assert_eq!(rests(&[window, map]), Some(true), "it starts from the map");
+        let mut input = InputState::new();
+        assert!(!input.cursor_rests(map));
+        input.move_cursor((400.0, 300.0));
+        input.cursor_by_pad = true;
+        assert!(!input.cursor_rests(map), "the D-pad's place on the map");
     }
 
     const GAT_DIM: i32 = 24;

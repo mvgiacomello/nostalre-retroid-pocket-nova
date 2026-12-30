@@ -417,7 +417,7 @@ impl App {
     pub(crate) fn handle_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {
         let dpi = self.renderer.as_ref().map_or(1.0, |r| r.dpi_scale) as f64;
         let logical_pos = (position.x / dpi, position.y / dpi);
-        self.input.mouse_position = logical_pos;
+        self.input.move_cursor(logical_pos);
         if self.game.session.app_state == AppState::InGame && self.input.right_mouse_down {
             if let Some((lx, ly)) = self.input.last_mouse_pos {
                 let dx = (logical_pos.0 - lx) as f32;
