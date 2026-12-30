@@ -218,9 +218,7 @@ impl Party {
         }
         if let Some(t) = &self.typing {
             let (help, verb) = match &t.field {
-                Field::Whisper(name) => {
-                    (format!("Whisper to {name}: type it, Enter sends."), "send")
-                }
+                Field::Whisper(name) => (format!("Whisper to {name}: type your message."), "send"),
                 Field::Invite => ("The name of the player to invite.".into(), "invite"),
                 Field::PartyName => ("The party's name.".into(), "keep"),
             };
@@ -637,7 +635,7 @@ impl Party {
         };
         let rect = Rect::new(area.x, y, area.w, ROW_H);
         let resp = ui.interact(WidgetId(ACTION_BASE_ID), rect);
-        field(ui, rect, input, "", "Enter to type a name");
+        field(ui, rect, input, "", "No name yet");
         if resp.clicked() && input.is_none() && !self.asking() {
             self.typing = Some(Typing::new(Field::Invite, NAME_MAX, ""));
             self.note = None;

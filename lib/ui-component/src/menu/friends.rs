@@ -126,7 +126,7 @@ impl Friends {
         let enter = |verb| Hint::tap("Enter", verb, Key::Enter);
         if let Some(t) = &self.typing {
             let (help, verb) = match &t.whisper_to {
-                Some(name) => (format!("Whisper to {name}: type it, Enter sends."), "send"),
+                Some(name) => (format!("Whisper to {name}: type your message."), "send"),
                 None => ("The name of the player to ask.".to_string(), "ask"),
             };
             // "Sent to …" stays until the next message is begun
@@ -332,7 +332,7 @@ impl Friends {
         let rect = Rect::new(area.x, y + SECTION_GAP, area.w, ROW_H);
         let resp = ui.interact(WidgetId(ACTION_BASE_ID), rect);
         let input = self.typing.as_ref().map(|t| &t.input);
-        field(ui, rect, input, "", "Enter to type a name");
+        field(ui, rect, input, "", "No name yet");
         resp.clicked()
     }
 }
