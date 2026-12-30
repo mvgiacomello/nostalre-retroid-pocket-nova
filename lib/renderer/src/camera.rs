@@ -1,4 +1,5 @@
 use crate::camera_arm::{Arm, Surroundings, Wanted, out_of_ground};
+use crate::relief::Hidden;
 use crate::third_person;
 
 pub struct Camera {
@@ -26,6 +27,8 @@ pub struct Camera {
     arm: Option<Arm>,
     /// How far the black round a room is taken away from in front of the player, 0 to 1
     uncovered: f32,
+    /// Only right round the player: a painted wall's black top
+    uncovers_top: bool,
     /// Time not stepped yet, when frames come faster than the steps
     pending: f32,
 }
@@ -50,6 +53,7 @@ impl Default for Camera {
             third_person: false,
             arm: None,
             uncovered: 0.0,
+            uncovers_top: false,
             pending: 0.0,
         }
     }
@@ -577,10 +581,12 @@ impl Camera {
         self.dest_target
     }
 
-    /// `hidden`: black is between the player and the eye. It goes, and comes back, in a moment
-    pub fn uncover(&mut self, hidden: bool, seconds: f32) {
+    /// The black between the player and the eye goes, and comes back, in a moment. The classic view keeps a painted wall
+    /// that hides the player, as it always did
+    pub(crate) fn uncover(&mut self, hidden: Hidden, seconds: f32) {
         let step = seconds / UNCOVER_TIME;
-        self.uncovered = if hidden && self.third_person {
+        self.uncovered = if hidden > Hidden::ByWall || self.third_person && hidden != Hidden::No {
+            self.uncovers_top = hidden == Hidden::ByTop;
             (self.uncovered + step).min(1.0)
         } else {
             (self.uncovered - step).max(0.0)
@@ -759,16 +765,16 @@ pub struct CutAway {
 impl CutAway {
     fn from_camera(camera: &Camera) -> Self {
         let [x, y, z] = camera.player().to_array();
-        let rest = if camera.third_person { 1.0 } else { 0.0 };
+        // in third person wider than the picture at the player, a room is seen whole; the classic view keeps its look
+        // but round the player
+        let (rest, [half_width, half_height]) = match camera.uncovers_top {
+            _ if camera.third_person => (1.0, [camera.distance, camera.distance * 0.75]),
+            false => (0.0, [45.0, 36.0]),
+            true => (0.0, [12.0, 14.0]),
+        };
         Self {
             feet: [x, y, z, 0.0],
-            // wider than the picture at the player: a room is seen whole
-            black: [
-                camera.distance,
-                camera.distance * 0.75,
-                camera.uncovered,
-                0.0,
-            ],
+            black: [half_width, half_height, camera.uncovered, 0.0],
             rest: [10.0, 12.0, rest, 0.0],
         }
     }
@@ -1418,19 +1424,32 @@ mod tests {
     }
 
     #[test]
-    fn only_the_third_person_view_is_cut_free() {
+    fn the_player_is_cut_free_the_classic_view_only_of_black() {
         let mut camera = Camera::default();
         camera.set_target(3.0, -4.0, 5.0);
         let cut = CameraUniform::from_camera(&camera).cut;
         assert_eq!((cut.black[2], cut.rest[2]), (0.0, 0.0));
+        // what hides the player there: a painted wall stays, its black top goes close by, plain black wide
+        let mut uncovered = |hidden| {
+            camera.uncover(Hidden::No, UNCOVER_TIME);
+            camera.uncover(hidden, UNCOVER_TIME);
+            let cut = CameraUniform::from_camera(&camera).cut;
+            assert_eq!(cut.rest[2], 0.0);
+            (cut.black[2], cut.black[0])
+        };
+        assert_eq!(uncovered(Hidden::ByWall).0, 0.0);
+        let (top, black) = (uncovered(Hidden::ByTop), uncovered(Hidden::ByBlack));
+        assert_eq!((top.0, black.0), (1.0, 1.0));
+        assert!(top.1 < black.1 / 3.0);
+        camera.uncover(Hidden::No, UNCOVER_TIME);
 
         camera.set_view(true, SavedCameraView::third_person());
-        camera.uncover(true, UNCOVER_TIME / 2.0);
+        camera.uncover(Hidden::ByWall, UNCOVER_TIME / 2.0);
         let cut = CameraUniform::from_camera(&camera).cut;
         // round the player, not round the view that follows
         assert_eq!(cut.feet, [3.0, -4.0, 5.0, 0.0]);
         assert_eq!((cut.black[2], cut.rest[2]), (0.5, 1.0));
-        camera.uncover(false, UNCOVER_TIME);
+        camera.uncover(Hidden::No, UNCOVER_TIME);
         assert_eq!(CameraUniform::from_camera(&camera).cut.black[2], 0.0);
     }
 

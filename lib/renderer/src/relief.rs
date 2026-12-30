@@ -15,6 +15,18 @@ use nostalre_formats::map_water::MapWater;
 const BODY: [f32; 3] = [1.0, 7.0, 13.0];
 const LOOK_STEP: f32 = 2.5;
 
+/// What stands between the player and the eye round a room, the later the more it counts
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Hidden {
+    No,
+    /// A painted wall that faces the eye, as a maze has
+    ByWall,
+    /// Black, and nothing else to the eye's side
+    ByBlack,
+    /// The black top of such a wall
+    ByTop,
+}
+
 /// Cells of half a GND cell, the GAT's
 pub(crate) struct Relief {
     size: (i32, i32),
@@ -22,6 +34,8 @@ pub(crate) struct Relief {
     /// Heights at the south west, south east, north west and north east corners
     tops: Vec<[f32; 4]>,
     hollow: Vec<bool>,
+    /// By GND cell: whether its wall to the north and to the east is painted
+    painted: Vec<[bool; 2]>,
 }
 
 impl Relief {
@@ -59,11 +73,23 @@ impl Relief {
                 hollow.push(is_hollow);
             }
         }
+        let is_painted = |surface: i32| {
+            let texture = usize::try_from(surface)
+                .ok()
+                .and_then(|surface| gnd.surfaces.get(surface))
+                .and_then(|surface| usize::try_from(surface.texture_id).ok());
+            texture.is_some_and(|texture| black.get(texture) == Some(&false))
+        };
+        let painted = gnd.cells.iter();
+        let painted = painted
+            .map(|cell| [cell.surface_south, cell.surface_east].map(is_painted))
+            .collect();
         Self {
             size,
             cell: gnd.zoom / 2.0,
             tops,
             hollow,
+            painted,
         }
     }
 
@@ -84,17 +110,55 @@ impl Relief {
     }
 
     /// Whether the black round a room is between the player, by the feet, and the eye
-    pub fn hides(&self, feet: Vec3, eye: Vec3) -> bool {
-        BODY.iter().any(|&up| {
-            let from = feet - Vec3::Y * up;
-            let steps = (from.distance(eye) / LOOK_STEP) as usize;
-            // not the cell stood on
-            (1..steps).any(|n| {
-                let at = from.lerp(eye, n as f32 / steps as f32);
-                self.at(Vec2::new(at.x, at.z))
-                    .is_some_and(|ground| ground.hollow && at.y > ground.top)
-            })
-        })
+    pub fn hides(&self, feet: Vec3, eye: Vec3) -> Hidden {
+        BODY.iter()
+            .map(|&up| self.hides_point(feet - Vec3::Y * up, eye))
+            .max()
+            .unwrap_or(Hidden::No)
+    }
+
+    fn hides_point(&self, from: Vec3, eye: Vec3) -> Hidden {
+        let steps = (from.distance(eye) / LOOK_STEP) as usize;
+        let mut hidden = Hidden::No;
+        // the hollow the look went into: its top, where it was last, and whether it is still under the top
+        let mut inside: Option<(f32, Vec2, bool)> = None;
+        // not the cell stood on
+        for n in 1..steps {
+            let at = from.lerp(eye, n as f32 / steps as f32);
+            let over = Vec2::new(at.x, at.z);
+            let ground = self.at(over);
+            if let Some((top, last, under)) = inside {
+                let goes_on = ground.is_some_and(|ground| ground.hollow && ground.top <= top);
+                let under = under && at.y > top;
+                if !goes_on && self.wall_between(last, over) {
+                    return if under { Hidden::ByWall } else { Hidden::ByTop };
+                }
+                inside = goes_on.then_some((top, over, under));
+            }
+            if let Some(ground) = ground
+                && ground.hollow
+                && at.y > ground.top
+            {
+                inside = Some((ground.top, over, true));
+                hidden = Hidden::ByBlack;
+            }
+        }
+        hidden
+    }
+
+    /// Whether a painted wall is between two places a step apart
+    fn wall_between(&self, a: Vec2, b: Vec2) -> bool {
+        let cell = |at: Vec2| (at / (self.cell * 2.0)).floor().as_ivec2();
+        let (a, b) = (cell(a), cell(b));
+        let low = a.min(b);
+        let painted = |x: i32, y: i32, side: usize| {
+            let index = y as i64 * i64::from(self.size.0 / 2) + i64::from(x);
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| self.painted.get(index))
+                .is_some_and(|sides| sides[side])
+        };
+        (a.y != b.y && painted(a.x, low.y, 0)) || (a.x != b.x && painted(low.x, b.y, 1))
     }
 }
 
@@ -190,20 +254,41 @@ mod tests {
 
     #[test]
     fn black_and_bare_cells_are_hollow_and_hide_who_is_behind_them() {
-        // a room's floor, then 50 high: black, bare or rock
+        // a room's floor, then 50 high: black, bare or rock, and a floor again
         for (surface, hollow) in [(1, true), (-1, true), (0, false)] {
-            let mut gnd = gnd();
-            gnd.cells[0].height_se = 0.0;
-            gnd.cells[0].height_ne = 0.0;
-            gnd.cells[1].surface_up = surface;
-            let relief = Relief::new(&gnd, None, None, &[false, true]);
-            let top = Ground { top: -50.0, hollow };
-            assert_eq!(relief.at(Vec2::new(15.0, 5.0)), Some(top));
-            let feet = Vec3::new(5.0, 0.0, 5.0);
-            assert_eq!(relief.hides(feet, Vec3::new(19.0, -30.0, 5.0)), hollow);
-            // from over it, and from inside the room
-            assert!(!relief.hides(feet, Vec3::new(19.0, -300.0, 5.0)));
-            assert!(!relief.hides(feet, Vec3::new(1.0, -30.0, 5.0)));
+            // the last wall, toward the eye: black, none or painted
+            for (wall, side, top) in [
+                (1, Hidden::ByBlack, Hidden::ByBlack),
+                (-1, Hidden::ByBlack, Hidden::ByBlack),
+                (0, Hidden::ByWall, Hidden::ByTop),
+            ] {
+                let mut gnd = gnd();
+                gnd.width = 5;
+                gnd.cells[0].height_se = 0.0;
+                gnd.cells[0].height_ne = 0.0;
+                gnd.cells[0].surface_east = 0;
+                gnd.cells[1].surface_up = surface;
+                gnd.cells[1].surface_east = wall;
+                for _ in 2..5 {
+                    gnd.cells.push(GndCell {
+                        surface_east: -1,
+                        ..gnd.cells[0]
+                    });
+                }
+                let relief = Relief::new(&gnd, None, None, &[false, true]);
+                let there = Ground { top: -50.0, hollow };
+                assert_eq!(relief.at(Vec2::new(15.0, 5.0)), Some(there));
+                let feet = Vec3::new(5.0, 0.0, 5.0);
+                let hides = |up: f32| relief.hides(feet, Vec3::new(49.0, -up, 5.0));
+                let when_hollow = |by| if hollow { by } else { Hidden::No };
+                // through its side, through its top, and from over it
+                assert_eq!(hides(30.0), when_hollow(side), "{surface} {wall}");
+                assert_eq!(hides(160.0), when_hollow(top), "{surface} {wall}");
+                assert_eq!(hides(900.0), Hidden::No);
+                // from inside the room
+                let inside = Vec3::new(1.0, -30.0, 5.0);
+                assert_eq!(relief.hides(feet, inside), Hidden::No);
+            }
         }
     }
 

@@ -212,5 +212,6 @@ impl App {
                     && coords.is_valid_cell(cell_x as i32, cell_y as i32);
                 on_map.then(|| gat.get_height(cell_x, cell_y))
             });
+        renderer.keep_camera_clear(delta);
     }
 }
