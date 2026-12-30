@@ -662,6 +662,16 @@ fn a_finger_drags_the_storages_lists() {
     ));
 }
 
+/// The inventory window that came with the storage is not left behind when B closes it
+#[test]
+fn leaving_the_storage_leaves_no_inventory_window() {
+    let mut stage = Stage::nova();
+    stage.character.open_storage(1, 600);
+    let mut win = StorageWindow::new();
+    win.on_escape(&mut BuildCtx::test(&mut stage.character, &stage.data));
+    assert!(!stage.character.storage.is_open() && !stage.character.inventory.is_open());
+}
+
 /// The original HUD keeps kRO's windows: none of the panel's widgets, and its keys stay the game's
 #[test]
 fn the_classic_hud_keeps_its_windows() {

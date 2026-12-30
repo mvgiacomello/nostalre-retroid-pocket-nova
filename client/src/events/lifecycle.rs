@@ -24,7 +24,7 @@ impl App {
                 self.sound.stop_all_sfx();
                 self.game.world.clear_map_scoped();
                 self.game.combat.damage_numbers.clear();
-                self.game.character.storage.clear();
+                self.game.character.close_storage();
                 // the server forgets an open refine window on any warp (`pc_setpos`)
                 self.game.character.refine.close();
                 // and its stylist state (`pc_setpos`)

@@ -90,6 +90,8 @@ pub struct Character {
     pub inventory: InventoryData,
     pub cart: CartData,
     pub storage: StorageData,
+    /// The inventory window came up with the storage, and goes with it
+    storage_opened_inventory: bool,
     pub trade: TradeData,
     pub refine: crate::refine::RefineSession,
     pub stylist: crate::stylist::StylistSession,
@@ -174,6 +176,7 @@ impl Character {
             inventory: InventoryData::new(),
             cart: CartData::new(),
             storage: StorageData::new(),
+            storage_opened_inventory: false,
             trade: TradeData::new(),
             refine: Default::default(),
             stylist: Default::default(),
@@ -297,6 +300,21 @@ impl Character {
     /// Moves the acked add request off the inventory and onto my side of the deal.
     /// The server never reports the deduction: it deletes silently on commit and
     /// re-sends a pickup for every staged item on cancel.
+    /// The storage with the items the server listed for it, and the inventory beside it
+    pub fn open_storage(&mut self, count: i16, max: i16) {
+        self.storage.open_with_pending(count, max);
+        self.storage_opened_inventory = !self.inventory.is_open();
+        self.inventory.open();
+    }
+
+    /// The storage closes, and with it the inventory unless that was open before
+    pub fn close_storage(&mut self) {
+        self.storage.clear();
+        if std::mem::take(&mut self.storage_opened_inventory) {
+            self.inventory.close();
+        }
+    }
+
     pub fn commit_trade_add(&mut self) {
         let Some((index, count)) = self.trade.take_pending_add() else {
             return;
@@ -605,6 +623,24 @@ mod tests {
         assert_eq!(job_class_name(4252), "Dragon Knight");
         assert_eq!(job_class_name(4308), "Spirit Handler");
         assert_eq!(job_class_name(9999), "Adventurer");
+    }
+
+    #[test]
+    fn the_storage_takes_the_inventory_it_opened_away_with_it() {
+        let mut char = Character::new();
+        for before in [false, true] {
+            if before {
+                char.inventory.open();
+            }
+            char.open_storage(1, 600);
+            assert!(char.inventory.is_open());
+            char.close_storage();
+            assert_eq!(char.inventory.is_open(), before);
+            assert!(!char.storage.is_open());
+        }
+        // the server's word that it is closed comes after the player closed it
+        char.close_storage();
+        assert!(char.inventory.is_open());
     }
 
     #[test]

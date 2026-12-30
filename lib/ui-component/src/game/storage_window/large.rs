@@ -172,7 +172,7 @@ impl StorageWindow {
             Some(1) if has_cart => self.swap_own(),
             Some(_) => {
                 events.push(GameEvent::RequestCloseStorage);
-                character.storage.clear();
+                character.close_storage();
                 return events;
             }
         }

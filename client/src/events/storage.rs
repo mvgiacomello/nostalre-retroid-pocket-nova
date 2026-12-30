@@ -32,8 +32,7 @@ impl App {
         if self.game.character.storage.is_open() {
             self.game.character.storage.set_counts(cur, max);
         } else {
-            self.game.character.storage.open_with_pending(cur, max);
-            self.game.character.inventory.open();
+            self.game.character.open_storage(cur, max);
         }
     }
 
@@ -98,7 +97,7 @@ impl App {
     }
 
     pub(super) fn handle_storage_closed(&mut self) {
-        self.game.character.storage.clear();
+        self.game.character.close_storage();
         self.windows.storage_password_window.close();
     }
 

@@ -231,7 +231,7 @@ impl InGameWindow for StorageWindow {
             self.qty_dialog = None;
             return Vec::new();
         }
-        ctx.character.storage.clear();
+        ctx.character.close_storage();
         vec![GameEvent::RequestCloseStorage]
     }
 
@@ -523,7 +523,7 @@ impl InGameWindow for StorageWindow {
 
         if close.clicked() {
             events.push(GameEvent::RequestCloseStorage);
-            character.storage.clear();
+            character.close_storage();
         }
 
         ui.has_grf_textures = prev_grf;
