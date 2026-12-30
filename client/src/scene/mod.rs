@@ -1049,6 +1049,17 @@ impl App {
             None => all_ui_calls.extend(account_calls),
         }
         insert_window_sprites(&mut all_ui_calls, overlay_len, window_sprites);
+        // the whole UI goes up while the on-screen keyboard would cover the field typed into, the sprites in its windows
+        // with it
+        let lift = self.ui_context.as_ref().map_or(0.0, |ctx| ctx.lift());
+        if lift > 0.0 {
+            let calls = all_ui_calls[overlay_len..].iter_mut();
+            for call in calls.chain(&mut tooltip_draw_calls) {
+                for v in call.vertices.iter_mut() {
+                    v.position[1] -= lift;
+                }
+            }
+        }
         all_ui_calls.extend(skill_level_calls);
         all_ui_calls.extend(roulette_calls);
         // the loading screen over every window, and no cursor over it while the player can't act; none either

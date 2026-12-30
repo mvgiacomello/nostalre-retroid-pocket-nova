@@ -43,6 +43,11 @@ impl SoftKeyboard {
         self.shown
     }
 
+    /// How much of the screen's bottom it covers now, in pixels: nothing once the player put it away
+    pub(crate) fn covered_px(&self) -> f32 {
+        if self.shown { keyboard_height() } else { 0.0 }
+    }
+
     /// After the UI is built: `typing`, a text field read the keys; `tapped`, the player tapped it (the keyboard
     /// comes back if they put it away)
     pub(crate) fn frame(&mut self, typing: bool, tapped: bool) {
@@ -61,6 +66,52 @@ impl SoftKeyboard {
         self.shown = typing;
         Some(change)
     }
+}
+
+/// Runs `call` on the running activity (GameActivity.kt), from the client's own thread
+#[cfg(target_os = "android")]
+pub(crate) fn with_activity<T>(
+    app: &AndroidApp,
+    call: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JObject) -> jni::errors::Result<T>,
+) -> jni::errors::Result<T> {
+    // SAFETY: both pointers are the running app's and outlive it; the activity is a global reference, which JObject
+    // does not delete
+    let (vm, activity) = unsafe {
+        (
+            jni::JavaVM::from_raw(app.vm_as_ptr().cast())?,
+            jni::objects::JObject::from_raw(app.activity_as_ptr().cast()),
+        )
+    };
+    let mut env = vm.attach_current_thread_permanently()?;
+    let told = call(&mut env, &activity);
+    if told.is_err() {
+        // left pending, it would end the app at the next call into Java
+        env.exception_clear()?;
+    }
+    told
+}
+
+/// As the activity last heard it from its window's insets
+#[cfg(target_os = "android")]
+fn keyboard_height() -> f32 {
+    let height = android_app().map(|app| {
+        with_activity(app, |env, activity| {
+            env.call_method(activity, "keyboardHeight", "()I", &[])?.i()
+        })
+    });
+    match height {
+        Some(Ok(px)) => px as f32,
+        Some(Err(e)) => {
+            tracing::debug!("cannot ask Android for the keyboard's height: {e}");
+            0.0
+        }
+        None => 0.0,
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn keyboard_height() -> f32 {
+    0.0
 }
 
 #[cfg(target_os = "android")]

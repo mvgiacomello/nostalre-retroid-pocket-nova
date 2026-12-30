@@ -1090,6 +1090,30 @@ mod tests {
     }
 
     #[test]
+    fn a_name_typed_in_the_menu_shows_over_the_on_screen_keyboard() {
+        let party = knights();
+        let mut menu = Menu::default();
+        menu.toggle_for(HotkeyAction::ToggleParty);
+        party_frame(&mut menu, Some(&party), 1, down);
+        party_frame(&mut menu, Some(&party), 1, down);
+        party_frame(&mut menu, Some(&party), 1, enter);
+        assert!(menu.is_editing_text());
+        let mut character = Character::new();
+        let data = DataTable::new();
+        let mut ctx = BuildCtx::test(&mut character, &data);
+        (ctx.party, ctx.local_aid) = (Some(&party), 1);
+        let mut state = StateCache::new();
+        for (keyboard_h, goes_up) in [(0.0, false), (600.0, true)] {
+            let mut ui_ctx = UiContext::new(1280.0, 720.0);
+            ui_ctx.keyboard_h = keyboard_h;
+            let mut ui = test_frame(&mut ui_ctx, &mut state);
+            menu.build(&mut ui, &mut ctx);
+            assert!(ui.finish().typing);
+            assert_eq!(ui_ctx.lift() > 0.0, goes_up);
+        }
+    }
+
+    #[test]
     fn out_of_a_party_the_form_makes_one() {
         let mut menu = Menu::default();
         menu.toggle_for(HotkeyAction::ToggleParty);

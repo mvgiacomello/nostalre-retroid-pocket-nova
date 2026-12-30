@@ -165,21 +165,10 @@ fn tell_activity(
     app: &winit::platform::android::activity::AndroidApp,
     on: bool,
 ) -> jni::errors::Result<()> {
-    // SAFETY: both pointers are the running app's and outlive it; the activity is a global reference, which JObject
-    // does not delete
-    let (vm, activity) = unsafe {
-        (
-            jni::JavaVM::from_raw(app.vm_as_ptr().cast())?,
-            jni::objects::JObject::from_raw(app.activity_as_ptr().cast()),
-        )
-    };
-    let mut env = vm.attach_current_thread_permanently()?;
-    let told = env.call_method(&activity, "keepScreenOn", "(Z)V", &[on.into()]);
-    if told.is_err() {
-        // left pending, it would end the app at the next call into Java
-        env.exception_clear()?;
-    }
-    told.map(|_| ())
+    crate::input::soft_keyboard::with_activity(app, |env, activity| {
+        env.call_method(activity, "keepScreenOn", "(Z)V", &[on.into()])
+            .map(|_| ())
+    })
 }
 
 #[cfg(not(target_os = "android"))]

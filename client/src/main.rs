@@ -1149,7 +1149,13 @@ impl ApplicationHandler for App {
                         typing_tapped,
                     },
                     ui_events,
-                ) = self.build_ui(elapsed);
+                ) = {
+                    let covered = self.soft_keyboard.covered_px();
+                    if let Some(ui) = &mut self.ui_context {
+                        ui.keyboard_h = covered / ui.dpi_scale;
+                    }
+                    self.build_ui(elapsed)
+                };
                 self.soft_keyboard.frame(typing, typing_tapped);
                 self.input.ui_hovered = ui_any_hovered;
                 let menu_art = self.windows.menu.take_wanted_textures();

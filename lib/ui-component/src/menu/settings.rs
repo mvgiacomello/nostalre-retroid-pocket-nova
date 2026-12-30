@@ -1770,6 +1770,7 @@ impl Settings {
             let max_w = (rect.x + rect.w - 8.0 - tx).max(0.0);
             match self.editing.as_ref().filter(|_| i == self.picked) {
                 Some(input) => {
+                    ui.typing_at(rect);
                     let text = input.display_text();
                     style::text(ui, tx, baseline, &text, style::TEXT);
                     let before = &text[..input.display_cursor_offset().min(text.len())];

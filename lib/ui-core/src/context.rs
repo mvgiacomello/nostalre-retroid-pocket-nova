@@ -51,6 +51,9 @@ impl Default for PadCaps {
     }
 }
 
+/// Between a text field and the on-screen keyboard under it
+const KEYBOARD_GAP: f32 = 6.0;
+
 pub struct UiContext {
     pub screen_width: f32,
     pub screen_height: f32,
@@ -120,6 +123,11 @@ pub struct UiContext {
     pub scroll_areas: Vec<Rect>,
     /// How far a finger dragged the list under the cursor up, in UI units, and the list has not moved yet
     pub drag_scroll: f32,
+    /// The part of the screen's bottom the on-screen keyboard covers, in UI units
+    pub keyboard_h: f32,
+    /// How far the UI is drawn up so that the field being typed into stands clear of that keyboard. The pointer and the
+    /// fingers are where they point in the UI, the lift included
+    lift: f32,
 }
 
 impl UiContext {
@@ -176,6 +184,35 @@ impl UiContext {
             spots: Vec::new(),
             scroll_areas: Vec::new(),
             drag_scroll: 0.0,
+            keyboard_h: 0.0,
+            lift: 0.0,
+        }
+    }
+
+    pub fn lift(&self) -> f32 {
+        self.lift
+    }
+
+    /// What is typed is to end above this
+    pub fn typing_bottom(&self) -> f32 {
+        if self.keyboard_h > 0.0 {
+            self.screen_height - self.keyboard_h - KEYBOARD_GAP
+        } else {
+            self.screen_height
+        }
+    }
+
+    /// Lifts the UI for `field`, where the player types; without one it stands as ever
+    pub(crate) fn lift_for(&mut self, field: Option<Rect>) {
+        let lift = field.map_or(0.0, |f| {
+            // never the field's own top off the screen
+            let most = self.keyboard_h.min(f.y).max(0.0);
+            (f.y + f.h - self.typing_bottom()).clamp(0.0, most)
+        });
+        let by = lift - std::mem::replace(&mut self.lift, lift);
+        self.mouse_y += by;
+        for finger in &mut self.fingers {
+            finger.y += by;
         }
     }
 
@@ -183,7 +220,7 @@ impl UiContext {
     pub fn handle_touch(&mut self, touch: &Touch) -> (f32, f32) {
         let (x, y) = (
             touch.location.x as f32 / self.dpi_scale,
-            touch.location.y as f32 / self.dpi_scale,
+            touch.location.y as f32 / self.dpi_scale + self.lift,
         );
         let landed = Finger {
             id: touch.id,
@@ -294,7 +331,7 @@ impl UiContext {
         match event {
             WindowEvent::CursorMoved { position, .. } => {
                 self.mouse_x = position.x as f32 / self.dpi_scale;
-                self.mouse_y = position.y as f32 / self.dpi_scale;
+                self.mouse_y = position.y as f32 / self.dpi_scale + self.lift;
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if *button == MouseButton::Left {

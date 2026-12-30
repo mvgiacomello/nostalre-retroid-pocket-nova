@@ -286,6 +286,36 @@ fn an_amount_needs_no_keyboard() {
     assert!(shot.typing);
 }
 
+/// The Nova's keyboard leaves the top 247 of 640
+#[test]
+fn what_is_typed_in_a_dialog_shows_over_the_on_screen_keyboard() {
+    let clear = |s: &Stage, field: Rect| {
+        let (top, end) = (field.y - s.ctx.lift(), 640.0 - s.ctx.keyboard_h);
+        assert!(top >= 0.0 && top + field.h <= end, "{field:?}");
+    };
+    let mut stage = Stage::nova();
+    stage.ctx.keyboard_h = 393.0;
+    let mut dialog = amount();
+    let show = |s: &mut Stage, d: &mut InputDialog| s.frame(|ui, _, _| d.build(ui));
+    let (_, shot) = show(&mut stage, &mut dialog);
+    let number = shot.widget(WidgetId(3808)).unwrap();
+    show(&mut stage, &mut dialog);
+    let (_, shot) = stage.tap(number, |s| show(s, &mut dialog));
+    assert!(shot.typing);
+    clear(&stage, number);
+
+    // a script's question, under what the NPC says
+    let mut stage = Stage::nova();
+    stage.ctx.keyboard_h = 393.0;
+    let mut dialog = NpcDialog::new();
+    dialog.dialog.open_text(NPC, TALK);
+    dialog.dialog.wait_for_string_input(NPC);
+    stage.talk(&mut dialog);
+    let (_, shot) = stage.talk(&mut dialog);
+    assert!(shot.typing);
+    clear(&stage, shot.widget(WidgetId(603)).unwrap());
+}
+
 fn goods(names: &[&str]) -> Vec<ShopBuyItem> {
     let line = |(i, name): (usize, &&str)| ShopBuyItem {
         item: item(i, name),

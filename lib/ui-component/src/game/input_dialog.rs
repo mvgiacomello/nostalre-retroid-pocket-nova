@@ -439,6 +439,7 @@ impl InputDialog {
         self.editing |= resp.clicked();
         if self.editing {
             ui.typing(resp.clicked());
+            ui.typing_at(field);
         }
         ui.own_keys(id);
         self.input.process_keys(ui.ctx);

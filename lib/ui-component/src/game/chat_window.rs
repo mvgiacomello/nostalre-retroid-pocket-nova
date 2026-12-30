@@ -33,6 +33,8 @@ const MIN_CHAT_W: f32 = 550.0;
 const MAX_CHAT_W: f32 = 2000.0;
 const MIN_MSG_AREA_H: f32 = 0.0;
 const INPUT_H: f32 = 22.0;
+/// Less than this left over the on-screen keyboard (three lines): the chat goes up instead
+const TYPING_MSG_H: f32 = 48.0;
 const PADDING: f32 = 4.0;
 const LINE_H: f32 = 14.0;
 const DRAG_HANDLE_VISUAL: f32 = 3.0;
@@ -110,6 +112,19 @@ impl SendChannel {
 /// top padding so the bottom line is never clipped by the input row drawn over it.
 fn visible_line_count(h: f32) -> usize {
     ((h - PADDING) / LINE_H).max(0.0) as usize
+}
+
+/// The chat's top and the height of its lines, with its input row's top no lower than `lowest`
+fn above_keyboard(y: f32, msg_h: f32, lowest: f32) -> (f32, f32) {
+    let room = lowest - y;
+    if msg_h <= room {
+        (y, msg_h)
+    } else if room >= TYPING_MSG_H {
+        (y, room)
+    } else {
+        let msg_h = msg_h.min(lowest).max(0.0);
+        (lowest - msg_h, msg_h)
+    }
 }
 
 fn route_message(message: String, send_channel: SendChannel) -> String {
@@ -889,6 +904,18 @@ impl InGameWindow for ChatWindow {
 
         let tex_scale = chat_w / TEX_NATIVE_W;
 
+        // while a line is typed over the on-screen keyboard: fewer lines above it, or if that leaves too few the
+        // whole chat further up. Where it stands and how large it is come back with the keyboard gone
+        let chat_y = ui
+            .state
+            .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
+            .pos_y;
+        let (chat_y, msg_area_h) = if self.active {
+            above_keyboard(chat_y, msg_area_h, ui.ctx.typing_bottom() - input_h)
+        } else {
+            (chat_y, msg_area_h)
+        };
+
         let show_messages = size_index >= 2 && msg_area_h > 0.0;
         let total_h = if show_messages {
             msg_area_h + input_h
@@ -899,10 +926,6 @@ impl InGameWindow for ChatWindow {
             .state
             .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
             .pos_x;
-        let chat_y = ui
-            .state
-            .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
-            .pos_y;
 
         self.bounding_rect = Some(Rect::new(chat_x, chat_y, chat_w, total_h));
 
@@ -2293,6 +2316,46 @@ mod tests {
                 .dragging,
             "the tap does not grab the window"
         );
+    }
+
+    /// The lines give way first, so that what the HUD has over the chat stays clear; low on the screen it goes up
+    #[test]
+    fn the_line_typed_into_stands_over_the_on_screen_keyboard() {
+        let mut character = Character::new();
+        let data = DataTable::new();
+        for (y, keeps_its_top) in [(85.0, true), (500.0, false)] {
+            let mut chat = ChatWindow::new();
+            chat.frameless = true;
+            let mut state = StateCache::new();
+            // the first frame puts the chat where it starts
+            chat.build(
+                &mut test_frame(&mut UiContext::new(853.0, 640.0), &mut state),
+                &mut BuildCtx::test(&mut character, &data),
+            );
+            let st = state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
+            (st.pos_y, st.msg_area_h) = (y, SIZE_CYCLE[3]);
+            let mut frame = |chat: &mut ChatWindow, keyboard_h: f32| {
+                let mut ctx = UiContext::new(853.0, 640.0);
+                ctx.keyboard_h = keyboard_h;
+                let mut ui = test_frame(&mut ctx, &mut state);
+                chat.build(&mut ui, &mut BuildCtx::test(&mut character, &data));
+                assert_eq!(ui.finish().typing, chat.is_active());
+                assert_eq!(ctx.lift(), 0.0, "the chat alone makes room");
+                chat.bounds().unwrap()
+            };
+            let before = frame(&mut chat, 0.0);
+            chat.open();
+            // 960 pixels high, the keyboard from 370 on
+            let typing = frame(&mut chat, 393.0);
+            assert!(
+                typing.y >= 0.0 && typing.y + typing.h <= 247.0,
+                "{typing:?}"
+            );
+            assert_eq!(typing.y == before.y, keeps_its_top);
+            chat.cancel_input();
+            let after = frame(&mut chat, 0.0);
+            assert_eq!((after.y, after.h), (before.y, before.h));
+        }
     }
 
     #[test]

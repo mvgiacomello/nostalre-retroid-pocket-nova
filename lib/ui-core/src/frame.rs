@@ -40,6 +40,7 @@ pub struct UiFrame<'a> {
     keyboard_owner: Option<WidgetId>,
     typing: bool,
     typing_tapped: bool,
+    typing_at: Option<Rect>,
     /// Every widget that asked for the pointer and what was drawn before it, for the layout checks
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) widgets: Vec<(WidgetId, Rect, usize)>,
@@ -344,6 +345,7 @@ impl<'a> UiFrame<'a> {
             keyboard_owner,
             typing: false,
             typing_tapped: false,
+            typing_at: None,
             #[cfg(any(test, feature = "test-support"))]
             widgets: Vec::new(),
         }
@@ -891,6 +893,7 @@ impl<'a> UiFrame<'a> {
 
         if response.has_focus {
             self.typing(response.clicked);
+            self.typing_at(rect);
             state.process_keys(self.ctx);
             self.own_keys(id);
         }
@@ -1121,6 +1124,7 @@ impl<'a> UiFrame<'a> {
     }
 
     pub fn finish(self) -> UiOutput {
+        self.ctx.lift_for(self.typing_at.filter(|_| self.typing));
         UiOutput {
             draw_calls: self.draw_calls,
             tooltip_draw_calls: self.tooltip_draw_calls,
@@ -1135,6 +1139,11 @@ impl<'a> UiFrame<'a> {
     pub fn typing(&mut self, tapped: bool) {
         self.typing = true;
         self.typing_tapped |= tapped;
+    }
+
+    /// Where that field is drawn: the UI goes up if the on-screen keyboard would cover it (`UiContext::lift`)
+    pub fn typing_at(&mut self, field: Rect) {
+        self.typing_at = Some(field);
     }
 
     /// `id` reads the keys itself this frame, without a text field: other windows leave them alone, and no
@@ -1390,6 +1399,46 @@ mod tests {
     use crate::context::UiContext;
     use crate::state::StateCache;
     use crate::test_support::{TestFrame, test_frame};
+
+    /// The field typed into stands clear of the on-screen keyboard, and a finger still finds it there
+    #[test]
+    fn the_ui_goes_up_for_a_field_under_the_on_screen_keyboard() {
+        const FIELD: WidgetId = WidgetId(1);
+        let mut state = StateCache::new();
+        let mut ctx = UiContext::new(853.0, 640.0);
+        let mut text = TextInput::new(24, false);
+        let mut frame = |ctx: &mut UiContext, y: f32| {
+            let mut ui = TestFrame::new().focus(FIELD).build(ctx, &mut state);
+            let rect = Rect::new(100.0, y, 200.0, 24.0);
+            let hovered = ui.text_input(FIELD, rect, &mut text, TextInputBg::Default);
+            ui.finish();
+            hovered.hovered()
+        };
+        frame(&mut ctx, 500.0);
+        assert_eq!(ctx.lift(), 0.0, "no keyboard");
+        ctx.keyboard_h = 300.0;
+        frame(&mut ctx, 200.0);
+        assert_eq!(ctx.lift(), 0.0, "it covers something else");
+
+        ctx.mouse_x = 150.0;
+        ctx.mouse_y = 512.0;
+        frame(&mut ctx, 500.0);
+        let on_screen = 500.0 - ctx.lift();
+        assert!(ctx.lift() > 0.0 && on_screen + 24.0 <= 340.0);
+        // the pointer has not moved, the field has: no longer under it
+        assert!(!frame(&mut ctx, 500.0));
+        let position = winit::dpi::PhysicalPosition::new(150.0, f64::from(on_screen) + 12.0);
+        ctx.handle_event(&winit::event::WindowEvent::CursorMoved {
+            device_id: winit::event::DeviceId::dummy(),
+            position,
+        });
+        assert!(frame(&mut ctx, 500.0));
+
+        // the keyboard gone, all is where it was
+        ctx.keyboard_h = 0.0;
+        frame(&mut ctx, 500.0);
+        assert_eq!((ctx.lift(), ctx.mouse_y), (0.0, on_screen + 12.0));
+    }
 
     #[test]
     fn only_the_first_caller_gets_escape() {

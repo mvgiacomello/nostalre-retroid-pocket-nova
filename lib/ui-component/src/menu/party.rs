@@ -937,6 +937,7 @@ fn field(ui: &mut UiFrame, rect: Rect, input: Option<&TextInput>, shown: &str, p
         style::text(ui, rect.x, baseline, &text, color);
         return;
     };
+    ui.typing_at(rect);
     let text = input.display_text();
     style::text(ui, rect.x, baseline, &text, style::TEXT);
     let before = &text[..input.display_cursor_offset().min(text.len())];

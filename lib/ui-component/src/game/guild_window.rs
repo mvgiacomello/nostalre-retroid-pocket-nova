@@ -1344,6 +1344,7 @@ impl GuildWindow {
         }
         if resp.has_focus() {
             ui.typing(resp.clicked());
+            ui.typing_at(rect);
             self.notice_body_input.process_keys(ui.ctx);
         }
         let focused = resp.has_focus();
