@@ -263,6 +263,11 @@ mod tests {
             StickOwner::Scroll
         );
         assert_eq!(
+            owner(|s| (s.keys, s.aims, s.cursor) = (true, true, true)),
+            StickOwner::Nobody,
+            "a dialog over an armed skill"
+        );
+        assert_eq!(
             owner(|s| (s.wheel, s.cursor) = (true, true)),
             StickOwner::Wheel
         );

@@ -200,6 +200,8 @@ mod tests {
             ui.enter_window(MINIMAP_ID, minimap_rect);
             win.build(&mut ui, &c, None);
         }
+        // and does not hold the D-pad to itself, away from the window under it
+        assert!(!ctx.spots.is_empty() && ctx.spots.iter().all(|s| !s.popup));
 
         ctx.mouse_clicked = true;
         let mut ui = test_frame(&mut ctx, &mut state);
