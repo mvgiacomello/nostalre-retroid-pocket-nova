@@ -139,7 +139,7 @@ fn gauge(
 
 fn companions(ui: &mut UiFrame, ctx: &BuildCtx, area: Rect, top: f32) -> f32 {
     let line = style::line(ui);
-    let y = frame::section(ui, area.x, top, area.w, "Companions");
+    let y = frame::section(ui, area.x, top, area.w, "Pet & Helpers");
     // a companion's name, what it is or how it feels, its HP
     let mut cards: Vec<(String, String, Option<f32>)> = Vec::new();
     if ctx.pet.gid.is_some() {
@@ -172,7 +172,7 @@ fn companions(ui: &mut UiFrame, ctx: &BuildCtx, area: Rect, top: f32) -> f32 {
             ui,
             area.x,
             style::baseline(ui, y),
-            "No companions",
+            "No pet, homunculus or mercenary",
             style::DIM,
         );
         return y + line;

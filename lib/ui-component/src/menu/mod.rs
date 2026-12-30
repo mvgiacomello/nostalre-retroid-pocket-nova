@@ -103,7 +103,8 @@ impl Command {
             Self::Skills => "Skills",
             Self::Status => "Status",
             Self::Quests => "Quests",
-            Self::Companions => "Companions",
+            // not the players recruited from the server's own, who are party members
+            Self::Companions => "Pet & Helpers",
             Self::Party => "Party",
             Self::Guild => "Guild",
             Self::Friends => "Friends",
@@ -122,7 +123,9 @@ impl Command {
             Self::Skills => "Your skill tree: spend skill points.",
             Self::Status => "Stats, traits and status points.",
             Self::Quests => "Active and finished quests.",
-            Self::Companions => "Your pet, homunculus and mercenary.",
+            Self::Companions => {
+                "Your pet, homunculus and mercenary. Recruited players are under Party."
+            }
             Self::Party => "Members, invites and loot sharing.",
             Self::Guild => "Members, skills, alliances and emblem.",
             Self::Friends => "Friend list and whispers.",
@@ -725,6 +728,16 @@ mod tests {
 
     fn press(code: nostalre_ui::context::PhysicalKeyCode) -> impl FnOnce(&mut UiContext) {
         move |ui| ui.pressed_codes.push(code)
+    }
+
+    /// A recruited player is a companion to whoever recruited them, but a party member to the game: the entry for the
+    /// pet and the like does not take their name
+    #[test]
+    fn the_pet_and_its_like_are_not_called_companions() {
+        assert!(COMMANDS.iter().all(|c| !c.label().contains("ompanion")));
+        let entry = Command::Companions;
+        assert_eq!(entry.label(), "Pet & Helpers");
+        assert!(entry.help().contains("under Party"));
     }
 
     #[test]

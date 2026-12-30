@@ -81,8 +81,8 @@ fn job_badge(job: u16) -> String {
     }
 }
 
-/// Draws the party and the companions and returns the y under them, if there are any; they get a line each when they would reach
-/// below `lowest`, where the chat needs its place
+/// Draws the party and the companions and returns the y under them, if there are any; they get a line each when they
+/// would reach below `lowest`, where the chat needs its place
 pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, lowest: f32) -> Option<f32> {
     let mut members = Vec::new();
     if let Some(party) = ctx.party {
@@ -147,7 +147,7 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, lowest: f32) -> Option<f32> {
         sections.push((format!("Party · {}", party.name), members));
     }
     if !companions.is_empty() {
-        sections.push(("Companions".to_string(), companions));
+        sections.push(("Pet & Helpers".to_string(), companions));
     }
     let tall: f32 = sections
         .iter()
