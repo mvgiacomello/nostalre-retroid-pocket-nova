@@ -156,7 +156,7 @@ struct App {
     char_select_window: Option<CharSelectWindow>,
     char_create_window: Option<CharCreateWindow>,
     /// Ragnarok Solo's hub chose the character: login, server and character select run by themselves behind
-    /// `account::draw_entering` until the map loads, or until one of them fails and its window is needed after all
+    /// `loading::draw_entering` until the map loads, or until one of them fails and its window is needed after all
     solo_entering: bool,
     /// A character select the char server answered with no map server up (just started with the app): asked again
     /// when due, `(due, slot, tries left)`; no due time while the asked-again one waits for its answer
@@ -579,26 +579,12 @@ impl App {
                         &self.saved_window_positions,
                     );
                     if let Some(view) = reconnecting {
-                        let leave = nostalre_ui_component::account::draw_reconnecting(
-                            &mut ui,
-                            account_bg.clone().map(Into::into),
-                            &view,
-                        );
+                        let leave =
+                            nostalre_ui_component::account::draw_reconnecting(&mut ui, &view);
                         let events = leave.then(|| GameEvent::Disconnected("User exit".into()));
                         return (ui.finish(), events.into_iter().collect());
                     }
-                    let line = match &self.game.session.selected_character {
-                        _ if self.select_retry.is_some() => {
-                            "Waiting for the map server…".to_string()
-                        }
-                        Some(character) => format!("Entering as {}…", character.name),
-                        None => "Entering…".to_string(),
-                    };
-                    nostalre_ui_component::account::draw_entering(
-                        &mut ui,
-                        account_bg.clone().map(Into::into),
-                        &line,
-                    );
+                    nostalre_ui_component::loading::draw_entering(&mut ui);
                     (ui.finish(), Vec::new())
                 }
                 _ => (UiOutput::default(), Vec::new()),
@@ -844,6 +830,7 @@ impl ApplicationHandler for App {
                 bloom_intensity: self.config.custom.hd.bloom_intensity(),
                 grade: self.config.custom.hd.grade_strength(),
                 vignette: self.config.custom.hd.vignette,
+                hd2d: self.config.custom.hd.hd2d_blur(),
                 glow: self.config.custom.hd.glow_levels(),
                 grass: self.config.custom.hd.grass_density(),
                 flora: self.config.custom.hd.flora_density(),
@@ -1028,11 +1015,6 @@ impl ApplicationHandler for App {
                         self.config.grf_paths.len(),
                         if self.config.data_dir.is_some() { "yes" } else { "no" },
                         self.game.data_table.summary()
-                    );
-                    let arts = map_transition::loading_arts(&grf);
-                    tracing::info!("loading screen: {} art(s)", arts.len());
-                    self.transition.screen = Box::new(
-                        nostalre_ui_component::loading::ClassicLoadingScreen::new(arts),
                     );
                     let grf = std::sync::Arc::new(grf);
                     self.gr2_loader = Some(sprite::gr2_loader::Gr2Loader::spawn(grf.clone()));

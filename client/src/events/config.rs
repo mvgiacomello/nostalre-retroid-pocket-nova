@@ -246,6 +246,7 @@ impl App {
                 renderer.set_hd_effects(hd.enabled);
                 renderer.set_hd_bloom(hd.bloom_levels(), hd.bloom_intensity());
                 renderer.set_hd_grade(hd.grade_strength(), hd.vignette);
+                renderer.set_hd_hd2d(hd.hd2d_blur());
                 renderer.set_hd_glow(hd.glow_levels());
                 renderer.set_hd_grass(hd.grass_density());
                 renderer.set_hd_flora(hd.flora_density());
