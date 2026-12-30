@@ -20,6 +20,7 @@ mod script;
 mod sound;
 mod sprite;
 mod ui;
+mod view;
 
 use config::Config;
 use game_state::{CursorInput, CursorPending, GameState, cursor_type_from_hover};
@@ -361,18 +362,8 @@ impl App {
                 b: b as f64,
                 a: 1.0,
             };
-            let leaving = renderer.camera.saved_view();
-            if was_indoor {
-                self.game.session.saved_camera_indoor = leaving;
-            } else {
-                self.game.session.saved_camera_outdoor = leaving;
-            }
-            let restore = if map_data.indoor {
-                self.game.session.saved_camera_indoor
-            } else {
-                self.game.session.saved_camera_outdoor
-            };
-            renderer.camera.on_map_enter(map_data.indoor, restore);
+            let session = &mut self.game.session;
+            session.camera_enters_map(&mut renderer.camera, was_indoor);
         }
         self.game
             .schedulers
@@ -480,6 +471,12 @@ impl App {
     /// warps the old target is meaningless.
     fn warp_camera_to(&mut self, cell_x: f32, cell_y: f32) {
         self.aim_camera_at(cell_x, cell_y, true);
+        let behind = self.yaw_behind_player();
+        if let Some(renderer) = &mut self.renderer
+            && renderer.camera.third_person
+        {
+            renderer.camera.snap_behind(behind);
+        }
     }
 
     fn aim_camera_at(&mut self, cell_x: f32, cell_y: f32, snap: bool) {
@@ -870,6 +867,7 @@ impl ApplicationHandler for App {
         let physical_size = window.inner_size();
         self.window = Some(window);
         self.renderer = Some(renderer);
+        self.apply_camera_view();
         let mut ui_ctx = UiContext::new(
             physical_size.width as f32 / dpi_scale,
             physical_size.height as f32 / dpi_scale,

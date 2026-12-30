@@ -23,6 +23,7 @@ impl Default for WindowStateEntry {
     }
 }
 
+pub use nostalre_game::camera_prefs::CameraPrefs;
 pub use nostalre_game::cursor::MouseSnapPrefs;
 pub use nostalre_game::display::{DisplayOptions, HudLayout};
 pub use nostalre_game::keybinding::{EmotionKeys, KeyBindings};
@@ -582,6 +583,9 @@ pub struct Config {
     /// What X does without a locked target, and whether a quick press casts at the lock
     #[serde(default)]
     pub pad_combat: PadCombat,
+    /// The view, the right stick on it and whether it follows the walk
+    #[serde(default)]
+    pub camera: CameraPrefs,
     /// GRF texture paths for the account-screen background. One is picked (at
     /// random) per session and stretched behind the login/server/character
     /// screens. Empty or all-missing falls back to the solid clear color.
@@ -740,6 +744,7 @@ impl Default for Config {
             pad_hotbar: PadHotbar::default(),
             pad_keys: PadKeys::default(),
             pad_combat: PadCombat::default(),
+            camera: CameraPrefs::default(),
             account_backgrounds: default_account_backgrounds(),
             admin_account_ids: Vec::new(),
             see_self_as_gm_when_gm: false,

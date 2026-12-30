@@ -12,6 +12,8 @@
 //! walk DX DY          walk to the cell DX, DY away from the player's
 //! zoom NOTCHES        camera zoom in mouse-wheel notches
 //! turn DEGREES        camera rotation
+//! tilt DEGREES        camera tilt: DEGREES down from level, as far as the view goes
+//! view NAME           the camera's view: classic, or third (person)
 //! equip ITEM_ID       wear the first such item in the inventory where it goes
 //! attack              attack the nearest monster, repeatedly, as a click on it does
 //! talk                talk to the nearest NPC in reach, as a click on it does
@@ -47,9 +49,11 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::KeyCode;
 
 use models::enums::skill_enums::SkillEnum;
+use nostalre_game::camera_prefs::CameraView;
 use nostalre_game::cursor::PendingSkillTarget;
 use nostalre_game::entity::EntityCategory;
 use nostalre_game::targeting::{TargetClass, skill_target_class};
+use nostalre_renderer::camera::CameraControl;
 use nostalre_ui::state::StateCache;
 
 use crate::App;
@@ -65,6 +69,8 @@ enum Step {
     Walk(i32, i32),
     Zoom(f32),
     Turn(f32),
+    Tilt(f32),
+    View(CameraView),
     Shot(String),
     Equip(u32),
     Attack,
@@ -185,6 +191,12 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
             }
             "zoom" => Step::Zoom(number("notches")?),
             "turn" => Step::Turn(number("degrees")?),
+            "tilt" => Step::Tilt(number("degrees")?),
+            "view" => Step::View(match rest {
+                "classic" => CameraView::Classic,
+                "third" => CameraView::ThirdPerson,
+                _ => return Err(format!("line {}: view needs classic or third", n + 1)),
+            }),
             "shot" => Step::Shot(rest.to_string()),
             "snap" => Step::Snap(rest.to_string()),
             "escape" => Step::Escape,
@@ -578,6 +590,20 @@ impl App {
                     renderer.camera.rotate_by(degrees, control);
                 }
             }
+            Step::Tilt(degrees) => {
+                let control = CameraControl {
+                    ctrl: true,
+                    ..self.camera_control()
+                };
+                if let Some(renderer) = &mut self.renderer {
+                    let camera = &mut renderer.camera;
+                    camera.tilt_by(degrees - camera.dest_pitch.to_degrees(), control);
+                }
+            }
+            Step::View(view) => {
+                self.config.camera.view = view;
+                self.apply_camera_view();
+            }
             Step::Equip(item_id) => {
                 let item = self
                     .game
@@ -684,7 +710,7 @@ mod tests {
     #[test]
     fn parses_every_step_and_skips_comments() {
         let steps = parse(
-            "# tour\nwait 1.5\nchat @warp prontera  # go\nwait_map prontera\nwalk 3 -2\nzoom -2\nturn 45\nshot p-0\nequip 630014\nattack\ntalk\nhotkey ToggleStatus\nskill 41 1\nskill-at 2560 5\nclick 1500 100 121.5\ndclick 800 4 5\ndrag 4900 18 39 2300 17 65\ntype 1,000\nsnap p-1\nescape\nwait_hit 2\ncharselect\nquit\n",
+            "# tour\nwait 1.5\nchat @warp prontera  # go\nwait_map prontera\nwalk 3 -2\nzoom -2\nturn 45\ntilt 20\nview third\nshot p-0\nequip 630014\nattack\ntalk\nhotkey ToggleStatus\nskill 41 1\nskill-at 2560 5\nclick 1500 100 121.5\ndclick 800 4 5\ndrag 4900 18 39 2300 17 65\ntype 1,000\nsnap p-1\nescape\nwait_hit 2\ncharselect\nquit\n",
         )
         .unwrap();
         assert_eq!(
@@ -696,6 +722,8 @@ mod tests {
                 Step::Walk(3, -2),
                 Step::Zoom(-2.0),
                 Step::Turn(45.0),
+                Step::Tilt(20.0),
+                Step::View(CameraView::ThirdPerson),
                 Step::Shot("p-0".into()),
                 Step::Equip(630014),
                 Step::Attack,
@@ -721,6 +749,10 @@ mod tests {
         assert_eq!(
             parse("wait 1\nwalk 3\n").unwrap_err(),
             "line 2: walk needs DX DY"
+        );
+        assert_eq!(
+            parse("view first\n").unwrap_err(),
+            "line 1: view needs classic or third"
         );
         assert_eq!(parse("jump\n").unwrap_err(), "line 1: unknown step jump");
         assert_eq!(

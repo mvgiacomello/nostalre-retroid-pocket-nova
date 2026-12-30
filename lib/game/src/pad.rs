@@ -363,6 +363,8 @@ pub enum PadAction {
     PickUp,
     ChatLine,
     Menu,
+    /// From the classic camera to the third-person one and back
+    SwitchCamera,
     /// As Select+X
     AutoFight,
     /// A slot of the hotbar, from 0
@@ -384,6 +386,7 @@ impl PadAction {
             Self::PickUp,
             Self::ChatLine,
             Self::Menu,
+            Self::SwitchCamera,
             Self::AutoFight,
         ]
         .into_iter()
@@ -408,6 +411,7 @@ impl PadAction {
             Self::PickUp => "Pick up / Talk".into(),
             Self::ChatLine => "Type in chat".into(),
             Self::Menu => "Menu".into(),
+            Self::SwitchCamera => "Switch camera".into(),
             Self::AutoFight => "Auto-fight".into(),
             Self::Hotbar(slot) => {
                 let slot = usize::from(slot);
@@ -444,12 +448,12 @@ pub struct PadKeys {
 }
 
 impl Default for PadKeys {
-    /// The first hotbar slot under a finger that never leaves the back, the D-pad on the enemies
+    /// The first hotbar slot and the camera under the fingers that never leave the back, the D-pad on the enemies
     fn default() -> Self {
         Self {
             map: [
                 PadAction::Hotbar(0),
-                PadAction::Open(HotkeyAction::SitStand),
+                PadAction::SwitchCamera,
                 PadAction::Open(HotkeyAction::ToggleWorldMap),
                 PadAction::Hotbar(1),
                 PadAction::PreviousTarget,
@@ -692,6 +696,11 @@ mod tests {
         let one: PadKeys = serde_json::from_str(r#"{"M2":"Attack"}"#).unwrap();
         assert_eq!(one.get(PadKey::M2), PadAction::Attack);
         assert_eq!(one.get(PadKey::Left), PadAction::PreviousTarget);
+    }
+
+    #[test]
+    fn the_second_back_button_switches_the_camera() {
+        assert_eq!(PadKeys::default().get(PadKey::M2), PadAction::SwitchCamera);
     }
 
     #[test]

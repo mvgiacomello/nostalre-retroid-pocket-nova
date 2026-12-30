@@ -3230,6 +3230,11 @@ impl App {
                     self.config.pad_keys = keys;
                     self.save_config_soon();
                 }
+                GameEvent::CameraPrefsChanged(camera) => {
+                    self.config.camera = camera;
+                    self.apply_camera_view();
+                    self.save_config_soon();
+                }
                 GameEvent::PadCombatChanged(combat) => {
                     self.config.pad_combat = combat;
                     self.save_config_soon();

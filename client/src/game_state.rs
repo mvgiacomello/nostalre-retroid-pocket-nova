@@ -442,6 +442,8 @@ pub struct SessionState {
     /// entered again.
     pub saved_camera_outdoor: SavedCameraView,
     pub saved_camera_indoor: SavedCameraView,
+    /// The third-person view while the classic one shows, the same on every map
+    pub saved_camera_third: SavedCameraView,
     pub server_time: ServerTimeClock,
     pub disconnect_dialog_shown: bool,
     pub pending_disconnect_exit: bool,
@@ -462,6 +464,15 @@ impl SessionState {
         self.login_session.as_ref().map(|s| s.account_id)
     }
 
+    /// The classic view kept for maps like this one
+    pub fn classic_view_mut(&mut self) -> &mut SavedCameraView {
+        if self.camera_locked {
+            &mut self.saved_camera_indoor
+        } else {
+            &mut self.saved_camera_outdoor
+        }
+    }
+
     pub fn new() -> Self {
         Self {
             app_state: AppState::Login,
@@ -479,6 +490,7 @@ impl SessionState {
             screen_ripple: false,
             saved_camera_outdoor: SavedCameraView::default(),
             saved_camera_indoor: SavedCameraView::default(),
+            saved_camera_third: SavedCameraView::third_person(),
             server_time: ServerTimeClock::new(),
             disconnect_dialog_shown: false,
             progress_bar: None,

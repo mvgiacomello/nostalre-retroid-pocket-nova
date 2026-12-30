@@ -466,6 +466,7 @@ impl App {
             alt: self.input.alt_pressed,
             star_gazing: self.is_star_gazing(),
             unbounded: self.config.free_camera,
+            behind: self.yaw_behind_player(),
         }
     }
 

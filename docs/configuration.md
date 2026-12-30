@@ -68,6 +68,7 @@ are lost on the next save.
 | `pad_hotbar` | How the controller's hotbar row shows while no shoulder is held: `"Always"`, `"Fade"` or `"OnHold"`. | `"Always"` | No |
 | `pad_keys` | What the back buttons and the D-pad in the field do. See [Controller](#controller). | `{}` | No |
 | `pad_combat` | What X does without a target, and quick casts. See [Controller](#controller). | `{"x": "Attack", "quick_cast": false, "auto_fight": false}` | No |
+| `camera` | The view: `Classic`, from above, or `ThirdPerson`, low behind the character. For the right stick on it: `stick_speed` in percent (50, 75, 100, 125, 150 or 200) and `invert_y` (up looks down). `follow`: the third-person view turns with the walk. | `{"view": "Classic", "stick_speed": 100, "invert_y": false, "follow": true}` | No |
 | `window_state` | Saved position, open and collapsed state per UI window. See [Window state](#window-state). | `{}` | No |
 | `display` | Name plate, damage and cast bar visibility. See [display](#display). | `{"show_other_damage": true, "show_other_cast_bars": true, "hide_name_player": false, "hide_name_monster": false, "hide_name_npc": false, "show_level_aura": true}` | No |
 | `snap` | Mouse snapping targets. See [snap](#snap). | `{"monster_no_skill": false, "monster_skill": true, "item": false}` | No |
@@ -591,7 +592,7 @@ left or right goes through the players instead.
 | Key | Button | Default |
 | --- | --- | --- |
 | `M1` | First back button (Android `BUTTON_C` or `BUTTON_1`) | `{"Hotbar": 0}` |
-| `M2` | Second back button (Android `BUTTON_Z` or `BUTTON_2`) | `{"Open": "SitStand"}` |
+| `M2` | Second back button (Android `BUTTON_Z` or `BUTTON_2`) | `"SwitchCamera"` |
 | `Up` | D-pad up, while no window is open | `{"Open": "ToggleWorldMap"}` |
 | `Down` | D-pad down | `{"Hotbar": 1}` |
 | `Left` | D-pad left | `"PreviousTarget"` |
@@ -599,7 +600,7 @@ left or right goes through the players instead.
 
 A value is `"Nothing"`, `"NextTarget"`, `"PreviousTarget"`, `"ClearTarget"`,
 `"Attack"`, `"PickUp"`, `"ChatLine"` (opens the chat line), `"Menu"`,
-`"AutoFight"`,
+`"SwitchCamera"` (classic or third person), `"AutoFight"`,
 `{"Hotbar": 0}` to `{"Hotbar": 35}`, `{"Say": 0}` to `{"Say": 9}` (a line of
 `shortcut_commands`) or `{"Open": <hotkey action>}`.
 

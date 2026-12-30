@@ -27,6 +27,7 @@ pub mod screen_distortion;
 pub mod sprite;
 pub mod sprite_projection;
 pub mod texture;
+pub(crate) mod third_person;
 pub mod ui_renderer;
 pub mod water;
 
@@ -1029,6 +1030,11 @@ impl Renderer {
     /// does not sit entirely inside the fog. 1.0 is the original.
     pub fn set_fog_scale(&mut self, scale: f32) {
         self.fog_scale = scale.max(f32::EPSILON);
+        self.upload_fog();
+    }
+
+    /// After the view changed its planes: the sprites' fog goes by them
+    pub fn refresh_fog(&mut self) {
         self.upload_fog();
     }
 

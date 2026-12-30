@@ -194,6 +194,9 @@ impl App {
             return;
         };
         renderer.camera.interpolate(delta);
+        if renderer.camera.third_person {
+            return;
+        }
         renderer.camera.eye_floor = self
             .game
             .session

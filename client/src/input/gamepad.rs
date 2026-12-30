@@ -681,6 +681,11 @@ impl Gamepad {
         QuickPress::new(button, now, !self.held.contains(&button))
     }
 
+    /// The view the zoom held now began in is gone
+    pub(crate) fn zoom_ends(&mut self) {
+        self.zoom_from = None;
+    }
+
     pub(crate) fn aim_target(&self) -> Option<AimTarget> {
         self.aim
     }
@@ -1224,7 +1229,9 @@ impl App {
         if moving {
             self.gamepad.readout = READOUT_LINGER;
         }
-        let stick = self.walk_stick();
+        if moving && reset {
+            self.hold_walk();
+        }
         let control = self.camera_control();
         let map_zoom = self.game.session.map_coords.as_ref().map(|c| c.zoom());
         let Some(renderer) = &mut self.renderer else {
@@ -1250,12 +1257,6 @@ impl App {
         });
         if !moving {
             return;
-        }
-        if reset
-            && let Some(stick) = stick
-            && let Some(walk) = &mut self.gamepad.walk
-        {
-            walk.hold(stick);
         }
         if reset {
             camera.reset_view(control);
@@ -1731,8 +1732,22 @@ impl App {
         }
     }
 
+    /// The camera jumps: the walk goes on the way it goes until the stick turns
+    pub(crate) fn hold_walk(&mut self) {
+        let stick = self.walk_stick();
+        if let Some(stick) = stick
+            && let Some(walk) = &mut self.gamepad.walk
+        {
+            walk.hold(stick);
+        }
+    }
+
     /// The direction the stick's walk is drawn in (`SteadyFacing`), to the end of the walk
     fn walk_facing(&mut self, now: Instant) {
+        let camera = self.renderer.as_ref().map(|r| &r.camera);
+        let view = camera
+            .filter(|c| c.third_person)
+            .map(|c| (c.yaw, c.direction_index()));
         let pad = &mut self.gamepad;
         if let Some(walk) = &pad.walk {
             pad.walk_drawn = Some((walk.push(), None));
@@ -1752,8 +1767,10 @@ impl App {
         let push = pad
             .walk_drawn
             .filter(|&(_, let_go)| walks && let_go.is_none_or(|at| now - at < ends));
-        player.walk_facing =
-            push.map(|(push, _)| pad.facing.frame(now, player.movement.position(), push, None));
+        player.walk_facing = push.map(|(push, _)| {
+            pad.facing
+                .frame(now, player.movement.position(), push, view)
+        });
         if push.is_none() {
             pad.facing = SteadyFacing::default();
             pad.walk_drawn = pad.walk_drawn.filter(|(_, let_go)| let_go.is_none());

@@ -119,7 +119,7 @@ impl App {
         let camera_distance = self
             .renderer
             .as_ref()
-            .map(|r| r.camera.distance)
+            .map(|r| r.camera.classic_distance(r.camera.distance))
             .unwrap_or(nostalre_renderer::camera::DEFAULT_DISTANCE);
         // Body copies track the zoom target, not the eased distance, so a halo
         // reaches its new width the moment the wheel moves.
@@ -127,7 +127,7 @@ impl App {
             / self
                 .renderer
                 .as_ref()
-                .map(|r| r.camera.dest_distance)
+                .map(|r| r.camera.classic_distance(r.camera.dest_distance))
                 .unwrap_or(nostalre_renderer::camera::DEFAULT_DISTANCE)
                 .max(1.0);
 

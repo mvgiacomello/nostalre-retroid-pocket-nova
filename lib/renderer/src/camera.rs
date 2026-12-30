@@ -1,3 +1,5 @@
+use crate::third_person;
+
 pub struct Camera {
     pub target: glam::Vec3,
     pub distance: f32,
@@ -17,6 +19,8 @@ pub struct Camera {
     /// Ground height under the eye, keeping it from sinking through terrain.
     /// World Y grows downwards, so this is an upper bound on the eye's Y.
     pub eye_floor: Option<f32>,
+    /// Low behind the character ([`crate::third_person`]) instead of the classic view; see [`Camera::set_view`]
+    pub third_person: bool,
     /// Time not stepped yet, when frames come faster than the steps
     pending: f32,
 }
@@ -32,12 +36,13 @@ impl Default for Camera {
             dest_distance: DEFAULT_DISTANCE,
             dest_yaw: 0.0,
             dest_pitch: DEFAULT_PITCH_DEG.to_radians(),
-            fov_y: 15_f32.to_radians(),
+            fov_y: third_person::CLASSIC_FOV_DEG.to_radians(),
             aspect: 4.0 / 3.0,
-            near: 10.0,
+            near: third_person::CLASSIC_NEAR,
             far: 5000.0,
             shake_offset: glam::Vec3::ZERO,
             eye_floor: None,
+            third_person: false,
             pending: 0.0,
         }
     }
@@ -153,6 +158,8 @@ pub struct CameraControl {
     pub star_gazing: bool,
     /// Escape hatch for screenshots: drop the angle bands entirely.
     pub unbounded: bool,
+    /// The yaw that looks at the player's back: where the third-person view resets to
+    pub behind: f32,
 }
 
 /// Yaw, pitch and distance are remembered per environment and restored on map
@@ -171,6 +178,24 @@ impl Default for SavedCameraView {
             pitch: DEFAULT_PITCH_DEG.to_radians(),
             distance: DEFAULT_DISTANCE,
         }
+    }
+}
+
+impl SavedCameraView {
+    /// The third-person view as it starts
+    pub fn third_person() -> Self {
+        Self {
+            yaw: 0.0,
+            pitch: third_person::DEFAULT_PITCH_DEG.to_radians(),
+            distance: third_person::DEFAULT_DISTANCE,
+        }
+    }
+
+    /// This view as entering a map puts it on screen: see [`Camera::on_map_enter`]
+    pub fn entering(self, indoor: bool) -> Self {
+        let mut camera = Camera::default();
+        camera.on_map_enter(indoor, self);
+        camera.saved_view()
     }
 }
 
@@ -233,6 +258,46 @@ impl Camera {
         }
     }
 
+    /// The third-person view or the classic one, at `view`. At once: easing from lens to lens looks like a dolly zoom
+    pub fn set_view(&mut self, third_person: bool, view: SavedCameraView) {
+        self.third_person = third_person;
+        let (fov, near) = if third_person {
+            (third_person::FOV_DEG, third_person::NEAR)
+        } else {
+            (third_person::CLASSIC_FOV_DEG, third_person::CLASSIC_NEAR)
+        };
+        self.fov_y = fov.to_radians();
+        self.near = near;
+        self.eye_floor = None;
+        (self.yaw, self.dest_yaw) = (view.yaw, view.yaw);
+        (self.pitch, self.dest_pitch) = (view.pitch, view.pitch);
+        (self.distance, self.dest_distance) = (view.distance, view.distance);
+        self.snap_target();
+    }
+
+    /// Turns at once to look at the back of a character facing `yaw`
+    pub fn snap_behind(&mut self, yaw: f32) {
+        (self.yaw, self.dest_yaw) = (yaw, yaw);
+    }
+
+    /// `distance` as the classic lens would show it: sizes on screen made for that lens go by it
+    pub fn classic_distance(&self, distance: f32) -> f32 {
+        if self.third_person {
+            let classic = third_person::CLASSIC_FOV_DEG.to_radians();
+            distance * (self.fov_y / 2.0).tan() / (classic / 2.0).tan()
+        } else {
+            distance
+        }
+    }
+
+    fn distance_range(&self, indoor: bool) -> (f32, f32) {
+        if self.third_person {
+            third_person::DISTANCE
+        } else {
+            distance_range(indoor)
+        }
+    }
+
     /// Snap onto the environment's saved view, each axis pulled into the bands
     /// that environment allows. Indoor maps face the one fixed angle instead of
     /// whatever was saved.
@@ -274,6 +339,19 @@ impl Camera {
     /// the distance, Shift the pitch, neither the yaw. The yaw reset is refused
     /// where free rotation is, since 0 sits outside the indoor band.
     pub fn apply_reset_gesture(&mut self, control: CameraControl) {
+        if self.third_person {
+            let whole = self.starting_view(control);
+            if control.ctrl {
+                self.dest_distance = whole.distance;
+            }
+            if control.shift {
+                self.dest_pitch = whole.pitch;
+            }
+            if !control.ctrl && !control.shift {
+                self.dest_yaw = whole.yaw;
+            }
+            return;
+        }
         if control.ctrl {
             self.dest_distance = RESET_DISTANCE;
         }
@@ -289,7 +367,9 @@ impl Camera {
         if control.shift {
             self.adjust_pitch(-notches * WHEEL_PITCH_STEP_DEG, control);
         } else {
-            self.adjust_distance(notches * WHEEL_DISTANCE_STEP, control);
+            // the third-person view's whole band is a few of the classic one's steps
+            let step = if self.third_person { 0.5 } else { 1.0 } * WHEEL_DISTANCE_STEP;
+            self.adjust_distance(notches * step, control);
         }
     }
 
@@ -303,15 +383,30 @@ impl Camera {
         self.adjust_pitch(delta_deg, control);
     }
 
-    /// The starting view again: 45° down at 300, facing north outdoors, the fixed angle indoors
+    /// The starting view again: 45° down at 300, facing north outdoors, the fixed angle indoors; in third person behind
+    /// the player
     pub fn reset_view(&mut self, control: CameraControl) {
-        self.dest_pitch = DEFAULT_PITCH_DEG.to_radians();
-        self.dest_distance = DEFAULT_DISTANCE;
-        self.dest_yaw = if control.indoor {
-            INDOOR_YAW_DEG.to_radians()
-        } else {
-            0.0
-        };
+        let start = self.starting_view(control);
+        self.dest_pitch = start.pitch;
+        self.dest_distance = start.distance;
+        self.dest_yaw = start.yaw;
+    }
+
+    fn starting_view(&self, control: CameraControl) -> SavedCameraView {
+        if self.third_person {
+            return SavedCameraView {
+                yaw: control.behind,
+                ..SavedCameraView::third_person()
+            };
+        }
+        SavedCameraView {
+            yaw: if control.indoor {
+                INDOOR_YAW_DEG.to_radians()
+            } else {
+                0.0
+            },
+            ..SavedCameraView::default()
+        }
     }
 
     /// A zoom that began at `from` was let go: where it ended near a distance at which a sprite's pixel covers a
@@ -319,12 +414,19 @@ impl Camera {
     /// further, so a small zoom away from such a distance stays. `screen_h` in real pixels; exact for what stands
     /// as far from the eye as the target does
     pub fn settle_zoom(&mut self, from: f32, screen_h: f32, map_zoom: f32, control: CameraControl) {
-        let (min, max) = distance_range(control.indoor);
+        let (min, max) = self.distance_range(control.indoor);
         // where one covers one: `sprite_projection`'s scale, solved for the distance
         let one = self.projection_matrix().col(1).y * screen_h / 2.0 * map_zoom / 75.0;
         let to = self.dest_distance;
         let near = (1..=SHARP_MOST)
             .map(|pixels| one / pixels as f32)
+            .map(|from_feet| {
+                if self.third_person {
+                    third_person::distance_to_feet(from_feet, self.dest_pitch)
+                } else {
+                    from_feet
+                }
+            })
             .filter(|sharp| (min..=max).contains(sharp))
             .filter(|sharp| (to - sharp).abs() <= sharp * SHARP_REACH)
             .filter(|sharp| (sharp - from).abs() > 1.0 && (sharp - from) * (to - from) > 0.0)
@@ -336,7 +438,8 @@ impl Camera {
 
     fn rotate(&mut self, delta_deg: f32, control: CameraControl) {
         let yaw = self.dest_yaw + delta_deg.to_radians();
-        self.dest_yaw = if control.indoor && !control.gm && !control.unbounded {
+        let banded = control.indoor && !control.gm && !control.unbounded && !self.third_person;
+        self.dest_yaw = if banded {
             let fixed = INDOOR_YAW_DEG.to_radians();
             let half = INDOOR_YAW_HALF_DEG.to_radians();
             yaw.clamp(fixed - half, fixed + half)
@@ -347,7 +450,10 @@ impl Camera {
 
     fn adjust_pitch(&mut self, delta_deg: f32, control: CameraControl) {
         let mut deg = self.dest_pitch.to_degrees() + delta_deg;
-        if !control.unbounded {
+        if self.third_person && !control.unbounded {
+            let (min, max) = third_person::PITCH_DEG;
+            deg = deg.clamp(min, max);
+        } else if !control.unbounded {
             let half = pitch_half_width_deg(control.indoor);
             deg = deg.min(PITCH_CENTER_DEG + half);
             // Ctrl widens the floor, and the angle it reaches survives release
@@ -363,9 +469,11 @@ impl Camera {
     }
 
     fn adjust_distance(&mut self, delta: f32, control: CameraControl) {
-        let (min, max) = distance_range(control.indoor);
+        let (min, max) = self.distance_range(control.indoor);
         let distance = self.dest_distance + delta;
-        self.dest_distance = if control.star_gazing {
+        self.dest_distance = if self.third_person && !control.unbounded {
+            distance.clamp(min, max)
+        } else if control.star_gazing {
             let distance = distance.clamp(min, max * STAR_GAZE_DISTANCE_FACTOR);
             if distance > max {
                 self.dest_pitch = self.dest_pitch.max(STAR_GAZE_MIN_PITCH_DEG.to_radians());
@@ -408,6 +516,20 @@ impl Camera {
 
         self.distance += ease(self.dest_distance - self.distance, DISTANCE_SNAP, steps);
 
+        if self.third_person {
+            let bands = (
+                [TARGET_BIG, TARGET_SMALL],
+                [TARGET_BIG_DIVISOR, TARGET_SMALL_DIVISOR],
+            );
+            self.target = third_person::follow_target(
+                self.target,
+                self.dest_target,
+                self.yaw,
+                steps * INTERP_STEP,
+                |gap| interpolation_step(gap, bands.0, bands.1, steps),
+            );
+            return;
+        }
         for axis in 0..3 {
             self.target[axis] += interpolation_step(
                 self.dest_target[axis] - self.target[axis],
@@ -422,10 +544,21 @@ impl Camera {
         ease(error_deg, ANGLE_SNAP_DEG, steps)
     }
 
+    /// The point the view turns around: the feet, or in third person the character's middle. `target` stays at the feet,
+    /// where shadows, lamps and grass want it
+    fn look_point(&self) -> glam::Vec3 {
+        let up = if self.third_person {
+            third_person::LOOK_HEIGHT
+        } else {
+            0.0
+        };
+        self.target - glam::Vec3::Y * up
+    }
+
     /// Eye position before the terrain clamp; sample the ground here to fill
     /// [`Camera::eye_floor`].
     pub fn eye_unclamped(&self) -> glam::Vec3 {
-        self.target
+        self.look_point()
             + glam::Vec3::new(
                 self.distance * self.pitch.cos() * self.yaw.sin(),
                 -self.distance * self.pitch.sin(),
@@ -446,7 +579,7 @@ impl Camera {
     pub fn view_matrix(&self) -> glam::Mat4 {
         glam::Mat4::look_at_rh(
             self.eye() + self.shake_offset,
-            self.target + self.shake_offset,
+            self.look_point() + self.shake_offset,
             glam::Vec3::NEG_Y,
         )
     }
@@ -1061,6 +1194,164 @@ mod tests {
             assert!(
                 (vp_from_uniform.to_cols_array()[i] - vp_direct.to_cols_array()[i]).abs() < 1e-6,
             );
+        }
+    }
+
+    fn third_person_at(view: SavedCameraView) -> Camera {
+        let mut camera = Camera::default();
+        camera.set_view(true, view);
+        camera
+    }
+
+    #[test]
+    fn third_person_has_its_own_bands_indoors_too_and_turns_freely() {
+        for indoor in [false, true] {
+            let mut camera = third_person_at(SavedCameraView::third_person());
+            for (shift, ctrl) in [(false, false), (true, false), (false, true), (true, true)] {
+                let control = CameraControl {
+                    indoor,
+                    shift,
+                    ctrl,
+                    star_gazing: true,
+                    ..Default::default()
+                };
+                for notches in [100.0, -100.0] {
+                    camera.apply_wheel(notches, control);
+                    camera.tilt_by(notches, control);
+                    let pitch = camera.dest_pitch.to_degrees();
+                    assert!((11.99..=50.01).contains(&pitch), "{pitch}");
+                    assert!((55.0..=240.0).contains(&camera.dest_distance));
+                }
+            }
+            let control = CameraControl {
+                indoor,
+                ..Default::default()
+            };
+            camera.rotate_by(170.0, control);
+            assert!((camera.dest_yaw.to_degrees() - 170.0).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn third_person_resets_go_behind_the_character() {
+        let control = CameraControl {
+            indoor: true,
+            behind: 2.0,
+            ..Default::default()
+        };
+        let far = SavedCameraView {
+            yaw: 0.5,
+            pitch: 0.8,
+            distance: 200.0,
+        };
+        let mut camera = third_person_at(far);
+        camera.reset_view(control);
+        assert_eq!(camera.dest_yaw, 2.0);
+        assert!((camera.dest_pitch.to_degrees() - 20.0).abs() < 1e-4);
+        assert_eq!(camera.dest_distance, 116.0);
+
+        let mut camera = third_person_at(far);
+        camera.apply_reset_gesture(control);
+        assert_eq!((camera.dest_yaw, camera.dest_distance), (2.0, 200.0));
+        camera.apply_reset_gesture(CameraControl {
+            ctrl: true,
+            ..control
+        });
+        assert_eq!((camera.dest_pitch, camera.dest_distance), (0.8, 116.0));
+        camera.apply_reset_gesture(CameraControl {
+            shift: true,
+            ..control
+        });
+        assert!((camera.dest_pitch.to_degrees() - 20.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_classic_view_comes_back_as_it_was_left() {
+        let mut camera = Camera::default();
+        let outdoor = CameraControl::default();
+        camera.rotate_by(30.0, outdoor);
+        camera.apply_wheel(3.0, outdoor);
+        for _ in 0..300 {
+            camera.interpolate(1.0 / 60.0);
+        }
+        let (left, view) = (camera.saved_view(), camera.view_projection());
+        camera.set_view(true, SavedCameraView::third_person());
+        assert!((camera.fov_y.to_degrees() - 30.0).abs() < 1e-4);
+        assert_eq!(camera.near, 3.0);
+        camera.set_view(false, left);
+        assert!(camera.view_projection().abs_diff_eq(view, 1e-3));
+    }
+
+    #[test]
+    fn the_starting_distance_shows_a_sprite_pixel_as_two() {
+        let camera = third_person_at(SavedCameraView::third_person());
+        let scale = camera.perspective_scale(0.0, 0.0, 0.0, 960.0) * 10.0 / 75.0;
+        assert!((scale - 2.0).abs() < 0.02, "{scale}");
+        // a zoom let go near it settles there
+        let mut camera = camera;
+        camera.dest_distance = 125.0;
+        camera.settle_zoom(200.0, 960.0, 10.0, CameraControl::default());
+        camera.distance = camera.dest_distance;
+        let scale = camera.perspective_scale(0.0, 0.0, 0.0, 960.0) * 10.0 / 75.0;
+        assert!((scale - 2.0).abs() < 0.03, "{scale}");
+    }
+
+    #[test]
+    fn sizes_made_for_the_classic_lens_go_by_its_distance() {
+        let mut camera = Camera::default();
+        assert_eq!(camera.classic_distance(300.0), 300.0);
+        let classic = camera.perspective_scale(0.0, 0.0, 0.0, 960.0);
+        camera = third_person_at(SavedCameraView::third_person());
+        let there = camera.classic_distance(camera.distance);
+        let look = camera.look_point();
+        let scale = camera.perspective_scale(look.x, look.y, look.z, 960.0);
+        assert!((scale * there / 300.0 - classic).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_zigzag_walk_hardly_sways_the_third_person_view() {
+        // 22.5° off the view's own way: a straight step, then a diagonal one, 150 ms each
+        let mut camera = third_person_at(SavedCameraView::third_person());
+        let (cell, step) = (5.0, 9);
+        let (mut at, mut path) = (glam::Vec2::ZERO, Vec::new());
+        for n in 0..80 {
+            let way = glam::Vec2::new((n % 2) as f32, 1.0) * cell;
+            for _ in 0..step {
+                at += way / step as f32;
+                camera.set_target(at.x, 0.0, at.y);
+                camera.interpolate(1.0 / 60.0);
+                path.push((at, camera.target));
+                assert!((camera.target.x - at.x).abs() <= 7.5 + 1e-3);
+            }
+        }
+        // off the straight line both take, over the walk's second half
+        let swing = |x: fn(&(glam::Vec2, glam::Vec3)) -> f32| {
+            let walked = &path[path.len() / 2..];
+            let slope = cell / (2 * step) as f32;
+            let off: Vec<f32> = walked
+                .iter()
+                .enumerate()
+                .map(|(i, p)| x(p) - slope * i as f32)
+                .collect();
+            let most = off.iter().copied().fold(f32::MIN, f32::max);
+            most - off.iter().copied().fold(f32::MAX, f32::min)
+        };
+        let (walked, seen) = (swing(|p| p.0.x), swing(|p| p.1.x));
+        assert!(seen < walked / 3.0, "{seen} of {walked}");
+    }
+
+    #[test]
+    fn the_third_person_target_follows_as_fast_at_every_frame_rate() {
+        let after = |rate: u32| {
+            let mut camera = third_person_at(SavedCameraView::third_person());
+            camera.set_target(6.0, -4.0, 3.0);
+            for _ in 0..rate / 5 {
+                camera.interpolate(1.0 / rate as f32);
+            }
+            camera.target
+        };
+        for rate in [30, 120] {
+            assert!(after(rate).abs_diff_eq(after(60), 0.02), "{rate}");
         }
     }
 }

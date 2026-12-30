@@ -5,6 +5,7 @@ use super::{ROW_BASE_ID, SETTINGS_KEY_BASE_ID, SETTINGS_PAGE_BASE_ID, SETTINGS_R
 use crate::game::graphic_options::{UI_SCALE_LABELS, UI_SCALE_OPTIONS, ui_scale_index};
 use crate::game::shortcut_list_window::{LINE_MAX, SLOT_COUNT};
 use crate::hud::style;
+use nostalre_game::camera_prefs::{CameraPrefs, CameraView, STICK_SPEEDS};
 use nostalre_game::display::{GraphicsSettings, HudLayout, SoundSettings};
 use nostalre_game::event::GameEvent;
 use nostalre_game::hd::HdPreset;
@@ -30,6 +31,9 @@ const HD_QUALITIES: [HdPreset; 4] = [
     HdPreset::High,
     HdPreset::Ultra,
 ];
+/// `STICK_SPEEDS`, as the Camera rows show them
+const STICK_SPEED_LABELS: [&str; STICK_SPEEDS.len()] =
+    ["50%", "75%", "100%", "125%", "150%", "200%"];
 const LINE_LABEL_W: f32 = 90.0;
 /// The chat lines' keys, Alt+1 to Alt+9 then Alt+0
 const LINE_LABELS: [&str; SLOT_COUNT] = [
@@ -82,6 +86,7 @@ pub struct SettingsValues {
     pub pad_keys: PadKeys,
     /// How the controller fights
     pub combat: PadCombat,
+    pub camera: CameraPrefs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,6 +109,10 @@ enum Opt {
     OtherDamage,
     OtherCast,
     Clearer,
+    CameraView,
+    StickSpeed,
+    StickUp,
+    CameraFollow,
     RefuseTrade,
     RefuseParty,
     SnapMonster,
@@ -139,6 +148,7 @@ enum Group {
     Graphics,
     Hud,
     Touch,
+    Camera,
     Sound,
 }
 
@@ -173,6 +183,10 @@ impl Opt {
             Self::OtherDamage => "Their damage numbers",
             Self::OtherCast => "Their cast bars",
             Self::Clearer => "Bold name plates",
+            Self::CameraView => "View",
+            Self::StickSpeed => "Right stick speed",
+            Self::StickUp => "Right stick up",
+            Self::CameraFollow => "Follow",
             Self::RefuseTrade => "Trade requests",
             Self::RefuseParty => "Party invites",
             Self::SnapMonster => "To monsters",
@@ -227,6 +241,12 @@ impl Opt {
             Self::OtherDamage => "Damage dealt by other players.",
             Self::OtherCast => "Cast bars over other players.",
             Self::Clearer => "Names over the world in bold.",
+            Self::CameraView => "Classic: from above. Third person: low behind your character.",
+            Self::StickSpeed => "How fast the right stick turns the camera.",
+            Self::StickUp => "What pushing the right stick up does.",
+            Self::CameraFollow => {
+                "Third person turns with you as you walk. The right stick pauses it."
+            }
             Self::RefuseTrade => "Turn down trade requests without asking.",
             Self::RefuseParty => "Turn down party invites without asking.",
             Self::SnapMonster => "The cursor jumps to a monster near it.",
@@ -260,7 +280,12 @@ impl Opt {
     /// What Enter does to it; a volume moves with left and right only
     fn verb(self) -> Option<&'static str> {
         match self {
-            Self::Scale | Self::Hud | Self::HdQuality => Some("change"),
+            Self::Scale
+            | Self::Hud
+            | Self::HdQuality
+            | Self::CameraView
+            | Self::StickSpeed
+            | Self::StickUp => Some("change"),
             Self::Music
             | Self::Effects
             | Self::Bloom
@@ -282,16 +307,19 @@ impl Opt {
         match self {
             Self::Hud => Group::Hud,
             Self::TouchControls => Group::Touch,
+            Self::CameraView | Self::StickSpeed | Self::StickUp | Self::CameraFollow => {
+                Group::Camera
+            }
             Self::Music | Self::Effects | Self::Stereo | Self::Background => Group::Sound,
             _ => Group::Graphics,
         }
     }
 
-    /// A handheld has no window to leave, a desktop no screen to touch (its tests see the row)
+    /// A handheld has no window to leave, a desktop no screen to touch and no controller (its tests see the rows)
     fn shown(self) -> bool {
         match self {
             Self::Fullscreen => !HANDHELD,
-            Self::TouchControls => HANDHELD || cfg!(test),
+            Self::TouchControls | Self::StickSpeed | Self::StickUp => HANDHELD || cfg!(test),
             _ => true,
         }
     }
@@ -316,6 +344,7 @@ impl Opt {
             Self::OtherDamage => &mut g.display.show_other_damage,
             Self::OtherCast => &mut g.display.show_other_cast_bars,
             Self::Clearer => &mut g.accessibility,
+            Self::CameraFollow => &mut v.camera.follow,
             Self::RefuseTrade => &mut g.refuse_trade,
             Self::RefuseParty => &mut g.refuse_party_invite,
             Self::SnapMonster => &mut g.snap.monster_no_skill,
@@ -331,6 +360,9 @@ impl Opt {
             Self::DayCycle => &mut g.hd.day_cycle,
             Self::Scale
             | Self::Hud
+            | Self::CameraView
+            | Self::StickSpeed
+            | Self::StickUp
             | Self::Music
             | Self::Effects
             | Self::HdQuality
@@ -393,6 +425,10 @@ impl Opt {
         Shown::Choice(match self {
             Self::Hud => hud_label(v.hud),
             Self::HdQuality => hd_quality_label(v.graphics.hd.preset),
+            Self::CameraView => v.camera.view.label(),
+            Self::StickSpeed => STICK_SPEED_LABELS[v.camera.speed_index()],
+            Self::StickUp if v.camera.invert_y => "Look down",
+            Self::StickUp => "Look up",
             _ => UI_SCALE_LABELS[ui_scale_index(v.graphics.ui_scale)],
         })
     }
@@ -442,6 +478,36 @@ impl Opt {
                 }];
                 v.graphics.hd.preset != old
             }
+            // each has two choices: left is the first
+            Self::CameraView => {
+                let old = v.camera.view;
+                v.camera.view = match how {
+                    Change::Prev => CameraView::Classic,
+                    Change::Next => CameraView::ThirdPerson,
+                    Change::Flip => old.other(),
+                };
+                v.camera.view != old
+            }
+            Self::StickUp => {
+                let old = v.camera.invert_y;
+                v.camera.invert_y = match how {
+                    Change::Prev => false,
+                    Change::Next => true,
+                    Change::Flip => !old,
+                };
+                v.camera.invert_y != old
+            }
+            Self::StickSpeed => {
+                let old = v.camera.speed_index();
+                let last = STICK_SPEEDS.len() - 1;
+                let new = match how {
+                    Change::Prev => old.saturating_sub(1),
+                    Change::Next => (old + 1).min(last),
+                    Change::Flip => (old + 1) % STICK_SPEEDS.len(),
+                };
+                v.camera.stick_speed = STICK_SPEEDS[new];
+                new != old
+            }
             _ => {
                 let old = ui_scale_index(v.graphics.ui_scale);
                 let last = UI_SCALE_OPTIONS.len() - 1;
@@ -474,6 +540,18 @@ impl Opt {
             Self::HdQuality => {
                 let preset = defaults.graphics.hd.preset;
                 std::mem::replace(&mut v.graphics.hd.preset, preset) != preset
+            }
+            Self::CameraView => {
+                let view = defaults.camera.view;
+                std::mem::replace(&mut v.camera.view, view) != view
+            }
+            Self::StickUp => {
+                let invert = defaults.camera.invert_y;
+                std::mem::replace(&mut v.camera.invert_y, invert) != invert
+            }
+            Self::StickSpeed => {
+                let speed = defaults.camera.stick_speed;
+                std::mem::replace(&mut v.camera.stick_speed, speed) != speed
             }
             _ => {
                 let scale = defaults.graphics.ui_scale;
@@ -737,6 +815,11 @@ impl Page {
                 O(Opt::OtherCast),
             ],
             Self::Gameplay => &[
+                S("Camera"),
+                O(Opt::CameraView),
+                O(Opt::StickSpeed),
+                O(Opt::StickUp),
+                O(Opt::CameraFollow),
                 S("Auto-refuse"),
                 O(Opt::RefuseTrade),
                 O(Opt::RefuseParty),
@@ -1254,6 +1337,9 @@ impl Settings {
         }
         if sent(Group::Touch) {
             events.push(GameEvent::TouchControlsChanged(now.touch_controls));
+        }
+        if sent(Group::Camera) {
+            events.push(GameEvent::CameraPrefsChanged(now.camera));
         }
     }
 
@@ -2221,6 +2307,45 @@ mod tests {
         let now = &s.values.as_ref().unwrap().now;
         assert_eq!(now.graphics.ui_scale, values().graphics.ui_scale);
         assert_eq!(now.hud, values().hud);
+    }
+
+    #[test]
+    fn a_camera_row_sends_its_own_change_and_no_other() {
+        let start = CameraPrefs::default();
+        type Set = fn(&mut CameraPrefs);
+        let rows: [(Opt, Set); 4] = [
+            (Opt::CameraView, |c| c.view = CameraView::ThirdPerson),
+            (Opt::StickSpeed, |c| c.stick_speed = 125),
+            (Opt::StickUp, |c| c.invert_y = true),
+            (Opt::CameraFollow, |c| c.follow = false),
+        ];
+        for (opt, set) in rows {
+            let mut s = on_page(Page::Gameplay);
+            s.picked = Page::Gameplay.opts().position(|o| o == opt).unwrap();
+            let mut changed = start;
+            set(&mut changed);
+            let remove = press(|k| k.remove = true);
+            for (keys, want) in [(enter(), changed), (remove, start)] {
+                let events = frame_on(&mut s, keys, |_| {});
+                let [GameEvent::CameraPrefsChanged(sent)] = events.as_slice() else {
+                    panic!("{opt:?}: {events:?}");
+                };
+                assert_eq!(*sent, want, "{opt:?}");
+            }
+            // each choice reads differently, and none is the scale's
+            let mut v = values();
+            let shown = |v: &mut SettingsValues| match opt.shown_value(v) {
+                Shown::Toggle(on) => on.to_string(),
+                Shown::Choice(label) => label.to_string(),
+                Shown::Slider(_) => panic!("{opt:?} is no slider"),
+            };
+            let before = shown(&mut v);
+            v.camera = changed;
+            assert_ne!(shown(&mut v), before);
+            assert!(opt.reset(&mut v, &mut values()));
+            let now = &s.values.as_ref().unwrap().now;
+            assert_eq!(now.graphics.ui_scale, values().graphics.ui_scale);
+        }
     }
 
     fn press(set: impl FnOnce(&mut Keys)) -> Keys {

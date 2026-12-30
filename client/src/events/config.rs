@@ -41,6 +41,7 @@ fn settings_values(config: &Config) -> SettingsValues {
         hotbar: config.pad_hotbar,
         pad_keys: config.pad_keys,
         combat: config.pad_combat,
+        camera: config.camera,
     }
 }
 
