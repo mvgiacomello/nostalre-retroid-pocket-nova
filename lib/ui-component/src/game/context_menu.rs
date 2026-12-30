@@ -101,6 +101,12 @@ impl ContextMenu {
         self.items = items;
     }
 
+    /// Moves it in from the edges of a `w` by `h` screen: opened for an actor near one it would hang over
+    pub fn keep_on_screen(&mut self, w: f32, h: f32) {
+        self.x = self.x.min(w - ITEM_W).max(0.0);
+        self.y = self.y.min(h - self.items.len() as f32 * ITEM_H).max(0.0);
+    }
+
     pub fn close(&mut self) {
         self.open = false;
         self.items.clear();
@@ -275,5 +281,20 @@ mod tests {
         menu.build(&mut ui);
 
         assert!(!menu.is_open());
+    }
+
+    #[test]
+    fn a_menu_opened_near_an_edge_shows_every_line() {
+        let mut menu = ContextMenu::new();
+        let line = || ContextMenuItem {
+            label: "Feed".to_string(),
+            action: ContextMenuAction::PetFeed,
+        };
+        menu.open_at(790.0, -40.0, vec![line(), line()]);
+        menu.keep_on_screen(800.0, 600.0);
+        assert_eq!((menu.x, menu.y), (800.0 - ITEM_W, 0.0));
+        menu.open_at(300.0, 599.0, vec![line(), line()]);
+        menu.keep_on_screen(800.0, 600.0);
+        assert_eq!((menu.x, menu.y), (300.0, 600.0 - 2.0 * ITEM_H));
     }
 }

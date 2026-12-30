@@ -163,7 +163,12 @@ impl App {
                                 if !self.open_companion_context_menu(self.input.right_press_target)
                                     && !self.open_pet_context_menu(self.input.right_press_target)
                                 {
-                                    self.open_entity_context_menu(self.input.right_press_entity);
+                                    let (x, y) = self.input.mouse_position;
+                                    let at = (x as f32, y as f32);
+                                    self.open_entity_context_menu(
+                                        self.input.right_press_entity,
+                                        at,
+                                    );
                                 }
                             }
                         }
@@ -332,7 +337,7 @@ impl App {
         true
     }
 
-    fn open_entity_context_menu(&mut self, entity_id: Option<u32>) {
+    pub(super) fn open_entity_context_menu(&mut self, entity_id: Option<u32>, at: (f32, f32)) {
         let Some(entity_id) = entity_id else {
             return;
         };
@@ -345,7 +350,6 @@ impl App {
         if entity.entity_type != EntityType::Player {
             return;
         }
-        let (mx, my) = self.input.mouse_position;
         let target_aid = self.game.world.entities.account_id_of(entity_id);
         let mut items = vec![
             ContextMenuItem {
@@ -409,9 +413,7 @@ impl App {
                 action: ContextMenuAction::AccountName { aid: target_aid },
             });
         }
-        self.windows
-            .context_menu
-            .open_at(mx as f32, my as f32, items);
+        self.windows.context_menu.open_at(at.0, at.1, items);
     }
 
     pub(crate) fn handle_cursor_moved(&mut self, position: winit::dpi::PhysicalPosition<f64>) {

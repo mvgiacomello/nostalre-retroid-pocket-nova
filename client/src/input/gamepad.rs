@@ -1019,7 +1019,8 @@ impl App {
                 Button::R1 if playing => self.gamepad.set = (self.gamepad.set + 1) % PAD_SETS,
                 Button::Left if playing => self.step_target(LockKind::Players, false),
                 Button::Right if playing => self.step_target(LockKind::Players, true),
-                // B's right-click while B itself backs out of a window: item info over a window's item
+                // B's right-click while B itself backs out of a window: item info over a window's item. With no
+                // cursor the same of a list's pick, or of the locked player
                 Button::B
                     if in_game
                         && !self.gamepad.wheel_was_open
@@ -1035,8 +1036,12 @@ impl App {
                 // backing out of the wheel: its release is no click either
                 Button::B => {
                     self.gamepad.menu_presses.insert(button);
-                    if in_game && !self.gamepad.wheel_was_open && self.keys_drive() {
-                        self.with_ui(|ui| ui.pad_info = true);
+                    if in_game && !self.gamepad.wheel_was_open {
+                        if self.keys_drive() {
+                            self.with_ui(|ui| ui.pad_info = true);
+                        } else if playing {
+                            self.open_locked_menu();
+                        }
                     }
                 }
                 Button::R3 if self.back_buttons_work() => self.toggle_cursor(),
@@ -1780,7 +1785,7 @@ impl App {
     }
 
     /// In logical pixels
-    fn screen_size(&self) -> (f32, f32) {
+    pub(super) fn screen_size(&self) -> (f32, f32) {
         let dpi = self.renderer.as_ref().map_or(1.0, |r| r.dpi_scale);
         let size = self.window.as_ref().map(|w| w.inner_size());
         size.map_or((1.0, 1.0), |s| {

@@ -10,11 +10,15 @@ use crate::game_state::GameState;
 use crate::ui::escape::windows_to_walk;
 use nostalre_game::aim::{AimTarget, in_sight};
 use nostalre_game::character::job_class_name;
-use nostalre_game::entity_collection::TALK_RANGE;
+use nostalre_game::chat_room::ChatRoomRegistry;
+use nostalre_game::entity::{Entity, EntityType};
+use nostalre_game::entity_collection::{EntityCollection, TALK_RANGE};
+use nostalre_game::event::GameEvent;
 use nostalre_game::keybinding::HotkeyAction;
 use nostalre_game::pad::{PadAction, PadAttack};
 use nostalre_game::target_lock::{LOCK_REACH, LockKind, holds_lock, lock_candidate, step_lock};
 use nostalre_game::targeting::can_attack;
+use nostalre_network::build_req_enter_room_packet;
 use nostalre_ui_component::menu::Recruit;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowId;
@@ -49,20 +53,52 @@ const AFTER_KEYS: Duration = Duration::from_millis(400);
 enum Near {
     Item,
     Npc,
+    /// An NPC's waiting room, by its id
+    Room(u32),
     Monster,
 }
 
-/// The nearest thing by its distance in cells; of two as near the first of `Item`, `Npc`, `Monster`
-fn nearest(item: Option<i32>, npc: Option<i32>, monster: Option<i32>) -> Option<Near> {
-    [
-        (Near::Item, item),
-        (Near::Npc, npc),
-        (Near::Monster, monster),
-    ]
-    .into_iter()
-    .filter_map(|(near, cells)| Some((near, cells?)))
-    .min_by_key(|&(_, cells)| cells)
-    .map(|(near, _)| near)
+/// The nearest of `things` by its distance in cells; of two as near the first
+fn nearest(things: [Option<(Near, i32)>; 4]) -> Option<Near> {
+    let things = things.into_iter().flatten();
+    things.min_by_key(|&(_, cells)| cells).map(|(near, _)| near)
+}
+
+/// What A does to what is locked
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum OnLock {
+    Attack,
+    /// The shop a player keeps
+    Shop,
+    /// What a right click on a player lists: a deal, an invitation...
+    Menu,
+}
+
+fn on_lock(target: &Entity, enemy: bool) -> Option<OnLock> {
+    match target.entity_type {
+        _ if enemy => Some(OnLock::Attack),
+        EntityType::Player if target.vending_board.is_some() => Some(OnLock::Shop),
+        EntityType::Player => Some(OnLock::Menu),
+        _ => None,
+    }
+}
+
+/// The waiting room nearest to the player that has a place left, and how many cells off its host is. An NPC's only:
+/// the other players sit in rooms of their own to talk. A script may hide the host, its room still shows
+fn nearest_room(entities: &EntityCollection, rooms: &ChatRoomRegistry) -> Option<(u32, i32)> {
+    let from = entities.player()?.movement.cell_position();
+    rooms
+        .iter()
+        .filter(|room| room.cur_count < room.max_count)
+        .filter_map(|room| {
+            let host = entities.get(room.owner_aid)?;
+            (host.entity_type == EntityType::Npc).then(|| {
+                let cells = cell_distance(from, host.movement.cell_position());
+                (room.room_id, cells)
+            })
+        })
+        .filter(|&(_, cells)| cells <= i32::from(TALK_RANGE))
+        .min_by_key(|&(id, cells)| (cells, id))
 }
 
 /// A dialog, a shop or the menu had the buttons (`keys_at`) a moment ago
@@ -234,24 +270,63 @@ impl App {
         if just_talked(self.gamepad.keys_at, Instant::now()) {
             return;
         }
-        if self.game.combat.locked_target.is_some() {
-            if self.locked_enemy().is_some() {
-                self.pad_attack();
+        if let Some(id) = self.game.combat.locked_target {
+            let target = self.game.world.entities.get(id);
+            match target.and_then(|e| on_lock(e, self.locked_enemy().is_some())) {
+                Some(OnLock::Attack) => self.pad_attack(),
+                Some(OnLock::Shop) => self
+                    .pending_events
+                    .push(GameEvent::RequestBuyFromVendor { aid: id }),
+                Some(OnLock::Menu) => self.open_locked_menu(),
+                None => {}
             }
             return;
         }
-        let item = self.closest_item().map(|(_, cells)| cells);
-        let monster = self.closest_monster().map(|(_, cells)| cells);
-        match nearest(item, self.npc_distance(), monster) {
+        let room = nearest_room(&self.game.world.entities, &self.game.chat_rooms);
+        match nearest([
+            self.closest_item().map(|(_, cells)| (Near::Item, cells)),
+            self.npc_distance().map(|cells| (Near::Npc, cells)),
+            room.map(|(id, cells)| (Near::Room(id), cells)),
+            self.closest_monster()
+                .map(|(_, cells)| (Near::Monster, cells)),
+        ]) {
             Some(Near::Item) => {
                 self.pick_up_closest_item();
             }
             Some(Near::Npc) => {
                 self.talk_to_nearest_npc();
             }
+            Some(Near::Room(id)) => {
+                let join = build_req_enter_room_packet(id, self.active_packetver);
+                self.channel.send_packet(join);
+            }
             Some(Near::Monster) => self.pad_attack(),
             None => {}
         }
+    }
+
+    /// The menu a right click on the locked player opens, beside them: the D-pad walks it
+    pub(super) fn open_locked_menu(&mut self) {
+        let Some(id) = self.game.combat.locked_target else {
+            return;
+        };
+        let (w, h) = self.screen_size();
+        let at = self.on_screen(id).unwrap_or((w / 2.0, h / 2.0));
+        self.open_entity_context_menu(Some(id), at);
+        self.windows.context_menu.keep_on_screen(w, h);
+    }
+
+    /// Where an actor stands on the screen, in logical pixels
+    fn on_screen(&self, id: u32) -> Option<(f32, f32)> {
+        let (x, y) = self.game.world.entities.get(id)?.movement.position();
+        let coords = self.game.session.map_coords.as_ref()?;
+        let (x, y) = (x + 0.5, y + 0.5);
+        let (wx, _, wz) = coords.cell_to_world(x, y);
+        let gat = self.game.session.gat.as_ref();
+        let ground = gat.map_or(0.0, |gat| gat.get_height(x, y));
+        let (w, h) = self.screen_size();
+        let camera = &self.renderer.as_ref()?.camera;
+        camera.world_to_screen(wx, ground, wz, w, h)
     }
 
     /// How many cells off the NPC is that the player can talk to
@@ -312,12 +387,62 @@ mod tests {
 
     #[test]
     fn a_takes_the_nearest_thing_and_of_two_as_near_the_first() {
-        let all = |item, npc, monster| nearest(Some(item), Some(npc), Some(monster));
-        assert_eq!(all(3, 3, 3), Some(Near::Item));
-        assert_eq!(all(4, 3, 3), Some(Near::Npc));
-        assert_eq!(all(4, 4, 3), Some(Near::Monster));
-        assert_eq!(nearest(None, None, Some(20)), Some(Near::Monster));
-        assert_eq!(nearest(None, None, None), None);
+        let kinds = [Near::Item, Near::Npc, Near::Room(7), Near::Monster];
+        let at = |cells: [i32; 4]| nearest(std::array::from_fn(|i| Some((kinds[i], cells[i]))));
+        assert_eq!(at([3, 3, 3, 3]), Some(Near::Item));
+        assert_eq!(at([4, 3, 3, 3]), Some(Near::Npc));
+        assert_eq!(at([4, 4, 3, 3]), Some(Near::Room(7)));
+        assert_eq!(at([4, 4, 4, 3]), Some(Near::Monster));
+        assert_eq!(nearest([None; 4]), None);
+    }
+
+    fn stand(game: &mut GameState, id: u32, entity_type: EntityType, job: u16, x: u16) {
+        let e = Entity::new(id, entity_type, job, 1, 1, 0, 0, 0, 0, 0, 0, x, 100, 0, 150);
+        game.world.entities.insert(e);
+    }
+
+    #[test]
+    fn a_goes_by_who_is_locked() {
+        let mut game = GameState::new();
+        stand(&mut game, 1, EntityType::Player, 0, 100);
+        stand(&mut game, 2, EntityType::Monster, 1002, 101);
+        let entities = &mut game.world.entities;
+        assert_eq!(
+            on_lock(entities.get(1).unwrap(), true),
+            Some(OnLock::Attack)
+        );
+        assert_eq!(on_lock(entities.get(1).unwrap(), false), Some(OnLock::Menu));
+        assert_eq!(on_lock(entities.get(2).unwrap(), false), None);
+        entities.get_mut(1).unwrap().vending_board = Some("Potions".into());
+        assert_eq!(on_lock(entities.get(1).unwrap(), false), Some(OnLock::Shop));
+    }
+
+    #[test]
+    fn only_an_npcs_room_with_a_place_left_is_joined() {
+        use nostalre_game::chat_room::ChatRoom;
+        let mut game = GameState::new();
+        stand(&mut game, 1, EntityType::Player, 0, 100);
+        game.world.entities.set_player_id(1);
+        stand(&mut game, 2, EntityType::Player, 8, 101);
+        for (id, x) in [(3, 105), (4, 95), (5, 103), (6, 116)] {
+            stand(&mut game, id, EntityType::Npc, 86, x);
+        }
+        let mut open = |room_id, owner_aid, cur_count, max_count| {
+            game.chat_rooms.upsert(ChatRoom {
+                room_id,
+                owner_aid,
+                title: "Waiting Room".into(),
+                cur_count,
+                max_count,
+                atype: 1,
+            });
+            nearest_room(&game.world.entities, &game.chat_rooms)
+        };
+        assert_eq!(open(10, 2, 1, 20), None, "a player's");
+        assert_eq!(open(11, 5, 1, 0), None, "a sign");
+        assert_eq!(open(12, 6, 1, 20), None, "too far");
+        assert_eq!(open(14, 3, 1, 20), Some((14, 5)));
+        assert_eq!(open(13, 4, 1, 20), Some((13, 5)), "as near: the lower id");
     }
 
     #[test]
@@ -330,14 +455,9 @@ mod tests {
 
     #[test]
     fn only_select_locks_a_player_who_is_no_enemy() {
-        use nostalre_game::entity::{Entity, EntityType};
         use nostalre_game::party::{Party, PartyMember};
         use nostalre_game::targeting::{MapKind, MapProperties};
         let mut game = GameState::new();
-        let stand = |game: &mut GameState, id, entity_type, job, x| {
-            let e = Entity::new(id, entity_type, job, 1, 1, 0, 0, 0, 0, 0, 0, x, 100, 0, 150);
-            game.world.entities.insert(e);
-        };
         stand(&mut game, 1, EntityType::Player, 0, 100);
         stand(&mut game, 2, EntityType::Player, 8, 101);
         stand(&mut game, 3, EntityType::Player, 8, 103);
