@@ -36,6 +36,8 @@ pub struct UiFrame<'a> {
     z_order_snapshot: Vec<WidgetId>,
     modal_layers: Vec<WidgetId>,
     in_popup_layer: bool,
+    /// That layer is only a button floating over the windows, not a list the D-pad is held to
+    floating: bool,
     keyboard_blocked: bool,
     keyboard_owner: Option<WidgetId>,
     typing: bool,
@@ -344,6 +346,7 @@ impl<'a> UiFrame<'a> {
             z_order_snapshot: Vec::new(),
             modal_layers: Vec::new(),
             in_popup_layer: false,
+            floating: false,
             keyboard_blocked: false,
             keyboard_owner,
             typing: false,
@@ -523,8 +526,15 @@ impl<'a> UiFrame<'a> {
             .push(rect);
     }
 
+    /// A popup layer for a button that floats over the windows: the D-pad still walks the ones under it
+    pub fn begin_floating_layer(&mut self, rect: Rect) {
+        self.begin_popup_layer(rect);
+        self.floating = true;
+    }
+
     pub fn end_popup_layer(&mut self) {
         self.in_popup_layer = false;
+        self.floating = false;
     }
 
     /// Whether the pointer belongs to the window being built: nothing above it in
@@ -767,7 +777,7 @@ impl<'a> UiFrame<'a> {
     pub fn spot(&mut self, rect: Rect) {
         self.ctx.spots.push(Spot {
             window: self.current_window,
-            popup: self.in_popup_layer,
+            popup: self.in_popup_layer && !self.floating,
             rect,
         });
     }

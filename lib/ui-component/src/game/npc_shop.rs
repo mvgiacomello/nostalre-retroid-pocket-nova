@@ -515,7 +515,8 @@ impl NpcShop {
             if response.double_clicked() {
                 self.drop_on_output(item_idx, ctx);
             }
-            if response.right_clicked()
+            let asked = is_selected && self.focus == Focus::List && ui.ctx.pad_info;
+            if (response.right_clicked() || asked)
                 && let Some(item) = self.shop.item_at(item_idx)
             {
                 events.push(GameEvent::ShowItemInfoDirect {
@@ -743,7 +744,7 @@ impl NpcShop {
                 ui.text(z_x, text_y, "Z", text_color);
             }
 
-            if response.right_clicked()
+            if (response.right_clicked() || (picked && ui.ctx.pad_info))
                 && let Some(item) = self.shop.item_at(basket_item.source_index)
             {
                 events.push(GameEvent::ShowItemInfoDirect {
@@ -1373,6 +1374,11 @@ mod tests {
             shop_ui.shop.selected_index,
             Some(1),
             "the first key picks the first line, the next walks on"
+        );
+        let asked = frame(&mut shop_ui, |c| c.pad_info = true);
+        assert!(
+            matches!(asked[..], [GameEvent::ShowItemInfoDirect { .. }]),
+            "Select+B, with no cursor to click on the line"
         );
         frame(&mut shop_ui, |c| c.key_enter = true);
         assert!(

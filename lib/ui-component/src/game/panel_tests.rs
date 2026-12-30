@@ -642,6 +642,27 @@ fn the_carts_panel_waits_while_the_storage_is_open() {
     assert!(!win.owns_keyboard(&BuildCtx::test(character, &stage.data)));
 }
 
+/// Select+B, with no cursor to click on the line
+#[test]
+fn a_controller_reads_what_the_picked_line_is() {
+    let mut stage = stage_with_storage(SCREENS[1]);
+    let mut win = StorageWindow::new();
+    stage.storage(&mut win);
+    let events = stage.press(&mut win, |c| c.pad_info = true);
+    assert!(matches!(events[..], [GameEvent::ShowItemInfoDirect { .. }]));
+    stage.ctx.pad_info = false;
+
+    let mut shop = NpcShop::new();
+    shop.shop.open_buy(NPC, goods(&GOODS));
+    stage.shop(&mut shop);
+    stage.ctx.key_down = true;
+    stage.shop(&mut shop);
+    stage.ctx.key_down = false;
+    stage.ctx.pad_info = true;
+    let (events, _) = stage.shop(&mut shop);
+    assert!(matches!(events[..], [GameEvent::ShowItemInfoDirect { .. }]));
+}
+
 /// A finger dragging a list moves its rows with it, and a tap then takes the row under it
 #[test]
 fn a_finger_drags_the_storages_lists() {

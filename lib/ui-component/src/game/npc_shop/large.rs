@@ -209,7 +209,7 @@ impl NpcShop {
             if resp.clicked() {
                 moved = Some(index);
             }
-            if resp.right_clicked() {
+            if resp.right_clicked() || (picked && ui.ctx.pad_info) {
                 self.show_info(index, events);
             }
         }
@@ -252,7 +252,7 @@ impl NpcShop {
             if resp.clicked() {
                 moved = Some(at);
             }
-            if resp.right_clicked() {
+            if resp.right_clicked() || (picked && ui.ctx.pad_info) {
                 self.show_info(index, events);
             }
         }

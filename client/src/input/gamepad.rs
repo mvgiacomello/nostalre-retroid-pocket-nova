@@ -1,6 +1,7 @@
-//! Game controllers, after roBrowser's JoystickUI: left stick walks, right stick moves the cursor, A/B are the
-//! mouse buttons, X attacks the locked target or else the closest monster, Y picks up the closest item or else
-//! talks to the nearest NPC (in
+//! Game controllers, after roBrowser's JoystickUI: left stick walks, right stick turns the camera, A does the obvious
+//! thing (`pad_act`), B goes back, X attacks the locked target or else the closest monster, Y picks up the closest
+//! item or else talks to the nearest NPC. There is no mouse cursor until M1 or Select+R3 shows one, or something
+//! needs it (`pad_cursor`): then the right stick moves it and A/B are the mouse buttons. (In
 //! a dialog A goes on and B cancels; in a shop A moves a line across, Start buys). L1, R1 or both held with a face
 //! button use a hotbar slot, in one of three sets (Select+L1/R1). The camera is ours (the design canvas,
 //! "Camera on controller and touch"): L2/R2 turn it, with Select held they tilt it, Select+Up/Down zooms, R3
@@ -29,6 +30,8 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, KeyCode, NativeKey, PhysicalKey};
 use winit::window::WindowId;
 
+use super::look::Look;
+use super::pad_cursor::{CursorSwitch, StickOwner, StickUse};
 use super::pad_target::{Quick, QuickPress};
 use super::walk_line::{SteadyFacing, WalkLine};
 use crate::App;
@@ -70,7 +73,7 @@ const WALK_REPEAT_FALLBACK: Duration = Duration::from_millis(150);
 const WALK_ENDS: u32 = 4;
 /// Standing between two steps this long is still the same walk
 const WALK_PAUSE: Duration = Duration::from_millis(200);
-/// Search radius, in cells, for X (monsters) and Y (floor items).
+/// Search radius, in cells, for A and X (monsters) and A and Y (floor items).
 const REACH_CELLS: i32 = 20;
 /// The camera at full trigger: degrees turned or tilted a second; a light press goes slower (squared)
 const TURN_DEG_PER_SEC: f32 = 120.0;
@@ -349,6 +352,11 @@ pub(crate) struct Gamepad {
     last_frame: Option<Instant>,
     /// The pad drives the cursor from here (logical px), seeded from the mouse position.
     cursor: Option<(f32, f32)>,
+    /// Whether the player has a cursor to drive
+    pub(super) mouse: CursorSwitch,
+    look: Look,
+    /// When a dialog, a shop or the menu last had the buttons: the press that ends a talk must not start it again
+    pub(super) keys_at: Option<Instant>,
     /// The part of a row the right stick has scrolled the menu's text by, not handed over yet
     scroll_carry: f32,
     /// Pressed while the menu was open: the menu's keys, so their release is not a click.
@@ -690,8 +698,10 @@ impl Gamepad {
         self.aim
     }
 
-    pub(crate) fn clear_buff_lock(&mut self) {
+    /// Another map: who was aimed at and what waited for a click stay behind
+    pub(crate) fn map_changes(&mut self) {
         self.buff_lock = None;
+        self.mouse.map_changes();
     }
 
     fn stick(&self, x: u32, y: u32) -> (f32, f32) {
@@ -815,12 +825,13 @@ impl App {
         self.gamepad_capture();
         self.check_lock();
         self.gamepad_aim(now);
+        self.keep_cursor(event_loop, window, now);
         self.gamepad.wheel_was_open = self.gamepad.wheel.is_some();
         self.gamepad_wheel(now);
-        self.gamepad_cursor(event_loop, window, dt);
+        let look = self.gamepad_stick(event_loop, window, dt);
         self.gamepad_walk(now);
         self.walk_facing(now);
-        self.gamepad_camera(dt);
+        self.gamepad_camera(look, dt);
         self.gamepad_bar();
         self.touch_actions();
 
@@ -850,6 +861,9 @@ impl App {
             moved || !fresh.is_empty(),
             fresh.iter().any(|b| b.is_dpad()),
         );
+        let keys = self.keys_drive();
+        let in_game = self.game.session.app_state == AppState::InGame;
+        self.gamepad.mouse.plays(in_game);
         let pad = super::PadUse {
             used,
             holds: clicking
@@ -864,12 +878,85 @@ impl App {
                 && (self.windows.context_menu.is_open()
                     || !windows_to_walk(&mut self.windows, &mut self.game).is_empty()),
             map: self.windows.world_map_window.is_open(),
-            picks: dpad && (self.windows.npc_shop.shop.is_open() || self.keys_window_open()),
+            picks: dpad && keys,
+            keys,
+            kept: self.gamepad.mouse.kept(),
+            leaves: self.gamepad.mouse.leaves,
         };
+        self.gamepad.mouse.leaves &= pad.holds;
         if self.input.cursor_rests(pad) {
             let aims = self.gamepad.aim.is_some();
             put_cursor_away(self.ui_context.as_mut(), &mut self.game.hover, aims);
         }
+    }
+
+    /// A dialog, a popup or a shop is up, whose buttons the pad's are
+    pub(super) fn keys_drive(&mut self) -> bool {
+        self.windows.npc_shop.shop.is_open() || self.keys_window_open()
+    }
+
+    /// The world map's page, which covers the game: the D-pad goes from map to map on it
+    fn map_page_up(&self) -> bool {
+        self.windows.hud.is_modern() && self.windows.world_map_window.is_open()
+    }
+
+    /// The cursor comes by itself where only one will do, and one the player keeps comes back after what hid it.
+    /// After the aim: a skill the pad just armed has none before
+    fn keep_cursor(&mut self, event_loop: &ActiveEventLoop, window: WindowId, now: Instant) {
+        let needed = self.game.session.app_state == AppState::InGame
+            && self.ui_context.as_ref().is_some_and(|ui| ui.pad_labels)
+            && (self.click_waits() || self.drag_window_open());
+        self.gamepad.mouse.need(needed);
+        let keys = self.windows.menu.is_open() || self.keys_drive();
+        if keys {
+            self.gamepad.keys_at = Some(now);
+        }
+        let playing = self.game.session.app_state == AppState::InGame;
+        if !playing || !self.gamepad.mouse.kept() || keys || self.map_page_up() {
+            return;
+        }
+        if self.input.cursor().is_none() {
+            let (w, h) = self.screen_size();
+            let at = self.gamepad.mouse.at.unwrap_or((w / 2.0, h / 2.0));
+            self.move_cursor(event_loop, window, at);
+        }
+        self.gamepad.mouse.at = self.input.cursor().map(|(x, y)| (x as f32, y as f32));
+    }
+
+    /// Something waits for a click on the world which the right stick does not aim: a trap to pick, a companion's
+    /// skill or patrol, a monster to catch, someone to marry, a skill armed from elsewhere than the pad
+    pub(super) fn click_waits(&self) -> bool {
+        let pending = &self.game.pending_casts;
+        self.gamepad.aim.is_none()
+            && (pending.pending_skill_target.is_some()
+                || pending.pending_companion_skill.is_some()
+                || pending.pending_companion_patrol.is_some()
+                || pending.marriage_targeting
+                || self.game.companions.capture_targeting)
+    }
+
+    /// A window whose items are dragged from one side to the other
+    fn drag_window_open(&self) -> bool {
+        self.game.character.trade.is_active()
+            || self.game.character.mail.window_open
+            || self.windows.vending_setup_window.is_open()
+            || self.windows.vending_shop_window.is_open()
+    }
+
+    /// M1 and Select+R3: the mouse cursor there or gone
+    pub(super) fn toggle_cursor(&mut self) {
+        // the stick aims, and A casts
+        if self.gamepad.aim.is_none() {
+            self.gamepad.mouse.toggle();
+        }
+    }
+
+    /// The back buttons do what the player put on them: they wait while a window has the pad's
+    fn back_buttons_work(&mut self) -> bool {
+        self.game.session.app_state == AppState::InGame
+            && !self.windows.menu.is_open()
+            && !self.keys_drive()
+            && !self.typing()
     }
 
     /// The buttons let go since the last frame: A and B let go of their mouse button
@@ -929,16 +1016,26 @@ impl App {
                 Button::Left if playing => self.step_target(LockKind::Players, false),
                 Button::Right if playing => self.step_target(LockKind::Players, true),
                 // B's right-click while B itself backs out of a window: item info over a window's item
-                Button::B if in_game && !self.gamepad.wheel_was_open => self.gamepad_click(
-                    event_loop,
-                    window,
-                    MouseButton::Right,
-                    ElementState::Pressed,
-                ),
+                Button::B
+                    if in_game
+                        && !self.gamepad.wheel_was_open
+                        && self.input.cursor().is_some() =>
+                {
+                    self.gamepad_click(
+                        event_loop,
+                        window,
+                        MouseButton::Right,
+                        ElementState::Pressed,
+                    )
+                }
                 // backing out of the wheel: its release is no click either
                 Button::B => {
                     self.gamepad.menu_presses.insert(button);
+                    if in_game && !self.gamepad.wheel_was_open && self.keys_drive() {
+                        self.with_ui(|ui| ui.pad_info = true);
+                    }
                 }
+                Button::R3 if self.back_buttons_work() => self.toggle_cursor(),
                 Button::X if playing => self.toggle_auto_fight(),
                 Button::Y if playing => self.auto_fight_mark_target(),
                 _ => {}
@@ -971,10 +1068,7 @@ impl App {
             _ if button.assignable().is_some() => {
                 // the back buttons wait too while a window has the pad's
                 if let Some(key) = button.assignable()
-                    && playing
-                    && !self.keys_window_open()
-                    && !self.windows.npc_shop.shop.is_open()
-                    && !self.typing()
+                    && self.back_buttons_work()
                 {
                     self.run_pad_action(self.config.pad_keys.get(key), button);
                 }
@@ -1001,11 +1095,15 @@ impl App {
                 self.gamepad.menu_presses.insert(button);
                 self.with_ui(|ui| ui.key_escape = true);
             }
+            Button::A if in_game && self.input.cursor().is_none() => {
+                self.gamepad.menu_presses.insert(button);
+                self.pad_act(event_loop, window);
+            }
             Button::A => {
                 self.gamepad_click(event_loop, window, MouseButton::Left, ElementState::Pressed)
             }
             // B is Escape while Escape has something to close (a window, a dialog, a skill waiting for its
-            // target); the right-click otherwise. Select+B is the right-click always
+            // target); the right-click otherwise, where there is a cursor. Select+B is the right-click always
             Button::B if in_game && escape_would_close(&mut self.windows, &mut self.game) => {
                 self.gamepad.menu_presses.insert(button);
                 self.with_ui(|ui| ui.key_escape = true);
@@ -1013,6 +1111,10 @@ impl App {
             Button::B if in_game && self.game.combat.locked_target.is_some() => {
                 self.gamepad.menu_presses.insert(button);
                 self.clear_lock();
+            }
+            // nothing to click on: a press would drop a skill or, twice, turn the camera
+            Button::B if in_game && self.input.cursor().is_none() => {
+                self.gamepad.menu_presses.insert(button);
             }
             Button::B => self.gamepad_click(
                 event_loop,
@@ -1037,6 +1139,15 @@ impl App {
                 self.move_cursor(event_loop, window, at);
             }
             None => self.press_arrow(button),
+        }
+    }
+
+    /// A in an open window with the cursor nowhere yet: onto the player's map, or the window's first button
+    pub(super) fn cursor_to_window(&mut self, event_loop: &ActiveEventLoop, window: WindowId) {
+        let map = &self.windows.world_map_window;
+        let home = map.home().filter(|_| !self.windows.context_menu.is_open());
+        if let Some(at) = home.or_else(|| self.next_spot(Button::Down)) {
+            self.move_cursor(event_loop, window, at);
         }
     }
 
@@ -1205,10 +1316,10 @@ impl App {
         }
     }
 
-    /// The camera while buttons are held: L2/R2 or the touch turn buttons turn it (tilt with Select),
-    /// Select+Up/Down or the touch zoom buttons zoom. Not while the menu is open. The HUD's readout shows
-    /// while it moves and a moment after
-    fn gamepad_camera(&mut self, dt: f32) {
+    /// The camera: the right stick's `look`, and while buttons are held L2/R2 or the touch turn buttons turn it (tilt
+    /// with Select), Select+Up/Down or the touch zoom buttons zoom. Not while the menu is open. The HUD's readout
+    /// shows while the buttons move it and a moment after
+    fn gamepad_camera(&mut self, look: Option<(f32, f32)>, dt: f32) {
         self.gamepad.readout = (self.gamepad.readout - dt).max(0.0);
         let playing =
             self.game.session.app_state == AppState::InGame && !self.windows.menu.is_open();
@@ -1232,6 +1343,13 @@ impl App {
         if moving && reset {
             self.hold_walk();
         }
+        let (look_turn, look_tilt) = match look {
+            Some(stick) => self.gamepad.look.frame(stick, &self.config.camera, dt),
+            None => {
+                self.gamepad.look = Look::default();
+                (0.0, 0.0)
+            }
+        };
         let control = self.camera_control();
         let map_zoom = self.game.session.map_coords.as_ref().map(|c| c.zoom());
         let Some(renderer) = &mut self.renderer else {
@@ -1239,6 +1357,8 @@ impl App {
         };
         let screen_h = renderer.device.surface_config.height as f32;
         let camera = &mut renderer.camera;
+        // the readout stays away: with the stick it would never go
+        camera.look_by(look_turn, look_tilt, control);
         if zoom != 0.0 && playing {
             self.gamepad.zoom_from.get_or_insert(camera.dest_distance);
         } else if let Some(from) = self.gamepad.zoom_from.take()
@@ -1370,6 +1490,8 @@ impl App {
             self.gamepad.aim_dir = None;
             self.gamepad.aim_lock = true;
         }
+        // one thing has the stick (`StickUse`)
+        let taken = self.windows.menu.is_open() || self.keys_drive();
         let class = match pending {
             Some(PendingSkillTarget::Ground { .. }) => Some(TargetClass::Ground),
             Some(PendingSkillTarget::Entity { skill, .. }) => self
@@ -1415,7 +1537,10 @@ impl App {
             return;
         };
         let origin = player.movement.cell_position();
-        let stick = self.gamepad.stick(axis::Z, axis::RZ);
+        let stick = match taken {
+            true => (0.0, 0.0),
+            false => self.gamepad.stick(axis::Z, axis::RZ),
+        };
         let stick_tilted = stick != (0.0, 0.0);
         let yaw = self.renderer.as_ref().map_or(0.0, |r| r.camera.yaw);
         let dir = aim_dir(stick, yaw, self.gamepad.aim_dir, player.direction);
@@ -1611,34 +1736,59 @@ impl App {
         }
     }
 
-    /// Right stick: the cursor, as if the mouse moved (the UI and the world both see it). Frozen in aim mode,
-    /// and while Select is held alone (the stick is the wheel's). In the menu, which the D-pad and buttons
-    /// drive, it scrolls the text shown instead (an item's description, a quest's, a skill's); so it does
-    /// a talk too long for its panel.
-    fn gamepad_cursor(&mut self, event_loop: &ActiveEventLoop, window: WindowId, dt: f32) {
-        let (x, y) = self.gamepad.stick(axis::Z, axis::RZ);
-        if self.windows.menu.is_open()
-            || (self.panel_up() && self.windows.npc_dialog.text_scrolls())
-        {
-            self.gamepad.cursor = None;
-            let rows = self.gamepad.menu_scroll(y, dt);
+    /// The right stick to the one thing that has it (`StickUse`): the text shown in the menu (an item's description, a
+    /// quest's, a skill's) or a long talk scrolls, the cursor moves. The wheel and the aim read it themselves; returned
+    /// where it is the camera's
+    fn gamepad_stick(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window: WindowId,
+        dt: f32,
+    ) -> Option<(f32, f32)> {
+        let stick = self.gamepad.stick(axis::Z, axis::RZ);
+        let keys = self.keys_drive() || self.map_page_up();
+        let owner = StickUse {
+            in_game: self.game.session.app_state == AppState::InGame,
+            menu: self.windows.menu.is_open(),
+            long_text: self.panel_up() && self.windows.npc_dialog.text_scrolls(),
+            keys,
+            aims: self.gamepad.aim.is_some(),
+            wheel: self.gamepad.wheel.is_some() || self.gamepad.select_alone.is_some(),
+            cursor: self.gamepad.mouse.kept(),
+        }
+        .owner();
+        if owner == StickOwner::Scroll {
+            let rows = self.gamepad.menu_scroll(stick.1, dt);
             self.with_ui(|ui| ui.pad_scroll = rows);
-            return;
+        } else {
+            self.gamepad.scroll_carry = 0.0;
         }
-        self.gamepad.scroll_carry = 0.0;
-        let wheel = self.gamepad.wheel.is_some() || self.gamepad.select_alone.is_some();
-        if (x == 0.0 && y == 0.0) || self.gamepad.aim.is_some() || wheel {
+        if owner == StickOwner::Cursor && stick != (0.0, 0.0) {
+            self.stick_moves_cursor(event_loop, window, stick, dt);
+        } else {
             self.gamepad.cursor = None;
-            return;
         }
+        (owner == StickOwner::Camera).then_some(stick)
+    }
+
+    /// In logical pixels
+    fn screen_size(&self) -> (f32, f32) {
         let dpi = self.renderer.as_ref().map_or(1.0, |r| r.dpi_scale);
-        let (w, h) = self
-            .window
-            .as_ref()
-            .map(|w| w.inner_size())
-            .map_or((1.0, 1.0), |s| {
-                (s.width as f32 / dpi, s.height as f32 / dpi)
-            });
+        let size = self.window.as_ref().map(|w| w.inner_size());
+        size.map_or((1.0, 1.0), |s| {
+            (s.width as f32 / dpi, s.height as f32 / dpi)
+        })
+    }
+
+    /// The cursor, as if the mouse moved (the UI and the world both see it)
+    fn stick_moves_cursor(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window: WindowId,
+        (x, y): (f32, f32),
+        dt: f32,
+    ) {
+        let (w, h) = self.screen_size();
         let (cx, cy) = self
             .gamepad
             .cursor
@@ -1777,7 +1927,8 @@ impl App {
         }
     }
 
-    pub(super) fn closest_monster(&self) -> Option<u32> {
+    /// The monster X takes with nothing locked, and how many cells off it is
+    pub(super) fn closest_monster(&self) -> Option<(u32, i32)> {
         let player = self.game.world.entities.player()?;
         let (px, py) = player.movement.cell_position();
         self.game
@@ -1788,17 +1939,13 @@ impl App {
             .map(|e| (e.id, cell_distance((px, py), e.movement.cell_position())))
             .filter(|&(_, d)| d <= REACH_CELLS)
             .min_by_key(|&(_, d)| d)
-            .map(|(id, _)| id)
     }
 
-    /// False when no item lies within reach
-    fn pick_up_closest_item(&mut self) -> bool {
-        let Some(player) = self.game.world.entities.player() else {
-            return false;
-        };
+    /// The item on the floor Y takes, and how many cells off it is
+    pub(super) fn closest_item(&self) -> Option<(u32, i32)> {
+        let player = self.game.world.entities.player()?;
         let (px, py) = player.movement.cell_position();
-        let closest = self
-            .game
+        self.game
             .world
             .floor_items
             .values()
@@ -1810,8 +1957,11 @@ impl App {
             })
             .filter(|&(_, d)| d <= REACH_CELLS)
             .min_by_key(|&(_, d)| d)
-            .map(|(id, _)| id);
-        let Some(id) = closest else {
+    }
+
+    /// False when no item lies within reach
+    pub(super) fn pick_up_closest_item(&mut self) -> bool {
+        let Some((id, _)) = self.closest_item() else {
             return false;
         };
         self.game.combat.attack_target_id = None;
@@ -2431,5 +2581,16 @@ mod tests {
         ui.end_popup_layer();
         drop(ui);
         assert_eq!(xs(&ctx, &state), [40.0]);
+
+        // the level-up buttons float over the windows and hold nothing
+        let mut ui = test_frame(&mut ctx, &mut state);
+        ui.window_at(under, 200.0, 200.0, 10.0, 0.0, 0.0);
+        ui.interact(WidgetId(101), Rect::new(10.0, 10.0, 20.0, 20.0));
+        ui.window_at(hotbar, 200.0, 50.0, 10.0, 0.0, 500.0);
+        ui.begin_floating_layer(Rect::new(300.0, 10.0, 50.0, 50.0));
+        ui.interact(WidgetId(104), Rect::new(300.0, 10.0, 50.0, 50.0));
+        ui.end_popup_layer();
+        drop(ui);
+        assert_eq!(xs(&ctx, &state), [10.0]);
     }
 }

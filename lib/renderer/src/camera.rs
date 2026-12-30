@@ -415,6 +415,25 @@ impl Camera {
         self.adjust_pitch(delta_deg, control);
     }
 
+    /// Turns and tilts at once, with nothing left to ease: the view stops with the stick that turns it. The whole
+    /// tilt band, as Ctrl gives
+    pub fn look_by(&mut self, turn_deg: f32, tilt_deg: f32, control: CameraControl) {
+        let (yaw, pitch) = (self.dest_yaw, self.dest_pitch);
+        // each only when asked: a call by 0 still pulls the view into its band
+        if turn_deg != 0.0 {
+            self.rotate(turn_deg, control);
+            self.yaw += self.dest_yaw - yaw;
+        }
+        if tilt_deg != 0.0 {
+            let control = CameraControl {
+                ctrl: true,
+                ..control
+            };
+            self.adjust_pitch(tilt_deg, control);
+            self.pitch += self.dest_pitch - pitch;
+        }
+    }
+
     /// The starting view again: 45° down at 300, facing north outdoors, the fixed angle indoors; in third person behind
     /// the player
     pub fn reset_view(&mut self, control: CameraControl) {
@@ -907,6 +926,31 @@ mod tests {
             near.min(360.0 - near) < 1.0,
             "toward the camera is down the screen, 0: {near}"
         );
+    }
+
+    #[test]
+    fn a_look_is_done_at_once_and_keeps_to_the_bands() {
+        let mut camera = Camera::default();
+        camera.look_by(30.0, -5.0, CameraControl::default());
+        let (yaw, pitch) = (camera.yaw, camera.pitch);
+        assert!((yaw.to_degrees() - 30.0).abs() < 1e-3 && (pitch.to_degrees() - 40.0).abs() < 1e-3);
+        camera.interpolate(1.0);
+        assert!((camera.yaw - yaw).abs() < 1e-5 && (camera.pitch - pitch).abs() < 1e-5);
+        // what R2 left to ease goes on by itself
+        camera.rotate_by(10.0, CameraControl::default());
+        camera.look_by(5.0, 0.0, CameraControl::default());
+        assert!((camera.yaw - yaw).to_degrees() < 5.1);
+        assert!((camera.dest_yaw - yaw).to_degrees() > 14.9);
+
+        camera.look_by(0.0, -90.0, CameraControl::default());
+        assert!((camera.dest_pitch.to_degrees() - 25.0).abs() < 1e-3);
+        let indoor = CameraControl {
+            indoor: true,
+            ..CameraControl::default()
+        };
+        camera.look_by(180.0, 90.0, indoor);
+        assert!((camera.dest_yaw.to_degrees() + 25.0).abs() < 1e-3);
+        assert!((camera.dest_pitch.to_degrees() - 55.0).abs() < 1e-3);
     }
 
     #[test]

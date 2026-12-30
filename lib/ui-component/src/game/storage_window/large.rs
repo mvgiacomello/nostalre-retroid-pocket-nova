@@ -357,7 +357,7 @@ impl Sides {
                 self.picks[side] = at;
                 tapped = Some(at);
             }
-            if resp.right_clicked() {
+            if resp.right_clicked() || (picked && ui.ctx.pad_info) {
                 events.push(GameEvent::ShowItemInfoDirect {
                     item: Box::new(entry.item.clone()),
                 });

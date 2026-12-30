@@ -1,5 +1,7 @@
 pub(crate) mod auto_fight;
 pub(crate) mod gamepad;
+mod look;
+mod pad_cursor;
 mod pad_target;
 pub(crate) mod soft_keyboard;
 pub(crate) mod touch;
@@ -42,6 +44,12 @@ pub struct PadUse {
     pub map: bool,
     /// The D-pad was pressed in a window that marks its own pick
     pub picks: bool,
+    /// Such a window is up, whatever was pressed
+    pub keys: bool,
+    /// The player has the cursor on, or something needs it (`pad_cursor`)
+    pub kept: bool,
+    /// It was switched off
+    pub leaves: bool,
 }
 
 pub struct InputState {
@@ -110,17 +118,25 @@ impl InputState {
 
     /// Once per frame: puts the cursor away when the controller has no use for it, and says so. One a mouse or a
     /// finger left goes as soon as the controller is used; the controller's own once the player walks on, the
-    /// window it was for closes, or one comes that shows its pick itself
+    /// window it was for closes, or one comes that shows its pick itself; one that is `kept` only for the latter
     pub fn cursor_rests(&mut self, pad: PadUse) -> bool {
         let before = std::mem::replace(&mut self.pad_before, pad);
         self.pad_since |= pad.used;
         if pad.holds || self.cursor().is_none() {
             return false;
         }
-        let rests = if self.cursor_by_pad {
+        let rests = if pad.kept {
+            // the caller brings it back after them
+            pad.menu || pad.keys || pad.map != before.map
+        } else if self.cursor_by_pad {
             let opened_map = pad.map && !before.map;
             let left_window = before.window && !pad.window;
-            pad.menu || pad.picks || opened_map || left_window || (pad.walks && !pad.window)
+            pad.leaves
+                || pad.menu
+                || pad.picks
+                || opened_map
+                || left_window
+                || (pad.walks && !pad.window)
         } else {
             self.pad_since
         };
@@ -363,6 +379,44 @@ mod tests {
         input.move_cursor((400.0, 300.0));
         input.cursor_by_pad = true;
         assert!(!input.cursor_rests(map), "the D-pad's place on the map");
+    }
+
+    /// M1's cursor goes only for what drives itself, and is back after it; switched off it waits for a held button
+    #[test]
+    fn a_kept_cursor_survives_walking_and_a_closing_window() {
+        let kept = PadUse {
+            used: true,
+            kept: true,
+            ..PadUse::default()
+        };
+        let mut input = InputState::new();
+        input.move_cursor((400.0, 300.0));
+        input.cursor_by_pad = true;
+        let window = PadUse {
+            window: true,
+            ..kept
+        };
+        let walks = PadUse {
+            walks: true,
+            picks: false,
+            ..kept
+        };
+        for frame in [window, kept, walks] {
+            assert!(!input.cursor_rests(frame), "{frame:?}");
+        }
+        for frame in [PadUse { menu: true, ..kept }, PadUse { keys: true, ..kept }] {
+            assert!(input.cursor_rests(frame), "{frame:?}");
+            input.move_cursor((400.0, 300.0));
+            input.cursor_by_pad = true;
+        }
+
+        let off = PadUse {
+            leaves: true,
+            ..PadUse::default()
+        };
+        assert!(!input.cursor_rests(PadUse { holds: true, ..off }));
+        assert!(input.cursor_rests(off));
+        assert_eq!(input.cursor(), None);
     }
 
     const GAT_DIM: i32 = 24;

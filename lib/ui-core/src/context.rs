@@ -116,6 +116,8 @@ pub struct UiContext {
     /// Rows the controller's right stick scrolls this frame while the menu is open, down positive: the menu's
     /// text that scrolls takes them (`UiFrame::take_pad_scroll`)
     pub pad_scroll: i32,
+    /// The controller asked what the picked line of a dialog's list is, as a right click on it does
+    pub pad_info: bool,
     /// What those hints call each button
     pub pad_caps: PadCaps,
     /// The fingers on the screen
@@ -183,6 +185,7 @@ impl UiContext {
             frameless: false,
             panel_up: false,
             pad_scroll: 0,
+            pad_info: false,
             pad_caps: PadCaps::default(),
             fingers: Vec::new(),
             spots: Vec::new(),
@@ -283,6 +286,7 @@ impl UiContext {
         self.mouse_pressed = false;
         self.mouse_double_clicked = false;
         self.mouse_right_clicked = false;
+        self.pad_info = false;
         self.typed_chars.clear();
         self.pressed_codes.clear();
         self.key_backspace = false;

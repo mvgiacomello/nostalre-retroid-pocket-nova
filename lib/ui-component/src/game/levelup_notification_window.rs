@@ -114,7 +114,7 @@ impl LevelUpNotificationWindow {
     /// Drawn in a popup layer so the icon stays clickable over any window it
     /// overlaps, and swallows the click instead of sharing it with that window.
     fn icon(&self, ui: &mut UiFrame, id: WidgetId, rect: Rect) -> bool {
-        ui.begin_popup_layer(rect);
+        ui.begin_floating_layer(rect);
         let resp = ui.interact(id, rect);
         if resp.hovered() {
             ui.any_interactive_hovered = true;

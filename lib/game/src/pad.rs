@@ -64,7 +64,7 @@ impl PadButton {
     /// What the in-game button does, as the Controller page names it
     pub fn role(self) -> &'static str {
         match self {
-            Self::A => "Click / OK",
+            Self::A => "Act / OK",
             Self::B => "Right-click / Back",
             Self::X => "Attack",
             Self::Y => "Pick up / Talk",
@@ -363,6 +363,8 @@ pub enum PadAction {
     PickUp,
     ChatLine,
     Menu,
+    /// The mouse cursor there or gone, as Select+R3
+    ToggleCursor,
     /// From the classic camera to the third-person one and back
     SwitchCamera,
     /// As Select+X
@@ -386,6 +388,7 @@ impl PadAction {
             Self::PickUp,
             Self::ChatLine,
             Self::Menu,
+            Self::ToggleCursor,
             Self::SwitchCamera,
             Self::AutoFight,
         ]
@@ -411,6 +414,7 @@ impl PadAction {
             Self::PickUp => "Pick up / Talk".into(),
             Self::ChatLine => "Type in chat".into(),
             Self::Menu => "Menu".into(),
+            Self::ToggleCursor => "Mouse cursor".into(),
             Self::SwitchCamera => "Switch camera".into(),
             Self::AutoFight => "Auto-fight".into(),
             Self::Hotbar(slot) => {
@@ -448,11 +452,11 @@ pub struct PadKeys {
 }
 
 impl Default for PadKeys {
-    /// The first hotbar slot and the camera under the fingers that never leave the back, the D-pad on the enemies
+    /// The mouse cursor and the camera under the fingers that never leave the back, the D-pad on the enemies
     fn default() -> Self {
         Self {
             map: [
-                PadAction::Hotbar(0),
+                PadAction::ToggleCursor,
                 PadAction::SwitchCamera,
                 PadAction::Open(HotkeyAction::ToggleWorldMap),
                 PadAction::Hotbar(1),
@@ -699,7 +703,8 @@ mod tests {
     }
 
     #[test]
-    fn the_second_back_button_switches_the_camera() {
+    fn the_back_buttons_have_the_cursor_and_the_camera() {
+        assert_eq!(PadKeys::default().get(PadKey::M1), PadAction::ToggleCursor);
         assert_eq!(PadKeys::default().get(PadKey::M2), PadAction::SwitchCamera);
     }
 

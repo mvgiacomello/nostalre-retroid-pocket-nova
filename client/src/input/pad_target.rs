@@ -1,18 +1,23 @@
 //! The controller's target lock (`nostalre_game::target_lock`) and what fights by it: the D-pad steps it across
-//! the enemies in sight, X attacks it, an armed skill starts its aim on it, a quick press casts at it.
+//! the enemies in sight, X attacks it, an armed skill starts its aim on it, a quick press casts at it. And A with no
+//! cursor (`pad_act`).
 
 use std::time::{Duration, Instant};
 
 use super::gamepad::{Button, cell_distance};
 use crate::App;
 use crate::game_state::GameState;
+use crate::ui::escape::windows_to_walk;
 use nostalre_game::aim::{AimTarget, in_sight};
 use nostalre_game::character::job_class_name;
+use nostalre_game::entity_collection::TALK_RANGE;
 use nostalre_game::keybinding::HotkeyAction;
 use nostalre_game::pad::{PadAction, PadAttack};
 use nostalre_game::target_lock::{LOCK_REACH, LockKind, holds_lock, lock_candidate, step_lock};
 use nostalre_game::targeting::can_attack;
 use nostalre_ui_component::menu::Recruit;
+use winit::event_loop::ActiveEventLoop;
+use winit::window::WindowId;
 
 /// A skill's button let go within this casts at the lock; held longer it is aimed by hand
 const QUICK_PRESS: Duration = Duration::from_millis(250);
@@ -34,6 +39,35 @@ fn x_press(locked: Option<u32>, nearest: Option<u32>, x: PadAttack) -> Option<XP
         (None, PadAttack::Attack) => nearest.map(XPress::Attack),
         (None, PadAttack::LockFirst) => nearest.map(XPress::Lock),
     }
+}
+
+/// A does nothing this long after a dialog, a shop or the menu: the press that ends a talk would start it again
+const AFTER_KEYS: Duration = Duration::from_millis(400);
+
+/// What A does without a cursor and with nothing locked
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Near {
+    Item,
+    Npc,
+    Monster,
+}
+
+/// The nearest thing by its distance in cells; of two as near the first of `Item`, `Npc`, `Monster`
+fn nearest(item: Option<i32>, npc: Option<i32>, monster: Option<i32>) -> Option<Near> {
+    [
+        (Near::Item, item),
+        (Near::Npc, npc),
+        (Near::Monster, monster),
+    ]
+    .into_iter()
+    .filter_map(|(near, cells)| Some((near, cells?)))
+    .min_by_key(|&(_, cells)| cells)
+    .map(|(near, _)| near)
+}
+
+/// A dialog, a shop or the menu had the buttons (`keys_at`) a moment ago
+fn just_talked(keys_at: Option<Instant>, now: Instant) -> bool {
+    keys_at.is_some_and(|at| now.duration_since(at) < AFTER_KEYS)
 }
 
 /// A hotbar press that may turn out a quick cast: the skill it arms waits only next frame
@@ -172,13 +206,60 @@ impl App {
     pub(super) fn pad_attack(&mut self) {
         match x_press(
             self.locked_enemy(),
-            self.closest_monster(),
+            self.closest_monster().map(|(id, _)| id),
             self.config.pad_combat.x,
         ) {
             Some(XPress::Attack(id)) => self.initiate_attack(id),
             Some(XPress::Lock(id)) => self.game.combat.locked_target = Some(id),
             None => {}
         }
+    }
+
+    /// A with no cursor: what lies at hand, never a click on the world
+    pub(super) fn pad_act(&mut self, event_loop: &ActiveEventLoop, window: WindowId) {
+        if self.game.companions.pet_roulette.is_some() {
+            self.try_pet_modal_click();
+            return;
+        }
+        // M1 sent the cursor away a click waits for
+        if self.click_waits() || self.game.session.player_dead {
+            return;
+        }
+        if self.windows.context_menu.is_open()
+            || !windows_to_walk(&mut self.windows, &mut self.game).is_empty()
+        {
+            self.cursor_to_window(event_loop, window);
+            return;
+        }
+        if just_talked(self.gamepad.keys_at, Instant::now()) {
+            return;
+        }
+        if self.game.combat.locked_target.is_some() {
+            if self.locked_enemy().is_some() {
+                self.pad_attack();
+            }
+            return;
+        }
+        let item = self.closest_item().map(|(_, cells)| cells);
+        let monster = self.closest_monster().map(|(_, cells)| cells);
+        match nearest(item, self.npc_distance(), monster) {
+            Some(Near::Item) => {
+                self.pick_up_closest_item();
+            }
+            Some(Near::Npc) => {
+                self.talk_to_nearest_npc();
+            }
+            Some(Near::Monster) => self.pad_attack(),
+            None => {}
+        }
+    }
+
+    /// How many cells off the NPC is that the player can talk to
+    fn npc_distance(&self) -> Option<i32> {
+        let entities = &self.game.world.entities;
+        let from = entities.player()?.movement.cell_position();
+        let npc = entities.nearest_talkable_npc(from, TALK_RANGE)?;
+        Some(cell_distance(from, npc.movement.cell_position()))
     }
 
     /// Casts the skill waiting for its target at the lock, as a click on it does. One that cannot go out now (a
@@ -202,6 +283,7 @@ impl App {
             PadAction::ChatLine => self.windows.chat_window.open(),
             PadAction::Menu if self.windows.hud.is_modern() => self.windows.menu.open(),
             PadAction::Menu => self.windows.system_menu.open = true,
+            PadAction::ToggleCursor => self.toggle_cursor(),
             PadAction::SwitchCamera => self.switch_camera(),
             PadAction::AutoFight => self.toggle_auto_fight(),
             PadAction::Hotbar(slot) => self.press_hotbar_slot(usize::from(slot), button),
@@ -226,6 +308,24 @@ mod tests {
         let nearest = |x| x_press(None, Some(1), x);
         assert_eq!(nearest(PadAttack::Attack), Some(XPress::Attack(1)));
         assert_eq!(nearest(PadAttack::LockFirst), Some(XPress::Lock(1)));
+    }
+
+    #[test]
+    fn a_takes_the_nearest_thing_and_of_two_as_near_the_first() {
+        let all = |item, npc, monster| nearest(Some(item), Some(npc), Some(monster));
+        assert_eq!(all(3, 3, 3), Some(Near::Item));
+        assert_eq!(all(4, 3, 3), Some(Near::Npc));
+        assert_eq!(all(4, 4, 3), Some(Near::Monster));
+        assert_eq!(nearest(None, None, Some(20)), Some(Near::Monster));
+        assert_eq!(nearest(None, None, None), None);
+    }
+
+    #[test]
+    fn the_press_that_ends_a_talk_does_not_start_another() {
+        let t = Instant::now();
+        assert!(!just_talked(None, t));
+        assert!(just_talked(Some(t), t + Duration::from_millis(399)));
+        assert!(!just_talked(Some(t), t + Duration::from_millis(400)));
     }
 
     #[test]

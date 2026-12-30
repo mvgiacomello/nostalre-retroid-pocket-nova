@@ -2491,13 +2491,13 @@ mod tests {
         assert_eq!(at(&s), current);
         frame_on(&mut s, press(|k| k.next_tab = true), |_| {});
         assert_eq!(s.page, Page::Controller);
-        assert_eq!(at(&s), PadAction::Say(0));
+        assert_eq!(at(&s), PadAction::Hotbar(0));
         frame_on(&mut s, press(|k| k.down = true), |_| {});
         let events = frame_on(&mut s, enter(), |_| {});
         let [GameEvent::PadKeysChanged(keys)] = events.as_slice() else {
             panic!("{events:?}");
         };
-        assert_eq!(keys.get(PadKey::M1), PadAction::Say(1));
+        assert_eq!(keys.get(PadKey::M1), PadAction::Hotbar(1));
         assert!(s.choosing.is_none());
         // Escape leaves the list, not the page
         frame_on(&mut s, enter(), |_| {});
