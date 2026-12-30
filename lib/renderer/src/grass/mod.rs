@@ -26,6 +26,8 @@ pub const GRASS_WGSL: &str = concat!(
 /// Tufts fade out toward this distance from the camera target (32 cells): past the screen's edge at the
 /// default zoom.
 pub const FAR: f32 = 320.0;
+/// In third person, where it is seen from the side: much of it is behind other grass, or too far to tell
+const FAR_THIRD_PERSON: f32 = 200.0;
 /// An optional blade picture in the local game data (a loose file or a GRF entry), drawn instead of the procedural
 /// blades. Not shipped: whoever plays drops their own picture there.
 pub const BLADE_ART_PATH: &str = "data\\texture\\nostalre\\grass.png";
@@ -241,13 +243,15 @@ impl GrassRenderer {
         view_proj: glam::Mat4,
         focus: glam::Vec3,
         time: f32,
+        third_person: bool,
     ) {
+        let far = if third_person { FAR_THIRD_PERSON } else { FAR };
         let Some(field) = &self.field else {
             return;
         };
-        let wanted = chunks::wanted_chunks(field, focus, FAR);
-        // keep a chunk's width past FAR, so turning on the spot does not remake the edge
-        let keep = chunks::wanted_chunks(field, focus, FAR + CHUNK_CELLS as f32 * field.cell_size());
+        let wanted = chunks::wanted_chunks(field, focus, far);
+        // keep a chunk's width past it, so turning on the spot does not remake the edge
+        let keep = chunks::wanted_chunks(field, focus, far + CHUNK_CELLS as f32 * field.cell_size());
         self.resident.retain(|r| keep.contains(&r.bounds.key));
         let missing = wanted
             .iter()
@@ -271,11 +275,11 @@ impl GrassRenderer {
             });
         }
         let bounds: Vec<ChunkBox> = self.resident.iter().map(|r| r.bounds).collect();
-        self.draw = chunks::draw_list(&bounds, view_proj, focus, FAR, self.tier.budget());
+        self.draw = chunks::draw_list(&bounds, view_proj, focus, far, self.tier.budget());
         let uniform = GrassUniform {
             focus: [focus.x, focus.z],
             time,
-            far: FAR,
+            far,
             wind: [0.8, 0.6],
             max_quads: (vertices_per_tuft(self.tier) / 6) as f32,
             gain: self.art.gain,

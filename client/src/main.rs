@@ -17,6 +17,7 @@ mod overlay;
 mod reconnect;
 mod scene;
 mod script;
+mod sky;
 mod sound;
 mod sprite;
 mod ui;
@@ -135,7 +136,7 @@ struct App {
     effect_loader: effect_loader::EffectLoader,
     effect_holder: EffectHolder,
     effect_queue: EffectQueue,
-    map_fog: Option<nostalre_formats::fog_table::FogEntry>,
+    map_sky: sky::MapSky,
     grf: Option<std::sync::Arc<GrfArchive>>,
     /// The install's Equipment Attributes scripts in their Lua state, loaded on the window's first opening; none
     /// without them
@@ -240,7 +241,7 @@ impl App {
             effect_loader: effect_loader::EffectLoader::new(),
             effect_holder: EffectHolder::new(),
             effect_queue,
-            map_fog: None,
+            map_sky: sky::MapSky::default(),
             grf: None,
             equipment_properties: None,
             equipment_properties_tried: false,
@@ -353,15 +354,6 @@ impl App {
         let was_indoor = self.game.session.camera_locked;
         self.game.session.camera_locked = map_data.indoor;
         if let Some(renderer) = &mut self.renderer {
-            let [r, g, b] =
-                nostalre_game::data_table::map_cloud_table::map_background_color(map_name)
-                    .unwrap_or([0.0, 0.0, 0.0]);
-            renderer.clear_color = nostalre_renderer::wgpu::Color {
-                r: r as f64,
-                g: g as f64,
-                b: b as f64,
-                a: 1.0,
-            };
             let session = &mut self.game.session;
             session.camera_enters_map(&mut renderer.camera, was_indoor);
         }
@@ -399,11 +391,16 @@ impl App {
         let (mut spr_paths, mut str_names) =
             nostalre_game::effects::ambient_effect_assets(&map_data.rsw);
 
-        self.map_fog = map_data.fog;
+        self.map_sky = sky::MapSky::new(
+            map_name,
+            map_data.indoor,
+            map_data.fog,
+            self.game.data_table.map_position.as_ref(),
+        );
 
         if let Some(renderer) = &mut self.renderer {
-            let fog = if self.config.fog { map_data.fog } else { None };
-            renderer.load_map(&map_data.gnd, &map_data.rsw, grf, fog);
+            // the fog comes with `show_sky`
+            renderer.load_map(&map_data.gnd, &map_data.rsw, grf, None);
             renderer.set_map_indoor(map_data.indoor);
             renderer.set_relief(&map_data.gnd, &map_data.rsw, self.game.session.gat.as_ref());
             renderer.set_map_grade(map_name);
@@ -460,6 +457,7 @@ impl App {
         if let Some(track) = bgm_track {
             self.play_bgm_track(&track);
         }
+        self.show_sky();
         self.place_map_signs(map_name);
         self.show_map_title(map_name);
     }

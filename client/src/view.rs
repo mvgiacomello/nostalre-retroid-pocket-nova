@@ -31,7 +31,7 @@ impl App {
             return;
         }
         session.switch_camera(camera, third_person, behind);
-        renderer.refresh_fog();
+        self.show_sky();
         self.gamepad.zoom_ends();
         self.hold_walk();
     }

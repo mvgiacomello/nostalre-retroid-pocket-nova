@@ -319,7 +319,7 @@ pub fn project_billboard_biased(
     Some(([sx, sy], ndc_z, ppu))
 }
 
-/// Depth bias for entity sprites. Effect quads that must occlude against the body
+/// Depth bias for entity sprites in the classic view (`Camera::entity_depth_bias`). Effect quads that must occlude against the body
 /// use the same value so comparison is purely front/back.
 pub const ENTITY_DEPTH_BIAS_UNITS: f32 = 4.0;
 
@@ -345,7 +345,7 @@ pub fn project_billboard_depth_anchored(
         screen_w,
         screen_h,
     )?;
-    let ndc_z = ndc_z - camera.near * ENTITY_DEPTH_BIAS_UNITS / (clip_w * clip_w);
+    let ndc_z = ndc_z - camera.near * camera.entity_depth_bias() / (clip_w * clip_w);
     Some(([sx, sy], ndc_z, ppu, view_z(camera, depth_pos)))
 }
 

@@ -119,6 +119,7 @@ impl App {
         self.game.character.prune_expired(now_ms);
         self.update_movement(delta, elapsed);
         self.update_camera(delta);
+        self.update_sky();
         if let Some(renderer) = &self.renderer {
             self.game.combat.damage_numbers.view_yaw = renderer.camera.yaw;
         }

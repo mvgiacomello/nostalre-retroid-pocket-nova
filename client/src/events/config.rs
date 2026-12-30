@@ -255,8 +255,8 @@ impl App {
             }
             self.config.custom.hd = hd;
         }
+        self.show_sky();
         if let Some(renderer) = &mut self.renderer {
-            renderer.set_fog(if fog { self.map_fog } else { None });
             if world_filter_changed {
                 renderer.set_world_filtering(filter_world, self.grf.as_deref());
             }

@@ -604,6 +604,18 @@ impl Camera {
         self.target - glam::Vec3::Y * up
     }
 
+    /// How far toward the eye an upright sprite's depth moves, so the ground at the feet does not cover them. The lower
+    /// the eye, the longer the ground is seen over there
+    pub fn entity_depth_bias(&self) -> f32 {
+        let classic = crate::effect_sprite::ENTITY_DEPTH_BIAS_UNITS;
+        if !self.third_person {
+            return classic;
+        }
+        let to_eye = self.eye() - self.look_point();
+        let over = (-to_eye.y).max(f32::EPSILON);
+        (classic * to_eye.x.hypot(to_eye.z) / over).clamp(classic, 3.0 * classic)
+    }
+
     /// Eye position before the terrain clamp; sample the ground here to fill
     /// [`Camera::eye_floor`].
     pub fn eye_unclamped(&self) -> glam::Vec3 {
@@ -1451,6 +1463,23 @@ mod tests {
         assert_eq!((cut.black[2], cut.rest[2]), (0.5, 1.0));
         camera.uncover(Hidden::No, UNCOVER_TIME);
         assert_eq!(CameraUniform::from_camera(&camera).cut.black[2], 0.0);
+    }
+
+    #[test]
+    fn the_lower_the_eye_the_nearer_a_sprites_depth() {
+        let bias = |third_person, tilt: f32| {
+            let mut camera = Camera::default();
+            let mut view = SavedCameraView::third_person();
+            view.pitch = tilt.to_radians();
+            camera.set_view(third_person, view);
+            camera.entity_depth_bias()
+        };
+        for tilt in [12.0, 45.0] {
+            assert_eq!(bias(false, tilt), 4.0);
+        }
+        assert_eq!(bias(true, 12.0), 12.0);
+        assert!((bias(true, 35.0) - 4.0 / 35f32.to_radians().tan()).abs() < 1e-3);
+        assert_eq!(bias(true, 60.0), 4.0);
     }
 
     #[test]

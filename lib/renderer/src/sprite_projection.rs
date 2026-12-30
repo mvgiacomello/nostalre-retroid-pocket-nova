@@ -29,7 +29,7 @@
 //! of world units toward the camera:
 //!
 //! ```text
-//! ndc_z = ndc_z_raw - near * ENTITY_DEPTH_BIAS_UNITS / clip_w^2
+//! ndc_z = ndc_z_raw - near * entity_depth_bias / clip_w^2
 //! ```
 //!
 //! `clip_w` is the view-space distance to the point, so the bias is largest up
@@ -165,8 +165,7 @@ pub fn project_entity_screen(
 
     let (sx, sy, ndc_z_raw, clip_w) =
         camera.world_to_screen_with_depth(wx, wy, wz, screen_w, screen_h)?;
-    let ndc_z =
-        ndc_z_raw - camera.near * crate::effect_sprite::ENTITY_DEPTH_BIAS_UNITS / (clip_w * clip_w);
+    let ndc_z = ndc_z_raw - camera.near * camera.entity_depth_bias() / (clip_w * clip_w);
 
     let grad = depth_gradient(camera, [wx, wy, wz], sx, sy, ndc_z_raw, screen_w, screen_h);
 
@@ -187,8 +186,7 @@ pub fn project_world_screen(
     let [wx, wy, wz] = world;
     let (sx, sy, ndc_z_raw, clip_w) =
         camera.world_to_screen_with_depth(wx, wy, wz, screen_w, screen_h)?;
-    let ndc_z =
-        ndc_z_raw - camera.near * crate::effect_sprite::ENTITY_DEPTH_BIAS_UNITS / (clip_w * clip_w);
+    let ndc_z = ndc_z_raw - camera.near * camera.entity_depth_bias() / (clip_w * clip_w);
 
     let grad = depth_gradient(camera, [wx, wy, wz], sx, sy, ndc_z_raw, screen_w, screen_h);
 
@@ -212,8 +210,7 @@ pub fn project_effect_billboard(
     let [wx, wy, wz] = world;
     let (sx, sy, ndc_z_raw, clip_w) =
         camera.world_to_screen_with_depth(wx, wy, wz, screen_w, screen_h)?;
-    let ndc_z =
-        ndc_z_raw - camera.near * crate::effect_sprite::ENTITY_DEPTH_BIAS_UNITS / (clip_w * clip_w);
+    let ndc_z = ndc_z_raw - camera.near * camera.entity_depth_bias() / (clip_w * clip_w);
     let grad = depth_gradient(camera, [wx, wy, wz], sx, sy, ndc_z_raw, screen_w, screen_h);
     let ppu = camera.perspective_scale(wx, wy, wz, screen_h);
 
