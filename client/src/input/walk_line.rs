@@ -101,6 +101,16 @@ impl WalkLine {
         self.held = Some(stick_angle(stick));
     }
 
+    /// The same way on, from where a warp put the player
+    pub(super) fn on_from(self, cell: (u16, u16)) -> Self {
+        Self {
+            from: (f32::from(cell.0), f32::from(cell.1)),
+            along: magnet(self.push),
+            sent: None,
+            ..self
+        }
+    }
+
     /// The stick and the camera as they are now, the player on `cell`
     pub(super) fn steer(&mut self, cell: (u16, u16), stick: (f32, f32), yaw: f32) {
         let angle = stick_angle(stick);

@@ -475,6 +475,7 @@ impl App {
             && renderer.camera.third_person
         {
             renderer.camera.snap_behind(behind);
+            self.hold_walk();
         }
     }
 

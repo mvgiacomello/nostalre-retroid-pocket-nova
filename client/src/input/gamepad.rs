@@ -360,6 +360,8 @@ pub(crate) struct Gamepad {
     reset: bool,
     /// The walk while the left stick is held
     walk: Option<WalkLine>,
+    /// The walk that led into a warp, until the map is there
+    warped: Option<WalkLine>,
     /// The way it is drawn, a little longer than the stick is held: the push, when it was let go
     walk_drawn: Option<(f32, Option<Instant>)>,
     facing: SteadyFacing,
@@ -479,6 +481,7 @@ impl Gamepad {
         self.arrow_repeat = None;
         self.quick = None;
         self.walk = None;
+        self.warped = None;
     }
 
     /// Says once in the log which key a button sent that is none of the controller's: how to learn what a
@@ -654,6 +657,20 @@ impl Gamepad {
             self.press(button)
         } else {
             self.release(button)
+        }
+    }
+
+    /// Under the loading screen in third person: the view comes round behind the player, and a stick held back would
+    /// walk into the warp again, to and fro. `stick`: as it is now, `None` once let go
+    fn carry_walk(&mut self, stick: Option<(f32, f32)>) {
+        let walk = self.walk.take();
+        let Some(stick) = stick else {
+            self.warped = None;
+            return;
+        };
+        if let Some(mut walk) = walk {
+            walk.hold(stick);
+            self.warped = Some(walk);
         }
     }
 
@@ -836,6 +853,9 @@ impl App {
         if self.transition.state.blocks_input() {
             // under the loading screen: no walking, and no button acts on the map left behind or the one loading;
             // a button let go still lets go of its click, or A pressed before a warp walks on by itself after it
+            let turns = self.renderer.as_ref().is_some_and(|r| r.camera.third_person);
+            let stick = self.walk_stick().filter(|_| turns);
+            self.gamepad.carry_walk(stick);
             self.gamepad.cover();
             self.windows.hud.input.wheel = None;
             self.gamepad_releases(event_loop, window);
@@ -1881,6 +1901,7 @@ impl App {
             .filter(|_| self.game.session.app_state == AppState::InGame);
         let Some(stick) = stick else {
             self.gamepad.walk = None;
+            self.gamepad.warped = None;
             return;
         };
         // taking the stick takes the player back
@@ -1891,10 +1912,13 @@ impl App {
         let cell = player.movement.cell_position();
         let step = walk_step(player.speed);
         let yaw = self.renderer.as_ref().map_or(0.0, |r| r.camera.yaw);
-        let walk = self
-            .gamepad
-            .walk
-            .get_or_insert_with(|| WalkLine::new(cell, stick, yaw));
+        let warped = self.gamepad.warped.take();
+        let walk = self.gamepad.walk.get_or_insert_with(|| {
+            warped.map_or_else(
+                || WalkLine::new(cell, stick, yaw),
+                |walk| walk.on_from(cell),
+            )
+        });
         walk.steer(cell, stick, yaw);
         if !walk.due(now, step) {
             return;
@@ -2435,6 +2459,35 @@ mod tests {
         wheel_frame(&mut pad, t, false);
         wheel_frame(&mut pad, t + WHEEL_DELAY, false);
         assert_eq!(pad.wheel, None);
+    }
+
+    #[test]
+    fn a_stick_held_back_through_a_warp_does_not_lead_into_it_again() {
+        use std::f32::consts::PI;
+        let back = (0.0, 1.0);
+        // south out of a town, the view to the north; beyond the gate the view is to the south, behind the player
+        let warp = |under_way: &[Option<(f32, f32)>]| {
+            let mut pad = Gamepad {
+                walk: Some(WalkLine::new((156, 23), back, 0.0)),
+                ..Default::default()
+            };
+            for &stick in under_way {
+                pad.carry_walk(stick);
+                pad.cover();
+            }
+            pad.warped.map(|walk| walk.on_from((170, 375)))
+        };
+        let south = |push: f32| push.cos() < -0.999;
+
+        let mut walk = warp(&[Some(back); 3]).unwrap();
+        walk.steer((170, 375), back, PI);
+        assert!(south(walk.push()));
+        // until the stick turns
+        walk.steer((170, 375), (1.0, 0.0), PI);
+        assert!(!south(walk.push()));
+        // let go on the way, or a view that stays: a walk as any other
+        assert!(warp(&[Some(back), None, Some(back)]).is_none());
+        assert!(warp(&[None]).is_none());
     }
 
     #[test]
