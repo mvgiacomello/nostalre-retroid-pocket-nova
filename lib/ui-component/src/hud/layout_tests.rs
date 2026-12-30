@@ -143,7 +143,7 @@ fn the_on_screen_controls_stand_clear_of_the_hotbar_and_the_gauges() {
     }
 }
 
-/// The buttons that lead to a level's points, over the gauges' middle: on no word and no control
+/// The buttons that lead to a level's points, over the gauges' left half: on no word, no control and not on the player
 #[test]
 fn the_up_buttons_cover_nothing() {
     for screen in SCREENS {
@@ -160,6 +160,8 @@ fn the_up_buttons_cover_nothing() {
             shot.save(&format!("hud-up-{pad}-{}", screen.0 as u32));
             for id in [2711, 2712] {
                 let up = shot.widget(WidgetId(id)).expect("drawn");
+                let player = Rect::new(screen.0 / 2.0 - 32.0, 0.0, 64.0, screen.1);
+                assert!(!meet(up, player), "{screen:?} pad {pad}: on the player");
                 for t in &shot.texts {
                     assert!(!meet(up, t.rect), "{screen:?} pad {pad}: on {t:?}");
                 }

@@ -170,7 +170,8 @@ pub fn build(
     // over a row of icons and the cast bar, there or not, so they do not jump: the middle, clear of the chat and
     // of the quests
     let up_y = y.min(icons_bottom - ICON - GAP) - CAST_H - LABEL_GAP - line - GAP;
-    let up = (x + w / 2.0, up_y);
+    // beside the player, who stands low in the middle in the third-person view
+    let up = (x + w / 4.0, up_y);
 
     if let Some(cast) = &input.player_cast {
         let cast_w = CAST_W.min(w);
