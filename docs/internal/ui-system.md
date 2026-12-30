@@ -191,7 +191,9 @@ the events.
 
 Drawing a panel sets `UiContext::panel_up`. The controller's buttons are then the
 panel's keys (A Enter, B Escape, L1/R1 Page Up/Down) instead of the mouse's, and
-the touch controls let go of the screen. An amount is stepped with buttons or
+the touch controls let go of the screen. Select+B sets `UiContext::pad_info` for
+the frame: the panel then shows its picked item's info, as a right click on the
+row does. A new list of items has to answer it. An amount is stepped with buttons or
 the D-pad; Android's keyboard comes up only for a tap on the number.
 
 A window that reads no keys needs nothing for a controller: `UiFrame::interact`
@@ -200,6 +202,20 @@ over them for A to click. A window with places inside one widget (the world
 map's maps) adds them with `UiFrame::spot`. A window that does read the arrows
 and Enter answers `owns_keyboard`, or is listed in `popup_takes_keys`
 (`client/src/ui/escape.rs`), so that the pad's A is Enter there.
+
+In a popup layer (`begin_popup_layer`) only its own spots are walked. A button
+that floats over the windows and is not to hold the D-pad uses
+`begin_floating_layer`.
+
+The cursor the D-pad moves goes with the window. The player's own is a
+`CursorSwitch` (`client/src/input/pad_cursor.rs`): off, on (M1 or Select+R3), or
+there by itself while `click_waits` or `drag_window_open` (`gamepad.rs`) says that
+only a click or a drag will do. A window or a targeting mode that the D-pad and A
+cannot finish belongs in one of the two, or a controller cannot use it without M1.
+
+One thing at a time has the right stick, by `StickUse::owner`: the account
+screens' cursor, a long text to scroll, nothing while a dialog has the D-pad, an
+aimed skill, the wheel, the player's cursor, else the camera.
 
 A list scrolls through `menu::wheel_step` (or `scroll_rows`, `scroll_by`), which
 takes both the wheel and a finger's drag and notes the list in

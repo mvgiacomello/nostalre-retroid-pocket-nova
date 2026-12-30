@@ -582,6 +582,22 @@ action names are the `HotkeyAction` variants in
 
 Every key here is written by the menu's Settings, Controller page.
 
+The left stick walks and the right stick turns the camera; `camera` has its
+speed, up and down, and whether the third-person view turns with the walk. R3
+puts the starting view back, in third person behind the character.
+
+There is no mouse cursor until M1, or Select+R3 on a controller without back
+buttons, shows one. The right stick then moves it, A clicks, B with nothing to
+close right clicks, and it stays until the same button hides it. It comes by
+itself, and goes again, where only a click will do: a trade, the mailbox, a shop to set up or
+to buy from, and a skill or command that waits for a target the stick does not aim.
+
+Without a cursor, windows need only the D-pad, A and B. In the field A does what
+is nearest: picks up an item, joins an NPC's waiting room, talks to an NPC,
+attacks a monster. On a locked player it opens their shop, or the menu of a right
+click. Select+B opens that menu too, shows an item's info in a window, a shop or
+the storage, and with a cursor is always a right click.
+
 The D-pad's left and right lock the next enemy on that side of the screen, which
 attacks nothing: X attacks the locked one (without a lock, the nearest), an
 offensive or ground skill starts its aim on it, and B lets it go. Select with
@@ -591,7 +607,7 @@ left or right goes through the players instead.
 
 | Key | Button | Default |
 | --- | --- | --- |
-| `M1` | First back button (Android `BUTTON_C` or `BUTTON_1`) | `{"Hotbar": 0}` |
+| `M1` | First back button (Android `BUTTON_C` or `BUTTON_1`) | `"ToggleCursor"` |
 | `M2` | Second back button (Android `BUTTON_Z` or `BUTTON_2`) | `"SwitchCamera"` |
 | `Up` | D-pad up, while no window is open | `{"Open": "ToggleWorldMap"}` |
 | `Down` | D-pad down | `{"Hotbar": 1}` |
@@ -600,7 +616,8 @@ left or right goes through the players instead.
 
 A value is `"Nothing"`, `"NextTarget"`, `"PreviousTarget"`, `"ClearTarget"`,
 `"Attack"`, `"PickUp"`, `"ChatLine"` (opens the chat line), `"Menu"`,
-`"SwitchCamera"` (classic or third person), `"AutoFight"`,
+`"ToggleCursor"` (the mouse cursor), `"SwitchCamera"` (classic or third person),
+`"AutoFight"`,
 `{"Hotbar": 0}` to `{"Hotbar": 35}`, `{"Say": 0}` to `{"Say": 9}` (a line of
 `shortcut_commands`) or `{"Open": <hotkey action>}`.
 
