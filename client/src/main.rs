@@ -890,6 +890,7 @@ impl ApplicationHandler for App {
         );
         ui_ctx.dpi_scale = dpi_scale;
         ui_ctx.lock_account_windows = true;
+        ui_ctx.pad_labels = self.config.start_with_pad;
         self.ui_context = Some(ui_ctx);
         self.label_pad(self.config.pad_buttons);
 

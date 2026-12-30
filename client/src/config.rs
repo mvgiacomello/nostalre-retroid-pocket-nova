@@ -489,6 +489,9 @@ pub struct Config {
     /// Go back in by itself when the connection is lost in the game (`reconnect`). Only the hub's account can:
     /// unset, it does when `solo` is there.
     pub auto_reconnect: Option<bool>,
+    /// The first screens are a controller's, its buttons in the hints and no on-screen controls: the hub says what
+    /// Play was pressed with. What the player uses next changes it as ever
+    pub start_with_pad: bool,
     /// Selectable connection (login) servers. The first is used by default; when
     /// more than one is present the client shows a selection screen before login.
     pub login_servers: Vec<LoginServer>,
@@ -673,6 +676,7 @@ impl Default for Config {
             solo: None,
             player_commands: None,
             auto_reconnect: None,
+            start_with_pad: cfg!(target_os = "android"),
             era: Default::default(),
             login_servers: vec![LoginServer::default()],
             keep_login_id: false,
@@ -1136,6 +1140,15 @@ mod tests {
     fn load_nonexistent_returns_default() {
         let config = Config::load_or_default("/tmp/nonexistent_nostalre_config.json");
         assert_eq!(config.login_servers[0].port, 6900);
+    }
+
+    #[test]
+    fn the_hub_says_what_the_game_starts_with() {
+        let starts = |json: &str| serde_json::from_str::<Config>(json).unwrap().start_with_pad;
+        assert!(starts(r#"{"start_with_pad": true}"#));
+        assert!(!starts(r#"{"start_with_pad": false}"#));
+        // an older hub says nothing: a handheld has its pad, a desktop its keyboard
+        assert_eq!(starts("{}"), cfg!(target_os = "android"));
     }
 
     /// A config of before the pad's back buttons and combat settings, and one that sets them
