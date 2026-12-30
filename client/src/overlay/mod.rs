@@ -89,6 +89,11 @@ impl App {
     ) -> Vec<UiDrawCall> {
         let mut calls = Vec::new();
 
+        // names, bars and talk would show through the menu's text
+        if self.windows.menu.is_open() {
+            return calls;
+        }
+
         self.build_npc_cutins(&mut calls);
         self.build_sign_boards(render_list, &mut calls);
         self.build_hovered_entity_overlay(hovered_entity_id, render_list, &mut calls);

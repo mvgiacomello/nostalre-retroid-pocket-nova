@@ -15,6 +15,7 @@ use nostalre_game::party::Party;
 use nostalre_game::quest::QuestMarker;
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui_component::game::basic_info_window::BASIC_INFO_WINDOW_ID;
+use nostalre_ui_component::game::chat_window::CHAT_WINDOW_ID;
 use nostalre_ui_component::game::drop_quantity_dialog::DropQuantityDialog;
 use nostalre_ui_component::game::hotkey_bar::{
     DOCK_W, HOTKEY_BAR_WINDOW_ID, PAD_ROW_H, dock_height,
@@ -168,11 +169,13 @@ pub fn build_in_game_ui(
     let z_order = ui.get_z_order();
     ui.compute_hovered_window(&z_order);
     let first_window_call = ui.draw_calls.len();
-    for &win_id in &z_order {
+    // the menu's own text would run through the chat's
+    let covered = |id: WidgetId| menu_open && id == CHAT_WINDOW_ID;
+    for &win_id in z_order.iter().filter(|&&id| !covered(id)) {
         dispatch_window(windows, win_id, ui, &mut ctx, &mut events);
     }
     for &(win_id, _) in REGISTRY {
-        if !z_order.contains(&win_id) {
+        if !z_order.contains(&win_id) && !covered(win_id) {
             dispatch_window(windows, win_id, ui, &mut ctx, &mut events);
         }
     }
@@ -407,7 +410,7 @@ pub fn build_in_game_ui(
     );
 
     drop(ctx);
-    update_broadcast_overlays(game, ui);
+    update_broadcast_overlays(game, ui, windows.menu.is_open());
 
     if ui.hovered_window().is_some() {
         ui.ctx.scroll_delta = 0.0;
@@ -623,13 +626,18 @@ fn storage_moves(windows: &mut Windows, character: &mut Character, events: &mut 
     }
 }
 
-fn update_broadcast_overlays(game: &mut GameState, ui: &mut UiFrame) {
+/// The server's announcements and the map's title, over everything but the menu: `held` until it closes, they lose
+/// none of their time
+fn update_broadcast_overlays(game: &mut GameState, ui: &mut UiFrame, held: bool) {
     let now = ui.elapsed_secs;
     let dt = game
         .broadcast
         .broadcast_last_elapsed
         .map_or(0.0, |last| (now - last).clamp(0.0, 0.1));
     game.broadcast.broadcast_last_elapsed = Some(now);
+    if held {
+        return;
+    }
 
     game.broadcast.poptip.tick(dt);
     game.broadcast.notice.tick(dt);
@@ -968,6 +976,65 @@ mod tests {
     use nostalre_game::minimap_mark::MarkAction;
     use nostalre_game::navigation::{NavServices, NavTarget};
     use nostalre_game::party::PartyMember;
+    use nostalre_ui::context::UiContext;
+    use nostalre_ui::state::StateCache;
+    use nostalre_ui::test_support::test_frame;
+
+    /// One frame of the game's UI, and whether something in it is drawn in `color`
+    fn frame(
+        game: &mut GameState,
+        windows: &mut Windows,
+        state: &mut StateCache,
+        color: [f32; 4],
+        keys: impl FnOnce(&mut UiContext),
+    ) -> (Vec<GameEvent>, bool) {
+        let mut ctx = UiContext::new(853.0, 640.0);
+        ctx.pad_labels = true;
+        keys(&mut ctx);
+        let mut ui = test_frame(&mut ctx, state);
+        let events = build_in_game_ui(game, windows, &mut ui, &|_| None, &[]);
+        let shown = ui
+            .draw_calls
+            .iter()
+            .any(|call| call.vertices.iter().any(|v| v.color == color));
+        (events, shown)
+    }
+
+    /// Of nothing else on screen
+    const INK: [f32; 4] = [0.11, 0.22, 0.33, 1.0];
+
+    #[test]
+    fn an_announcement_waits_for_the_menu_to_close() {
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        game.broadcast.notice.show("[Tip] Leave this area".into(), INK);
+        let mut shown = |windows: &mut Windows| {
+            frame(&mut game, windows, &mut state, INK, |_| {}).1
+        };
+        assert!(shown(&mut windows));
+        windows.menu.open();
+        assert!(!shown(&mut windows));
+        windows.menu.close();
+        assert!(shown(&mut windows));
+    }
+
+    #[test]
+    fn the_chat_is_not_drawn_under_the_menu() {
+        use nostalre_ui_component::game::chat_window::ChatChannel;
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        windows
+            .chat_window
+            .add_message("Welcome".into(), INK, ChatChannel::System);
+        let mut shown = |windows: &mut Windows| {
+            frame(&mut game, windows, &mut state, INK, |_| {}).1
+        };
+        assert!(shown(&mut windows));
+        windows.menu.open();
+        assert!(!shown(&mut windows));
+        windows.menu.close();
+        assert!(shown(&mut windows));
+    }
 
     fn member(aid: u32, name: &str, map: &str, leader: bool, live: bool) -> PartyMember {
         PartyMember {
