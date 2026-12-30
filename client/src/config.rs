@@ -1127,7 +1127,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nostalre_bad_config_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.json");
-        let broken = r#"{"pad_keys": {"M1": "FromALaterVersion"}}"#;
+        let broken = r#"{"bgm_volume": "loud"}"#;
         std::fs::write(&path, broken).unwrap();
         let config = Config::load_or_default(path.to_str().unwrap());
         config.save(path.to_str().unwrap());
@@ -1173,6 +1173,12 @@ mod tests {
         assert_eq!(set.pad_keys.get(PadKey::M1), PadAction::Hotbar(4));
         assert_eq!(set.pad_combat.x, PadAttack::LockFirst);
         assert!(!set.pad_combat.quick_cast);
+        // an action of a later version costs that button's choice, not the config
+        let json = r#"{"bgm_volume": 0.25, "pad_keys": {"M1": "FromALaterVersion", "M2": "Menu"}}"#;
+        let later: Config = serde_json::from_str(json).unwrap();
+        assert_eq!(later.bgm_volume, 0.25);
+        assert_eq!(later.pad_keys.get(PadKey::M1), PadKeys::default().get(PadKey::M1));
+        assert_eq!(later.pad_keys.get(PadKey::M2), PadAction::Menu);
     }
 
     #[test]

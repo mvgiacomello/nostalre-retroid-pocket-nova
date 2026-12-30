@@ -436,7 +436,7 @@ impl PadAction {
 /// What each [`PadKey`] does. Saved as `{"M1": {"Hotbar": 4}}`, only the ones changed
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(
-    from = "BTreeMap<PadKey, PadAction>",
+    from = "BTreeMap<PadKey, SavedAction>",
     into = "BTreeMap<PadKey, PadAction>"
 )]
 pub struct PadKeys {
@@ -469,11 +469,26 @@ impl PadKeys {
     }
 }
 
-impl From<BTreeMap<PadKey, PadAction>> for PadKeys {
-    fn from(saved: BTreeMap<PadKey, PadAction>) -> Self {
+/// An action as the file has it: one this build does not know (a later version's) must not take the whole config
+/// with it
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedAction {
+    Known(PadAction),
+    Unknown(serde::de::IgnoredAny),
+}
+
+impl From<BTreeMap<PadKey, SavedAction>> for PadKeys {
+    fn from(saved: BTreeMap<PadKey, SavedAction>) -> Self {
         let mut keys = Self::default();
         for (key, action) in saved {
-            keys.set(key, action);
+            match action {
+                SavedAction::Known(action) => keys.set(key, action),
+                SavedAction::Unknown(_) => tracing::warn!(
+                    "pad_keys: no such action for {}, using its default",
+                    key.name()
+                ),
+            }
         }
         keys
     }
@@ -677,6 +692,15 @@ mod tests {
         let one: PadKeys = serde_json::from_str(r#"{"M2":"Attack"}"#).unwrap();
         assert_eq!(one.get(PadKey::M2), PadAction::Attack);
         assert_eq!(one.get(PadKey::Left), PadAction::PreviousTarget);
+    }
+
+    #[test]
+    fn an_action_this_build_does_not_know_takes_its_default_alone() {
+        let json = r#"{"M1":"FromALaterVersion","M2":{"Open":"NoSuchWindow"},"Up":{"Hotbar":900},"Down":"Menu"}"#;
+        let keys: PadKeys = serde_json::from_str(json).unwrap();
+        let mut wanted = PadKeys::default();
+        wanted.set(PadKey::Down, PadAction::Menu);
+        assert_eq!(keys, wanted);
     }
 
     #[test]
