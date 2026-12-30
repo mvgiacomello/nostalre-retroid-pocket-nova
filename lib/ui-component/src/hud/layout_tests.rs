@@ -171,6 +171,86 @@ fn the_up_buttons_cover_nothing() {
     }
 }
 
+/// The party, what attacks the player and the chat each have their place, however many are in the party
+#[test]
+fn the_party_the_attackers_and_the_chat_share_the_left_side() {
+    use crate::game::chat_window::{ChatChannel, ChatWindow};
+    use nostalre_game::party::{Party, PartyMember};
+    const LINE: [f32; 4] = [0.9, 0.8, 0.7, 1.0];
+    let data = DataTable::new();
+    for screen in SCREENS {
+        for (others, pad) in (0..=5).flat_map(|n| [(n, true), (n, false)]) {
+            let mut party = Party::new("Adventurers".into());
+            party.members = (0..others)
+                .map(|i| PartyMember {
+                    aid: 10 + i,
+                    name: format!("Companion Number {i}"),
+                    online: true,
+                    base_level: 175,
+                    hp: Some(50),
+                    max_hp: Some(100),
+                    ..Default::default()
+                })
+                .collect();
+            let mut stage = Stage::at(screen);
+            stage.hud.input.attackers = (0..6)
+                .map(|i| Unit {
+                    name: format!("Skeleton Archer {i}"),
+                    hp: Some(0.5),
+                })
+                .collect();
+            let mut chat = ChatWindow::new();
+            chat.frameless = true;
+            chat.max_width = Some(chat_w(screen.0));
+            for i in 0..20 {
+                chat.add_message(format!("Chat line {i}"), LINE, ChatChannel::System);
+            }
+            let atlas = atlas_at(stage.dpi);
+            let what = format!("{screen:?}, {others} others, pad {pad}");
+            // the controls were drawn a moment ago: the chat comes back from where they sent it
+            for (i, shown_pad) in [false, pad, pad].into_iter().enumerate() {
+                stage.ctx.pad_labels = shown_pad;
+                let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas);
+                let mut ctx = BuildCtx::test(&mut stage.character, &data);
+                ctx.party = Some(&party);
+                stage.hud.input.chat = chat.bounds();
+                let placed = stage.hud.build(&mut ui, &ctx, dock_height(1));
+                chat.bottom_reserve = placed.chat_reserve;
+                chat.keep_under = placed.party;
+                chat.build(&mut ui, &mut ctx);
+                if i == 2 && others % 2 == 1 && std::env::var_os("NOSTALRE_UI_SHOTS").is_some() {
+                    let shot = Shot::take(ui, atlas);
+                    shot.save(&format!("left-{}-{others}-{pad}", screen.0 as u32));
+                }
+            }
+            stage.ctx.pad_labels = pad;
+            let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas);
+            let mut ctx = BuildCtx::test(&mut stage.character, &data);
+            ctx.party = Some(&party);
+            let dock = stage.hud.build(&mut ui, &ctx, dock_height(1)).hotkeys;
+            let shot = Shot::take(ui, atlas);
+            let chat = chat.bounds().expect("the chat is shown");
+            // three lines, two at the largest text under the controls with five others
+            assert!(chat.h >= LEAST_H - 18.0, "{what}: {chat:?}");
+            let beside = chat.x + chat.w <= dock.x;
+            assert!(beside || chat.y + chat.h <= dock.y, "{what}: {chat:?}");
+            assert!(pad || chat.y + chat.h <= shot.widget(WidgetId(7011)).unwrap().y);
+            for t in &shot.texts {
+                assert!(!meet(t.rect, chat), "{what}: {t:?} on the chat {chat:?}");
+            }
+            let named = shot.texts.iter().filter(|t| t.text.contains("Archer"));
+            assert!(named.count() >= 3, "{what}: who attacks is told");
+            let problems: Vec<_> = shot
+                .problems()
+                .into_iter()
+                // the shade behind the chat reaches off the screen, under the words
+                .filter(|p| !p.starts_with("widget") && !p.contains("shape Rect { x: -"))
+                .collect();
+            assert!(problems.is_empty(), "{what}: {problems:#?}");
+        }
+    }
+}
+
 /// With a controller in hand its row is drawn, and a finger on a slot is the slot's; off it, the first finger back
 /// lands on the control that comes up there
 #[test]

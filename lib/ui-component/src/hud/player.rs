@@ -146,6 +146,7 @@ pub fn build(
         y -= GAP;
     }
 
+    let icons_bottom = y;
     y -= ICON;
     let pitch = ICON + ICON_GAP;
     let per_row = (((w + ICON_GAP) / pitch).floor() as usize).max(1);
@@ -166,8 +167,10 @@ pub fn build(
         y -= ((shown - 1) / per_row) as f32 * pitch;
     }
     y -= GAP;
-    // over the cast bar, there or not: the middle, clear of the chat and of the quests
-    let up = (x + w / 2.0, y - CAST_H - LABEL_GAP - line - GAP);
+    // over a row of icons and the cast bar, there or not, so they do not jump: the middle, clear of the chat and
+    // of the quests
+    let up_y = y.min(icons_bottom - ICON - GAP) - CAST_H - LABEL_GAP - line - GAP;
+    let up = (x + w / 2.0, up_y);
 
     if let Some(cast) = &input.player_cast {
         let cast_w = CAST_W.min(w);

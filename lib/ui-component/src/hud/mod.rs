@@ -12,6 +12,7 @@ mod layout_tests;
 mod wheel;
 
 use crate::BuildCtx;
+use crate::game::chat_window::LEAST_H;
 use crate::game::hotkey_bar::{DOCK_W, HotkeyDock};
 pub use camera::{AutoFightPill, CameraReadout};
 use nostalre_game::data_table::DataTable;
@@ -20,6 +21,29 @@ use nostalre_ui::frame::UiFrame;
 use nostalre_ui::rect::Rect;
 pub use touch::{SlotFace, TouchInput, TouchSlots};
 pub use wheel::{WheelEntry, WheelView, icon_textures, wheel_textures};
+
+/// Room between the frameless chat and the HUD's bottom centre
+const CHAT_SIDE_GAP: f32 = 24.0;
+/// Below this a narrow screen's chat would be no use: it stands over the bottom centre instead
+const LEAST_CHAT_W: f32 = 300.0;
+
+fn beside_dock(screen_w: f32) -> f32 {
+    ((screen_w - DOCK_W) / 2.0 - CHAT_SIDE_GAP).floor()
+}
+
+fn chat_fits_beside(screen_w: f32) -> bool {
+    beside_dock(screen_w) >= LEAST_CHAT_W
+}
+
+/// The most the frameless chat is wide
+pub fn chat_w(screen_w: f32) -> f32 {
+    beside_dock(screen_w).max(LEAST_CHAT_W)
+}
+
+/// Between the party and the chat under it
+const CHAT_GAP: f32 = 14.0;
+/// Between the party and the attackers' list beside it
+const BESIDE_GAP: f32 = 24.0;
 
 /// A cast in progress, read from the caster's entity
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +135,10 @@ pub struct HudPlacement {
     pub minimap: Rect,
     /// "Esc  Menu" was tapped
     pub menu_tapped: bool,
+    /// Kept clear under the chat: the on-screen stick and turn buttons, the gauges it reaches over
+    pub chat_reserve: f32,
+    /// The top left corner down to the chat's highest place: the party and the companions, when there are any
+    pub party: Option<Rect>,
     /// The middle and the bottom of the "up" buttons (status and skill points to spend)
     pub up: (f32, f32),
 }
@@ -146,7 +174,7 @@ impl Hud {
     }
 
     /// The room the on-screen controls take at the bottom left; none while they are not drawn
-    pub fn touch_left_column_h(&self, ui: &UiFrame) -> f32 {
+    fn touch_left_column_h(&self, ui: &UiFrame) -> f32 {
         if !self.shows_touch(ui.ctx.pad_labels) {
             return 0.0;
         }
@@ -198,17 +226,36 @@ impl Hud {
         let crowded = self.crowded(ui);
         let room = crowded.filter(|_| self.shows_touch(ui.ctx.pad_labels));
         let dock_h = if room.is_some() { 0.0 } else { dock_h };
-        party::build(ui, ctx, &self.input.attackers);
-        let plate = target::build(ui, self.input.target.as_ref(), &mut self.target_trail);
-        let minimap = corner::build(ui, ctx, &self.input, room);
         let (menu_tapped, wallet) = corner::wallet(ui, ctx);
         let around = player::Around { wallet, room };
         let (hotkeys, up) = player::build(ui, ctx, &self.input, dock_h, around, &mut self.hp_trail);
+        // a chat that reaches under the bottom centre stands over all of it
+        let centre_h = if chat_fits_beside(ui.ctx.screen_width) {
+            0.0
+        } else {
+            ui.ctx.screen_height - up.1
+        };
+        let chat_reserve = self.touch_left_column_h(ui).max(centre_h);
+        let floor = ui.ctx.screen_height - chat_reserve;
+        let party_bottom = party::build(ui, ctx, floor - CHAT_GAP - LEAST_H);
+        let plate = target::build(ui, self.input.target.as_ref(), &mut self.target_trail);
+        let minimap = corner::build(ui, ctx, &self.input, room);
         // the auto fight pill under the target's plate, the camera's readout under that
         let plate = self.build_auto_fight(ui, plate).or(plate);
-        if let Some(readout) = &self.input.camera {
-            camera::readout(ui, readout, plate);
-        }
+        let plate = match &self.input.camera {
+            Some(readout) => Some(camera::readout(ui, readout, plate)),
+            None => plate,
+        };
+        // the chat stands where it did the frame before
+        let chat = self.input.chat.filter(|c| c.x < party::RIGHT_EDGE);
+        let beside = party::RIGHT_EDGE + BESIDE_GAP;
+        let place = party::AttackersPlace {
+            top: party_bottom.map_or(party::TOP, |y| y + CHAT_GAP),
+            lowest: chat.map_or(floor, |c| c.y) - CHAT_GAP / 2.0,
+            beside: (beside, plate.unwrap_or(0.0) + CHAT_GAP),
+            beside_w: minimap.x - touch::BESIDE_MINIMAP - beside,
+        };
+        party::attackers(ui, &self.input.attackers, place);
         // the skill rows and the gauges under them, down to the screen's bottom
         let dock_h = ui.ctx.screen_height - hotkeys.y;
         let dock = Rect::new(hotkeys.x, hotkeys.y, DOCK_W, dock_h);
@@ -229,6 +276,8 @@ impl Hud {
             hotkeys_hidden: room.is_some(),
             minimap,
             menu_tapped,
+            chat_reserve,
+            party: party_bottom.map(|y| Rect::new(0.0, 0.0, party::RIGHT_EDGE, y + CHAT_GAP)),
             up,
         }
     }

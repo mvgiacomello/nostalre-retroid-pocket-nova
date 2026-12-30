@@ -33,6 +33,8 @@ const MIN_CHAT_W: f32 = 550.0;
 const MAX_CHAT_W: f32 = 2000.0;
 const MIN_MSG_AREA_H: f32 = 0.0;
 const INPUT_H: f32 = 22.0;
+/// The least the frameless HUD leaves it: its input and three lines
+pub const LEAST_H: f32 = INPUT_H + TYPING_MSG_H;
 /// Less than this left over the on-screen keyboard (three lines): the chat goes up instead
 const TYPING_MSG_H: f32 = 48.0;
 const PADDING: f32 = 4.0;
@@ -218,6 +220,9 @@ pub struct ChatWindow {
     pub max_width: Option<f32>,
     /// Kept clear under it: the on-screen controls' stick and turn buttons
     pub bottom_reserve: f32,
+    /// What the HUD draws in the corner over it (the party, the companions): the chat stands under it, with fewer
+    /// lines when it must
+    pub keep_under: Option<Rect>,
     sent_history: Vec<String>,
     history_index: Option<usize>,
     draft: String,
@@ -245,6 +250,7 @@ impl ChatWindow {
             bounding_rect: None,
             frameless: false,
             bottom_reserve: 0.0,
+            keep_under: None,
             max_width: None,
             sent_history: Vec::new(),
             history_index: None,
@@ -253,6 +259,20 @@ impl ChatWindow {
             pending_focus: false,
             whisper_history: Vec::new(),
             whisper_menu_open: false,
+        }
+    }
+
+    /// Where the chat put at `x`, `y` with `msg_h` of lines is drawn: over what the HUD keeps clear under it, and
+    /// under what it draws in the corner. Its own place comes back when those go
+    fn place(&self, x: f32, y: f32, msg_h: f32, screen_h: f32) -> (f32, f32) {
+        let lowest = screen_h - INPUT_H - self.bottom_reserve;
+        let y = y.min(lowest - msg_h).max(0.0);
+        match self.keep_under.filter(|r| x < r.x + r.w) {
+            Some(r) if y < r.y + r.h => {
+                let top = (r.y + r.h).min(lowest);
+                (top, msg_h.min(lowest - top))
+            }
+            _ => (y, msg_h),
         }
     }
 
@@ -820,9 +840,10 @@ impl InGameWindow for ChatWindow {
             .state
             .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
             .pos_y;
+        let (chat_y, shown_msg_h) = self.place(chat_x, chat_y, msg_area_h, screen_h);
 
         if show_messages {
-            let handle_center_y = chat_y + msg_area_h;
+            let handle_center_y = chat_y + shown_msg_h;
             let handle_rect = Rect::new(
                 chat_x,
                 handle_center_y - DRAG_HIT_AREA / 2.0,
@@ -831,9 +852,8 @@ impl InGameWindow for ChatWindow {
             );
             let h = ui.drag_handle(HEIGHT_DRAG_ID, handle_rect, true);
             if h.started {
-                ui.state
-                    .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
-                    .drag_start_msg_h = msg_area_h;
+                let state = ui.state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
+                (state.pos_y, state.drag_start_msg_h) = (chat_y, shown_msg_h);
             }
             if h.dragging {
                 let start = ui
@@ -849,7 +869,7 @@ impl InGameWindow for ChatWindow {
         }
 
         let total_h = if show_messages {
-            msg_area_h + input_h
+            shown_msg_h + input_h
         } else {
             input_h
         };
@@ -898,18 +918,16 @@ impl InGameWindow for ChatWindow {
             state.chat_w = chat_w;
             state.msg_area_h = msg_area_h;
             state.pos_x = state.pos_x.clamp(0.0, (screen_w - chat_w).max(0.0));
-            let lowest = screen_h - fitted_h - self.bottom_reserve;
-            state.pos_y = state.pos_y.clamp(0.0, lowest.max(0.0));
+            state.pos_y = state.pos_y.clamp(0.0, (screen_h - fitted_h).max(0.0));
         }
 
         let tex_scale = chat_w / TEX_NATIVE_W;
 
         // while a line is typed over the on-screen keyboard: fewer lines above it, or if that leaves too few the
         // whole chat further up. Where it stands and how large it is come back with the keyboard gone
-        let chat_y = ui
-            .state
-            .get_or_default::<ChatWindowState>(CHAT_WINDOW_ID)
-            .pos_y;
+        let state = ui.state.get_or_default::<ChatWindowState>(CHAT_WINDOW_ID);
+        let shown_h = if size_index >= 2 { msg_area_h } else { 0.0 };
+        let (chat_y, msg_area_h) = self.place(state.pos_x, state.pos_y, shown_h, screen_h);
         let (chat_y, msg_area_h) = if self.active {
             above_keyboard(chat_y, msg_area_h, ui.ctx.typing_bottom() - input_h)
         } else {
@@ -1270,7 +1288,9 @@ impl InGameWindow for ChatWindow {
             if grabbable && ui.ctx.mouse_clicked && !state.dragging {
                 state.dragging = true;
                 state.drag_offset_x = ui.ctx.mouse_x - state.pos_x;
-                state.drag_offset_y = ui.ctx.mouse_y - state.pos_y;
+                // from where it is drawn, which the HUD's own may have moved
+                state.pos_y = chat_y;
+                state.drag_offset_y = ui.ctx.mouse_y - chat_y;
             }
             if state.dragging {
                 if ui.ctx.mouse_down {
@@ -1302,6 +1322,24 @@ mod tests {
     use nostalre_ui::context::UiContext;
     use nostalre_ui::state::StateCache;
     use nostalre_ui::test_support::{TestFrame, test_frame};
+
+    /// The HUD's own things push the chat about; where the player put it is kept, and it is back there after
+    #[test]
+    fn the_chat_makes_way_for_the_hud_and_comes_back() {
+        let mut win = ChatWindow::new();
+        assert_eq!(win.place(4.0, 400.0, 168.0, 640.0), (400.0, 168.0));
+        win.bottom_reserve = 366.0;
+        assert_eq!(win.place(4.0, 400.0, 168.0, 640.0), (84.0, 168.0));
+        win.keep_under = Some(Rect::new(0.0, 0.0, 286.0, 160.0));
+        assert_eq!(win.place(4.0, 400.0, 168.0, 640.0), (160.0, 92.0));
+        assert_eq!(
+            win.place(300.0, 400.0, 168.0, 640.0),
+            (84.0, 168.0),
+            "beside"
+        );
+        (win.bottom_reserve, win.keep_under) = (0.0, None);
+        assert_eq!(win.place(4.0, 400.0, 168.0, 640.0), (400.0, 168.0));
+    }
 
     #[test]
     fn add_message_stores_and_trims() {

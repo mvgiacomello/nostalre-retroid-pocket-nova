@@ -1,5 +1,5 @@
 //! Top left, down the screen: the party's other members, the companions (homunculus, mercenary, pet
-//! last), what is attacking you.
+//! last), what is attacking you. The chat stands under it, so on a small screen the rows get smaller.
 use super::Unit;
 use super::style::{self, Fill};
 use crate::BuildCtx;
@@ -9,7 +9,7 @@ use nostalre_ui::frame::UiFrame;
 use nostalre_ui::rect::Rect;
 
 const LEFT: f32 = 16.0;
-const TOP: f32 = 14.0;
+pub(super) const TOP: f32 = 14.0;
 const WIDTH: f32 = 270.0;
 pub(super) const RIGHT_EDGE: f32 = LEFT + WIDTH;
 const NUMBER_W: f32 = 16.0;
@@ -22,7 +22,13 @@ const SECTION_GAP: f32 = 18.0;
 const HP_H: f32 = 8.0;
 const SP_H: f32 = 5.0;
 const BAR_GAP: f32 = 2.0;
+const HEADING_GAP: f32 = 2.0;
 const MAX_ATTACKERS: usize = 6;
+/// Named at least, or the list goes beside the party
+const LEAST_ATTACKERS: usize = 3;
+const SMALL_ROW_GAP: f32 = 2.0;
+const SMALL_LEAD_W: f32 = 34.0;
+const SMALL_BAR_W: f32 = 54.0;
 
 /// One row: who, a right-hand note, and the bars under the name
 struct Row<'a> {
@@ -75,7 +81,9 @@ fn job_badge(job: u16) -> String {
     }
 }
 
-pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, attackers: &[Unit]) {
+/// Draws the party and the companions and returns the y under them, if there are any; they get a line each when they would reach
+/// below `lowest`, where the chat needs its place
+pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, lowest: f32) -> Option<f32> {
     let mut members = Vec::new();
     if let Some(party) = ctx.party {
         let others = party.members.iter().filter(|m| m.aid != ctx.local_aid);
@@ -101,11 +109,6 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, attackers: &[Unit]) {
                 dim: !m.online,
             });
         }
-    }
-
-    let mut y = TOP - SECTION_GAP;
-    if let Some(party) = ctx.party.filter(|_| !members.is_empty()) {
-        y = section(ui, TOP, &format!("Party · {}", party.name), &members);
     }
 
     let mut companions = Vec::new();
@@ -136,39 +139,105 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, attackers: &[Unit]) {
             dim: false,
         });
     }
-    if !companions.is_empty() {
-        y = section(ui, y + SECTION_GAP, "Companions", &companions);
+    if members.is_empty() && companions.is_empty() {
+        return None;
     }
+    let mut sections = Vec::new();
+    if let Some(party) = ctx.party.filter(|_| !members.is_empty()) {
+        sections.push((format!("Party · {}", party.name), members));
+    }
+    if !companions.is_empty() {
+        sections.push(("Companions".to_string(), companions));
+    }
+    let tall: f32 = sections
+        .iter()
+        .map(|(_, rows)| SECTION_GAP + section_h(ui, rows))
+        .sum();
+    let small = TOP - SECTION_GAP + tall > lowest;
+    let mut y = TOP - SECTION_GAP;
+    for (heading, rows) in &sections {
+        y = section(ui, y + SECTION_GAP, heading, rows, small);
+    }
+    Some(y)
+}
 
-    if !attackers.is_empty() {
-        y += SECTION_GAP;
-        let line = style::line(ui);
-        style::heading_rule(ui, LEFT, y, WIDTH, "Attacking you");
-        y += line + 2.0;
-        for unit in attackers.iter().take(MAX_ATTACKERS) {
-            let baseline = style::baseline(ui, y);
-            let pct = unit.hp.map(style::percent);
-            let pct_w = pct
-                .as_deref()
-                .map_or(0.0, |p| style::measure(ui, p) + NOTE_GAP);
-            let name = style::fit(ui, &unit.name, WIDTH - pct_w);
-            style::text(ui, LEFT, baseline, &name, style::TEXT);
-            if let Some(pct) = pct {
-                style::text_right(ui, RIGHT_EDGE, baseline, &pct, style::DIM);
-            }
-            y += line;
+/// The place for the monsters attacking the player: under the party down to `lowest`, else beside it, from
+/// `beside` (its top left corner) with `beside_w` for the names
+pub struct AttackersPlace {
+    pub top: f32,
+    pub lowest: f32,
+    pub beside: (f32, f32),
+    pub beside_w: f32,
+}
+
+impl AttackersPlace {
+    /// Where the list goes and how wide it is, and how many of `count` it names
+    fn list(&self, line: f32, count: usize) -> (f32, f32, f32, usize) {
+        let want = count.min(MAX_ATTACKERS);
+        let room = self.lowest - self.top - line - HEADING_GAP;
+        let rows = (room / line).max(0.0) as usize;
+        if rows >= want.min(LEAST_ATTACKERS) {
+            (LEFT, self.top, WIDTH, want.min(rows))
+        } else {
+            let (x, y) = self.beside;
+            (x, y, self.beside_w.min(WIDTH), want.min(LEAST_ATTACKERS))
         }
     }
 }
 
-/// A heading and its rows; returns the y under them
-fn section(ui: &mut UiFrame, top: f32, heading: &str, rows: &[Row]) -> f32 {
+/// "Attacking you" and their names, with how many there are when not all are named
+pub fn attackers(ui: &mut UiFrame, attackers: &[Unit], place: AttackersPlace) {
+    if attackers.is_empty() {
+        return;
+    }
+    let line = style::line(ui);
+    let (x, mut y, w, shown) = place.list(line, attackers.len());
+    let heading = if shown < attackers.len() {
+        format!("Attacking you · {}", attackers.len())
+    } else {
+        "Attacking you".to_string()
+    };
+    style::heading_rule(ui, x, y, w, &heading);
+    y += line + HEADING_GAP;
+    for unit in attackers.iter().take(shown) {
+        let baseline = style::baseline(ui, y);
+        let pct = unit.hp.map(style::percent);
+        let pct_w = pct
+            .as_deref()
+            .map_or(0.0, |p| style::measure(ui, p) + NOTE_GAP);
+        let name = style::fit(ui, &unit.name, w - pct_w);
+        style::text(ui, x, baseline, &name, style::TEXT);
+        if let Some(pct) = pct {
+            style::text_right(ui, x + w, baseline, &pct, style::DIM);
+        }
+        y += line;
+    }
+}
+
+fn row_h(ui: &UiFrame, row: &Row) -> f32 {
+    let bars_h: f32 = row.bars.iter().map(|(_, _, h)| h + BAR_GAP).sum();
+    (style::line(ui) + bars_h).max(BADGE)
+}
+
+fn section_h(ui: &UiFrame, rows: &[Row]) -> f32 {
+    let rows_h: f32 = rows.iter().map(|row| row_h(ui, row) + ROW_GAP).sum();
+    style::line(ui) + 4.0 + rows_h - ROW_GAP
+}
+
+/// A heading and its rows; returns the y under them. `small`: a line each, its first bar beside the name
+fn section(ui: &mut UiFrame, top: f32, heading: &str, rows: &[Row], small: bool) -> f32 {
     let line = style::line(ui);
     style::heading_rule(ui, LEFT, top, WIDTH, heading);
     let mut y = top + line + 4.0;
+    if small {
+        for row in rows {
+            small_row(ui, y, row);
+            y += line + SMALL_ROW_GAP;
+        }
+        return y - SMALL_ROW_GAP;
+    }
     for row in rows {
-        let bars_h: f32 = row.bars.iter().map(|(_, _, h)| h + BAR_GAP).sum();
-        let row_h = (line + bars_h).max(BADGE);
+        let row_h = row_h(ui, row);
         let badge_y = y + ((row_h - BADGE) / 2.0).floor();
         let baseline = style::baseline(ui, y);
         if let Some(n) = row.number {
@@ -194,6 +263,25 @@ fn section(ui: &mut UiFrame, top: f32, heading: &str, rows: &[Row]) -> f32 {
         y += row_h + ROW_GAP;
     }
     y - ROW_GAP
+}
+
+fn small_row(ui: &mut UiFrame, y: f32, row: &Row) {
+    let line = style::line(ui);
+    let baseline = style::baseline(ui, y);
+    let lead = row.number.map_or(row.badge.clone(), |n| n.to_string());
+    style::text(ui, LEFT, baseline, &lead, style::ACCENT);
+    let name_x = LEFT + SMALL_LEAD_W;
+    let bar_x = RIGHT_EDGE - SMALL_BAR_W;
+    let note_w = style::measure(ui, &row.note);
+    let note_right = bar_x - NOTE_GAP;
+    style::text_right(ui, note_right, baseline, &row.note, row.note_color);
+    let color = if row.dim { style::DIM } else { style::TEXT };
+    let name = style::fit(ui, row.name, note_right - note_w - NOTE_GAP - name_x);
+    style::text(ui, name_x, baseline, &name, color);
+    if let Some(&(ratio, fill, h)) = row.bars.first() {
+        let bar_y = y + ((line - h) / 2.0).floor();
+        style::bar(ui, Rect::new(bar_x, bar_y, SMALL_BAR_W, h), ratio, fill);
+    }
 }
 
 #[cfg(test)]

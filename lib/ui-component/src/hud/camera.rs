@@ -21,8 +21,9 @@ pub struct CameraReadout {
 }
 
 /// "CAMERA  Turn 32° · Tilt 45° · Zoom 300" in a dark pill at the top centre, under the target's plate (whose
-/// bottom edge `plate` is) when there is one
-pub(super) fn readout(ui: &mut UiFrame, r: &CameraReadout, plate: Option<f32>) {
+/// bottom edge `plate` is) when there is one; returns
+/// the pill's bottom edge
+pub(super) fn readout(ui: &mut UiFrame, r: &CameraReadout, plate: Option<f32>) -> f32 {
     let text = format!(
         "Turn {:.0}°  ·  Tilt {:.0}°  ·  Zoom {:.0}",
         r.turn_deg, r.tilt_deg, r.distance
@@ -43,6 +44,7 @@ pub(super) fn readout(ui: &mut UiFrame, r: &CameraReadout, plate: Option<f32>) {
         &text,
         style::TEXT,
     );
+    top + h
 }
 
 /// Auto fight's state, over the world while it is on and a moment after it stopped by itself

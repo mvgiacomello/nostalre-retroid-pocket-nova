@@ -17,21 +17,14 @@ use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui_component::game::basic_info_window::BASIC_INFO_WINDOW_ID;
 use nostalre_ui_component::game::chat_window::CHAT_WINDOW_ID;
 use nostalre_ui_component::game::drop_quantity_dialog::DropQuantityDialog;
-use nostalre_ui_component::game::hotkey_bar::{
-    DOCK_W, HOTKEY_BAR_WINDOW_ID, PAD_ROW_H, dock_height,
-};
+use nostalre_ui_component::game::hotkey_bar::{HOTKEY_BAR_WINDOW_ID, PAD_ROW_H, dock_height};
 use nostalre_ui_component::game::inventory_window::INV_WINDOW_ID;
 use nostalre_ui_component::game::levelup_notification_window::LevelUpClick;
 use nostalre_ui_component::game::minimap_window::{MarkerType, MinimapMarker, quest_marker_color};
 use nostalre_ui_component::game::refine_window::REFINE_WINDOW_ID;
-use nostalre_ui_component::hud::{CastInfo, Place, TargetInfo, Unit};
+use nostalre_ui_component::hud::{self, CastInfo, Place, TargetInfo, Unit};
 use nostalre_ui_component::{BuildCtx, InGameWindow, Window};
 use std::collections::HashMap;
-
-/// Room between the frameless chat and the HUD's bottom centre
-const CHAT_GAP: f32 = 24.0;
-/// Below this a narrow screen's chat would be no use: it may reach under the bottom centre instead
-const MIN_FRAMELESS_CHAT_W: f32 = 300.0;
 
 pub fn build_in_game_ui(
     game: &mut GameState,
@@ -61,12 +54,10 @@ pub fn build_in_game_ui(
         input.chat = windows.chat_window.bounds();
     }
     windows.chat_window.frameless = windows.hud.is_modern();
-    windows.chat_window.bottom_reserve = windows.hud.touch_left_column_h(ui);
-    windows.chat_window.max_width = windows.hud.is_modern().then(|| {
-        ((ui.ctx.screen_width - DOCK_W) / 2.0 - CHAT_GAP)
-            .floor()
-            .max(MIN_FRAMELESS_CHAT_W)
-    });
+    windows.chat_window.max_width = windows
+        .hud
+        .is_modern()
+        .then(|| hud::chat_w(ui.ctx.screen_width));
 
     let local_aid = game
         .session
@@ -170,6 +161,8 @@ pub fn build_in_game_ui(
         };
         windows.hud.build(ui, &ctx, dock_h)
     });
+    windows.chat_window.bottom_reserve = placement.map_or(0.0, |p| p.chat_reserve);
+    windows.chat_window.keep_under = placement.and_then(|p| p.party);
     windows.hotkey_bar.dock = placement.map(|p| p.hotkeys);
     windows.hotkey_bar.hidden = placement.is_some_and(|p| p.hotkeys_hidden);
     windows.minimap_window.round = placement.map(|p| p.minimap);

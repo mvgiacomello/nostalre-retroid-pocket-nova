@@ -42,6 +42,8 @@ const TURN_SIZE: f32 = 54.0;
 const SMALL_SIZE: f32 = 44.0;
 const GAP: f32 = 10.0;
 const ATTACK_SIZE: f32 = 108.0;
+/// The zoom, reset and Chat buttons' room left of the minimap
+pub const BESIDE_MINIMAP: f32 = GAP + SMALL_SIZE + GAP;
 /// Clear of the wallet, bottom right
 const ATTACK_BOTTOM: f32 = 104.0;
 /// From the screen's right edge to Attack's
