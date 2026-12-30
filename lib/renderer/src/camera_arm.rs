@@ -81,7 +81,8 @@ impl Arm {
             arm.held = clear < want.distance;
             return arm;
         }
-        arm.held |= clear < want.distance;
+        // zoomed in as far as it was kept, it is the player's again
+        arm.held = clear < want.distance || arm.held && arm.length < want.distance;
         if !arm.held {
             arm.length = want.distance;
             return arm;
@@ -474,6 +475,27 @@ mod tests {
                 assert!((a - b).abs() < 1.0, "{rate}: {a} and {b}");
             }
         }
+    }
+
+    #[test]
+    fn a_zoom_past_a_wall_that_is_gone_is_followed_at_once() {
+        let free = Surroundings {
+            ground: &|_| solid(0.0),
+            wall: &no_wall,
+        };
+        let walled = Surroundings {
+            ground: &|_| solid(0.0),
+            wall: &|_, _| Some(75.0),
+        };
+        // in to 60 before the wall, away from it, and out again
+        let near = Wanted {
+            distance: 60.0,
+            ..WANT
+        };
+        let arm = Arm::after(Some(settle(WANT, &walled)), near, &walled, FRAME);
+        let arm = Arm::after(Some(arm), near, &free, FRAME);
+        let arm = Arm::after(Some(arm), WANT, &free, FRAME);
+        assert_eq!(arm.length, WANT.distance);
     }
 
     #[test]
