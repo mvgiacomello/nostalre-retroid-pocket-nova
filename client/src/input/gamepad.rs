@@ -1512,10 +1512,10 @@ impl App {
             .map_or((1.0, 1.0), |s| {
                 (s.width as f32 / dpi, s.height as f32 / dpi)
             });
-        let (cx, cy) = self.gamepad.cursor.unwrap_or((
-            self.input.mouse_position.0 as f32,
-            self.input.mouse_position.1 as f32,
-        ));
+        let (cx, cy) = self
+            .gamepad
+            .cursor
+            .unwrap_or_else(|| self.input.cursor_or_centre(w, h));
         // speed by the tilt squared: a light push stays fine enough for a small button, a full one crosses
         // the screen in about a second
         let gain = CURSOR_SPEED * (x * x + y * y).sqrt().min(1.0) * dt;

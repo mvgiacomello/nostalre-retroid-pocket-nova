@@ -506,7 +506,7 @@ impl App {
         }
         let (renderer, coords, screen_w, screen_h) = self.screen_dims()?;
         input::hovered_cell(
-            self.input.mouse_position,
+            self.input.cursor()?,
             &renderer.camera,
             screen_w,
             screen_h,

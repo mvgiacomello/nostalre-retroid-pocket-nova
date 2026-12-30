@@ -108,10 +108,13 @@ impl App {
         }
         let motion_idx = self.game.assets.cursor_animation.motion_index() % action.motions.len();
         let motion = &action.motions[motion_idx];
-        let (mx, my) = self.input.mouse_position;
-        let origin = self
+        let at = self.input.cursor().map(|(x, y)| [x as f32, y as f32]);
+        let Some(origin) = self
             .cursor_snap_pos(render_list, floor_item_render_list)
-            .unwrap_or([mx as f32, my as f32]);
+            .or(at)
+        else {
+            return Vec::new();
+        };
         let cursor_tex = match &self.game.assets.cursor_textures {
             Some(t) => t,
             None => return Vec::new(),

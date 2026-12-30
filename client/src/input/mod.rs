@@ -22,6 +22,9 @@ pub(crate) fn is_press(event: &winit::event::WindowEvent) -> bool {
     }
 }
 
+/// The cursor before anything moved it: far off the screen, over nothing
+const NOWHERE: (f64, f64) = (-1e6, -1e6);
+
 pub struct InputState {
     pub right_mouse_down: bool,
     pub right_dragged: bool,
@@ -54,7 +57,7 @@ impl InputState {
             left_mouse_down: false,
             last_right_press: None,
             last_mouse_pos: None,
-            mouse_position: (0.0, 0.0),
+            mouse_position: NOWHERE,
             walk_packet_cooldown: 0.0,
             walk_server_acked: true,
             alt_pressed: false,
@@ -63,6 +66,18 @@ impl InputState {
             ui_hovered: false,
             ui_dragging: false,
         }
+    }
+
+    /// Where the cursor is; none until a mouse, a finger or a stick moved it: with a controller that may be never,
+    /// and it is not drawn in the corner then
+    pub fn cursor(&self) -> Option<(f64, f64)> {
+        (self.mouse_position != NOWHERE).then_some(self.mouse_position)
+    }
+
+    /// Where a stick takes the cursor from: the middle of the `w` by `h` screen, the player, the first time
+    pub fn cursor_or_centre(&self, w: f32, h: f32) -> (f32, f32) {
+        self.cursor()
+            .map_or((w / 2.0, h / 2.0), |(x, y)| (x as f32, y as f32))
     }
 }
 
@@ -216,6 +231,17 @@ fn clip_to_grid(
 mod tests {
     use super::*;
     use nostalre_formats::gat::GatCell;
+
+    #[test]
+    fn the_cursor_is_nowhere_until_something_moves_it() {
+        let mut input = InputState::new();
+        assert_eq!(input.cursor(), None);
+        assert_eq!(input.cursor_or_centre(853.0, 640.0), (426.5, 320.0));
+        // the corner itself is a place like any other
+        input.mouse_position = (0.0, 0.0);
+        assert_eq!(input.cursor(), Some((0.0, 0.0)));
+        assert_eq!(input.cursor_or_centre(853.0, 640.0), (0.0, 0.0));
+    }
 
     const GAT_DIM: i32 = 24;
     const SCREEN: (f32, f32) = (800.0, 600.0);

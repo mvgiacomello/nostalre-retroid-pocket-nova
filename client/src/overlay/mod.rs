@@ -88,7 +88,6 @@ impl App {
         hovered_floor_item_id: Option<u32>,
     ) -> Vec<UiDrawCall> {
         let mut calls = Vec::new();
-
         // names, bars and talk would show through the menu's text
         if self.windows.menu.is_open() {
             return calls;
@@ -822,18 +821,17 @@ impl App {
         };
 
         let mut calls = Vec::new();
-        let (mx, my) = self.input.mouse_position;
-        let text = format!("Lv {}", pending.level());
-        let text_x = mx as f32 + 20.0;
-        let text_y = my as f32 + 2.0;
-        self.build_plate_text(
-            &text,
-            text_x,
-            text_y,
-            [1.0, 1.0, 1.0, 1.0],
-            &renderer.font_atlas,
-            &mut calls,
-        );
+        if let Some((mx, my)) = self.input.cursor() {
+            let text = format!("Lv {}", pending.level());
+            self.build_plate_text(
+                &text,
+                mx as f32 + 20.0,
+                my as f32 + 2.0,
+                [1.0, 1.0, 1.0, 1.0],
+                &renderer.font_atlas,
+                &mut calls,
+            );
+        }
 
         let skill = pending.skill();
         if self.game.resolve_cast_skill(skill).is_some() {
