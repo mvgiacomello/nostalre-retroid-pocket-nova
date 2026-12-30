@@ -29,21 +29,6 @@ pub fn draw_background(ui: &mut UiFrame, texture: Option<TexturePath>) {
     });
 }
 
-/// The account-flow screen while Ragnarok Solo's hub has already chosen the character: the background and a line
-/// naming who is entering, in place of the login, server and character windows the client goes through by itself.
-pub fn draw_entering(ui: &mut UiFrame, texture: Option<TexturePath>, line: &str) {
-    draw_background(ui, texture);
-    let x = ((ui.ctx.screen_width - ui.atlas.measure_text(line)) / 2.0).max(0.0);
-    let y = ui.ctx.screen_height * 0.85;
-    ui.text_with_outline(
-        x,
-        y,
-        line,
-        [1.0, 1.0, 1.0, 1.0],
-        &draw::TextOutline::cross([0.0, 0.0, 0.0, 0.85]),
-    );
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

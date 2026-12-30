@@ -8,11 +8,8 @@ use nostalre_game::event::GameEvent;
 use nostalre_game::map_transition::{MapTransition, Step, TransitionKind};
 use nostalre_renderer::UiDrawCall;
 use nostalre_ui_component::loading::{
-    ClassicLoadingScreen, LoadingCanvas, LoadingScreen, LoadingView,
+    LoadingCanvas, LoadingScreen, LoadingView, ThemedLoadingScreen,
 };
-
-/// The highest `loadingNN.jpg` looked for
-const LOADING_ART_MAX: u32 = 99;
 
 pub(crate) struct Transition {
     pub(crate) state: MapTransition,
@@ -29,20 +26,12 @@ impl Transition {
     pub(crate) fn new() -> Self {
         Self {
             state: MapTransition::new(),
-            screen: Box::new(ClassicLoadingScreen::new(Vec::new())),
+            screen: Box::new(ThemedLoadingScreen),
             held_events: Vec::new(),
             map_name: None,
             screen_begun: false,
         }
     }
-}
-
-/// The loading art `grf` has
-pub(crate) fn loading_arts(grf: &nostalre_formats::grf::GrfArchive) -> Vec<String> {
-    (0..=LOADING_ART_MAX)
-        .map(nostalre_resources::ui::loading_art)
-        .filter(|path| grf.file_exists(path))
-        .collect()
 }
 
 fn strip_gat(map: &str) -> &str {
@@ -91,7 +80,7 @@ impl App {
         if let Some(player) = self.game.world.entities.player_mut() {
             player.reset_for_warp();
         }
-        // a blink within the map is black only: the art is loaded for a map load (a blink can turn into one)
+        // a blink within the map has no loading screen to get ready: a map load has (a blink can turn into one)
         if self.transition.state.kind() == TransitionKind::NewMap && !self.transition.screen_begun {
             self.transition.screen_begun = true;
             for path in self.transition.screen.begin() {

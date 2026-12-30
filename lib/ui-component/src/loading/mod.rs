@@ -1,10 +1,12 @@
 //! The screen over a map change. The transition (`nostalre_game::map_transition`) decides when it shows, how much of
 //! the screen it takes and how far the load is; a [`LoadingScreen`] decides what that looks like, so another can
-//! take the place of [`ClassicLoadingScreen`], the archive's own art. The world keeps rendering under it, so a
+//! take the place of [`ThemedLoadingScreen`], the menus' look. The world keeps rendering under it, so a
 //! screen that leaves some of it uncovered (a live view of the map behind a veil) needs nothing more from the game.
 
-use nostalre_renderer::font_atlas::FontAtlas;
+use crate::hud::style;
+use nostalre_renderer::font_atlas::{FontAtlas, hud_char};
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
+use nostalre_ui::frame::UiFrame;
 
 /// What the transition tells the loading screen each frame
 #[derive(Clone, Copy, Debug)]
@@ -100,122 +102,110 @@ pub trait LoadingScreen {
     fn draw(&self, canvas: &mut LoadingCanvas, view: &LoadingView);
 }
 
-/// kRO's: one of the archive's `loadingNN.jpg` at random, whole and centred on black, a progress bar along its
-/// foot and the destination's name over it. A warp within the map is a blink to black.
-pub struct ClassicLoadingScreen {
-    arts: Vec<String>,
-    current: Option<usize>,
-    last: Option<usize>,
-    seed: u64,
-}
+/// The app's own: "LOADING" as the menus write a heading, over a thin bar, on the hub's dark blue, so nothing jumps
+/// from the hub through the login to the map. A warp within the map is a blink to that blue.
+pub struct ThemedLoadingScreen;
 
-const BAR_HEIGHT: f32 = 6.0;
-const BAR_MARGIN_BOTTOM: f32 = 24.0;
-const BAR_FILL: [f32; 4] = [0.62, 0.80, 1.0, 1.0];
-const BAR_TRACK: [f32; 4] = [0.0, 0.0, 0.0, 0.6];
-const BAR_EDGE: [f32; 4] = [1.0, 1.0, 1.0, 0.35];
+const TITLE: &str = "LOADING";
+const TITLE_SPACING: f32 = 2.0;
+const BAR_WIDTH: f32 = 200.0;
+const BAR_HEIGHT: f32 = 2.0;
+const BAR_GAP: f32 = 12.0;
+const BAR_TRACK: [f32; 4] = style::faded(style::ACCENT, 0.2);
+/// While how far the wait is isn't known, a piece this long (of the bar) runs along it in this many seconds
+const SWEEP: f32 = 0.3;
+const SWEEP_SECS: f32 = 1.4;
+/// The hub's background (`Ui.backdrop` in the app), from the top over the middle to the bottom
+const BACKDROP: [[f32; 4]; 3] = [
+    style::rgba(0x22, 0x2b, 0x42, 1.0),
+    style::rgba(0x1c, 0x23, 0x35, 1.0),
+    style::rgba(0x12, 0x17, 0x26, 1.0),
+];
 
-impl ClassicLoadingScreen {
-    /// `arts`: the art the archive has (`nostalre_resources::ui::loading_art`); none leaves the screen black
-    pub fn new(arts: Vec<String>) -> Self {
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0x9E37_79B9_7F4A_7C15, |d| d.as_nanos() as u64)
-            | 1;
-        Self::with_seed(arts, seed)
-    }
-
-    fn with_seed(arts: Vec<String>, seed: u64) -> Self {
-        Self {
-            arts,
-            current: None,
-            last: None,
-            seed: seed | 1,
-        }
-    }
-
-    fn next_random(&mut self) -> u64 {
-        // xorshift64
-        let mut x = self.seed;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.seed = x;
-        x
-    }
-
-    /// A different art from the last one shown, when there is more than one
-    fn pick(&mut self) -> Option<usize> {
-        match self.arts.len() {
-            0 => None,
-            1 => Some(0),
-            n => {
-                let mut index = (self.next_random() % n as u64) as usize;
-                if Some(index) == self.last {
-                    index = (index + 1) % n;
-                }
-                Some(index)
-            }
-        }
-    }
-
-    fn current_art(&self) -> Option<&str> {
-        self.current.map(|i| self.arts[i].as_str())
+fn backdrop(canvas: &mut LoadingCanvas) {
+    let (w, half) = (canvas.width, canvas.height / 2.0);
+    for (i, y) in [0.0, half].into_iter().enumerate() {
+        let (verts, indices) =
+            draw::quad_vertices_vgrad(0.0, y, w, half, BACKDROP[i], BACKDROP[i + 1]);
+        canvas.draw_calls.push(DrawCall {
+            vertices: verts.into(),
+            indices: indices.into(),
+            texture: TextureRef::White,
+        });
     }
 }
 
-impl LoadingScreen for ClassicLoadingScreen {
+/// The lit part of the bar, from and to, `elapsed` seconds into a wait of unknown length
+fn sweep(elapsed: f32) -> (f32, f32) {
+    let head = elapsed.rem_euclid(SWEEP_SECS) / SWEEP_SECS * (1.0 + SWEEP);
+    ((head - SWEEP).max(0.0), head.min(1.0))
+}
+
+fn title_and_bar(canvas: &mut LoadingCanvas, (from, to): (f32, f32)) {
+    let atlas = canvas.atlas;
+    let advance = |c: char| atlas.glyph(hud_char(c)).advance + TITLE_SPACING;
+    let title_w = TITLE.chars().map(advance).sum::<f32>() - TITLE_SPACING;
+    let height = atlas.hud_line_height + BAR_GAP + BAR_HEIGHT;
+    let top = ((canvas.height - height) / 2.0).floor();
+    let mut x = ((canvas.width - title_w) / 2.0).floor();
+    for c in TITLE.chars() {
+        let glyph = hud_char(c).to_string();
+        let baseline = top + atlas.hud_ascent;
+        let (verts, indices) = draw::text_vertices(&glyph, x, baseline, style::ACCENT, atlas);
+        canvas.draw_calls.push(DrawCall {
+            vertices: verts.into(),
+            indices: indices.into(),
+            texture: TextureRef::FontAtlas,
+        });
+        x += advance(c);
+    }
+    let bar_w = BAR_WIDTH.min(canvas.width * 0.8);
+    let bar_x = ((canvas.width - bar_w) / 2.0).floor();
+    let bar_y = top + atlas.hud_line_height + BAR_GAP;
+    canvas.rect(bar_x, bar_y, bar_w, BAR_HEIGHT, BAR_TRACK);
+    if to > from {
+        let (x, w) = (bar_x + bar_w * from, bar_w * (to - from));
+        canvas.rect(x, bar_y, w, BAR_HEIGHT, style::ACCENT);
+    }
+}
+
+fn on_frame(ui: &mut UiFrame, draw: impl FnOnce(&mut LoadingCanvas)) {
+    let (w, h) = (ui.ctx.screen_width, ui.ctx.screen_height);
+    let mut canvas = LoadingCanvas::new(w, h, ui.atlas, &|_| None);
+    draw(&mut canvas);
+    let calls = canvas.draw_calls;
+    ui.draw_calls.extend(calls);
+}
+
+/// The loading screen's ground alone, for a screen that waits and has something to say
+pub fn draw_backdrop(ui: &mut UiFrame) {
+    on_frame(ui, backdrop);
+}
+
+/// The same screen while the client goes from the hub's choice to the first map by itself, as the app shows it while
+/// the servers start (`Ui.loading`)
+pub fn draw_entering(ui: &mut UiFrame) {
+    let lit = sweep(ui.elapsed_secs);
+    on_frame(ui, |canvas| {
+        backdrop(canvas);
+        title_and_bar(canvas, lit);
+    });
+}
+
+impl LoadingScreen for ThemedLoadingScreen {
     fn begin(&mut self) -> Vec<String> {
-        self.current = self.pick();
-        self.last = self.current;
-        self.current_art().map(str::to_string).into_iter().collect()
+        Vec::new()
     }
 
     fn end(&mut self) -> Vec<String> {
-        let done = self.current_art().map(str::to_string);
-        self.current = None;
-        done.into_iter().collect()
+        Vec::new()
     }
 
     fn draw(&self, canvas: &mut LoadingCanvas, view: &LoadingView) {
         let first = canvas.draw_calls.len();
-        let (w, h) = (canvas.width, canvas.height);
-        canvas.rect(0.0, 0.0, w, h, [0.0, 0.0, 0.0, 1.0]);
+        backdrop(canvas);
         if view.loading_map {
-            // the art whole, as large as the screen allows; the screen itself when there is none
-            let art = self
-                .current_art()
-                .and_then(|path| (canvas.texture_size)(path).map(|size| (path, size)));
-            let (ax, ay, aw, ah) = match art {
-                Some((path, (tw, th))) if tw > 0 && th > 0 => {
-                    let scale = (w / tw as f32).min(h / th as f32);
-                    let (aw, ah) = (tw as f32 * scale, th as f32 * scale);
-                    let (ax, ay) = ((w - aw) / 2.0, (h - ah) / 2.0);
-                    canvas.image(path, ax, ay, aw, ah, [1.0, 1.0, 1.0, 1.0]);
-                    (ax, ay, aw, ah)
-                }
-                _ => (0.0, 0.0, w, h),
-            };
-
-            let bar_w = (aw * 0.6).min(w * 0.8);
-            let bar_x = ax + (aw - bar_w) / 2.0;
-            let bar_y = ay + ah - BAR_MARGIN_BOTTOM - BAR_HEIGHT;
-            canvas.rect(
-                bar_x - 1.0,
-                bar_y - 1.0,
-                bar_w + 2.0,
-                BAR_HEIGHT + 2.0,
-                BAR_EDGE,
-            );
-            canvas.rect(bar_x, bar_y, bar_w, BAR_HEIGHT, BAR_TRACK);
-            let filled = bar_w * view.progress.clamp(0.0, 1.0);
-            if filled > 0.0 {
-                canvas.rect(bar_x, bar_y, filled, BAR_HEIGHT, BAR_FILL);
-            }
-            if let Some(name) = view.map_name {
-                let text_y = bar_y - 8.0 - canvas.atlas.line_height;
-                canvas.text_centered(w / 2.0, text_y, name, [1.0, 1.0, 1.0, 1.0]);
-            }
+            title_and_bar(canvas, (0.0, view.progress.clamp(0.0, 1.0)));
         }
         fade(&mut canvas.draw_calls[first..], view.cover);
     }
@@ -224,114 +214,121 @@ impl LoadingScreen for ClassicLoadingScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nostalre_ui::test_support::atlas;
+    use nostalre_ui::context::UiContext;
+    use nostalre_ui::state::StateCache;
+    use nostalre_ui::test_support::{atlas, test_frame};
 
-    fn arts(n: usize) -> Vec<String> {
-        (0..n as u32)
-            .map(nostalre_resources::ui::loading_art)
-            .collect()
-    }
-
-    fn view(cover: f32, loading_map: bool) -> LoadingView<'static> {
-        LoadingView {
+    fn draw_at(w: f32, h: f32, cover: f32, loading_map: bool, progress: f32) -> Vec<DrawCall> {
+        let size = |_: &str| None;
+        let mut canvas = LoadingCanvas::new(w, h, atlas(), &size);
+        let view = LoadingView {
             cover,
             loading_map,
-            progress: 0.5,
+            progress,
             map_name: Some("Prontera"),
             elapsed: 0.0,
+        };
+        ThemedLoadingScreen.draw(&mut canvas, &view);
+        canvas.draw_calls
+    }
+
+    /// Left, top, right and bottom of `calls`
+    fn bounds<'a>(calls: impl IntoIterator<Item = &'a DrawCall>) -> [f32; 4] {
+        let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        for v in calls.into_iter().flat_map(|c| c.vertices.iter()) {
+            let [x, y] = v.position;
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+        b
+    }
+
+    fn letters(calls: &[DrawCall]) -> Vec<&DrawCall> {
+        let font = |c: &&DrawCall| matches!(c.texture, TextureRef::FontAtlas);
+        calls.iter().filter(font).collect()
+    }
+
+    #[test]
+    fn it_covers_the_screen_and_centres_its_title_at_every_size() {
+        for (w, h) in [
+            (640.0, 853.0),
+            (853.0, 640.0),
+            (1920.0, 1080.0),
+            (150.0, 100.0),
+        ] {
+            let calls = draw_at(w, h, 1.0, true, 0.5);
+            assert_eq!(bounds(&calls), [0.0, 0.0, w, h]);
+            assert!(
+                calls[..2]
+                    .iter()
+                    .all(|c| c.vertices.iter().all(|v| v.color[3] == 1.0))
+            );
+            let title = letters(&calls);
+            assert_eq!(title.len(), TITLE.len());
+            let [x0, _, x1, _] = bounds(title);
+            assert!(((x0 + x1) / 2.0 - w / 2.0).abs() < 3.0, "centred on {w}");
         }
     }
 
-    fn named(calls: &[DrawCall]) -> Vec<String> {
-        calls
-            .iter()
-            .filter_map(|c| match &c.texture {
-                TextureRef::Named(n) => Some(n.to_string()),
-                _ => None,
-            })
-            .collect()
+    #[test]
+    fn it_needs_nothing_of_the_archive() {
+        assert!(ThemedLoadingScreen.begin().is_empty());
+        let calls = draw_at(800.0, 600.0, 1.0, true, 0.5);
+        assert!(
+            !calls
+                .iter()
+                .any(|c| matches!(c.texture, TextureRef::Named(_)))
+        );
     }
 
     #[test]
-    fn begin_asks_for_one_art_and_end_gives_it_back() {
-        let mut screen = ClassicLoadingScreen::with_seed(arts(11), 42);
-        let wanted = screen.begin();
-        assert_eq!(wanted.len(), 1);
-        assert!(wanted[0].ends_with(".jpg"));
-        assert_eq!(screen.end(), wanted);
-        assert!(screen.end().is_empty(), "nothing held after the end");
+    fn the_bar_fills_with_the_load() {
+        let filled = |progress| {
+            let calls = draw_at(800.0, 600.0, 1.0, true, progress);
+            let [x0, _, x1, _] = bounds(calls.last());
+            x1 - x0
+        };
+        assert_eq!(filled(0.25), BAR_WIDTH * 0.25);
+        assert_eq!(filled(1.0), BAR_WIDTH);
+        assert_eq!(filled(7.0), BAR_WIDTH, "never past its end");
     }
 
     #[test]
-    fn the_same_art_never_shows_twice_running() {
-        let mut screen = ClassicLoadingScreen::with_seed(arts(3), 7);
-        let mut last = screen.begin();
-        screen.end();
-        for _ in 0..50 {
-            let next = screen.begin();
-            screen.end();
-            assert_ne!(next, last);
-            last = next;
+    fn a_same_map_blink_has_no_title() {
+        let calls = draw_at(800.0, 600.0, 1.0, false, 0.5);
+        assert_eq!(calls.len(), 2);
+        assert_eq!(bounds(&calls), [0.0, 0.0, 800.0, 600.0]);
+    }
+
+    #[test]
+    fn a_wait_of_unknown_length_runs_along_the_bar_and_starts_over() {
+        assert_eq!(sweep(0.0), (0.0, 0.0));
+        let (from, to) = sweep(SWEEP_SECS * 0.5);
+        assert!((to - from - SWEEP).abs() < 1e-5, "whole in the middle");
+        assert_eq!(sweep(SWEEP_SECS), sweep(0.0));
+        for i in 0..1000 {
+            let (from, to) = sweep(i as f32 * 0.037);
+            assert!(0.0 <= from && from <= to && to <= 1.0, "inside the bar");
         }
     }
 
     #[test]
-    fn no_art_leaves_a_black_screen_with_its_bar() {
-        let mut screen = ClassicLoadingScreen::with_seed(Vec::new(), 1);
-        assert!(screen.begin().is_empty());
-        let size = |_: &str| None;
-        let mut canvas = LoadingCanvas::new(800.0, 600.0, atlas(), &size);
-        screen.draw(&mut canvas, &view(1.0, true));
-        assert!(named(&canvas.draw_calls).is_empty());
-        assert!(canvas.draw_calls.len() >= 3, "backdrop and bar");
-    }
-
-    #[test]
-    fn the_art_fits_whole_and_centred() {
-        let mut screen = ClassicLoadingScreen::with_seed(arts(1), 1);
-        let art = screen.begin().remove(0);
-        let size = |_: &str| Some((1024, 768));
-        let mut canvas = LoadingCanvas::new(2000.0, 900.0, atlas(), &size);
-        screen.draw(&mut canvas, &view(1.0, true));
-        let call = canvas
-            .draw_calls
-            .iter()
-            .find(|c| matches!(&c.texture, TextureRef::Named(n) if *n == art))
-            .expect("the art is drawn");
-        let xs: Vec<f32> = call.vertices.iter().map(|v| v.position[0]).collect();
-        let ys: Vec<f32> = call.vertices.iter().map(|v| v.position[1]).collect();
-        let (x0, x1) = (
-            xs.iter().cloned().fold(f32::MAX, f32::min),
-            xs.iter().cloned().fold(f32::MIN, f32::max),
-        );
-        let (y0, y1) = (
-            ys.iter().cloned().fold(f32::MAX, f32::min),
-            ys.iter().cloned().fold(f32::MIN, f32::max),
-        );
-        assert_eq!((y0, y1), (0.0, 900.0), "fills the height");
-        assert!(((x1 - x0) - 1200.0).abs() < 0.01, "keeps its shape");
-        assert!(((x0 + x1) / 2.0 - 1000.0).abs() < 0.01, "centred");
-    }
-
-    #[test]
-    fn a_same_map_blink_is_black_only() {
-        let mut screen = ClassicLoadingScreen::with_seed(arts(2), 3);
-        screen.begin();
-        let size = |_: &str| Some((1024, 768));
-        let mut canvas = LoadingCanvas::new(800.0, 600.0, atlas(), &size);
-        screen.draw(&mut canvas, &view(1.0, false));
-        assert_eq!(canvas.draw_calls.len(), 1);
-        assert!(matches!(canvas.draw_calls[0].texture, TextureRef::White));
+    fn entering_the_game_looks_like_a_map_load_that_has_yet_to_start() {
+        let mut ctx = UiContext::new(800.0, 600.0);
+        let mut state = StateCache::new();
+        let mut ui = test_frame(&mut ctx, &mut state);
+        draw_entering(&mut ui);
+        let map = draw_at(800.0, 600.0, 1.0, true, 0.0);
+        assert_eq!(ui.draw_calls.len(), map.len());
+        for (a, b) in ui.draw_calls.iter().zip(&map) {
+            for (a, b) in a.vertices.iter().zip(b.vertices.iter()) {
+                assert_eq!((a.position, a.color), (b.position, b.color));
+            }
+        }
     }
 
     #[test]
     fn cover_fades_everything_it_draws() {
-        let mut screen = ClassicLoadingScreen::with_seed(arts(1), 1);
-        screen.begin();
-        let size = |_: &str| Some((1024, 768));
-        let mut canvas = LoadingCanvas::new(800.0, 600.0, atlas(), &size);
-        screen.draw(&mut canvas, &view(0.25, true));
-        for call in &canvas.draw_calls {
+        for call in &draw_at(800.0, 600.0, 0.25, true, 0.5) {
             for v in call.vertices.iter() {
                 assert!(v.color[3] <= 0.25 + 1e-6);
             }

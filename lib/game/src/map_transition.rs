@@ -10,7 +10,7 @@
 pub enum TransitionKind {
     /// Another map: the loading screen covers its load
     NewMap,
-    /// A warp within the map: a short blink to black and back
+    /// A warp within the map: a short blink to the bare screen and back
     SameMap,
 }
 
