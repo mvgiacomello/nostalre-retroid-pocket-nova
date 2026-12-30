@@ -1,7 +1,8 @@
 > **This is the client of nostalRE Nova,** a fork of [si-klyde/nostalre](https://github.com/si-klyde/nostalre) for the
 > Retroid Pocket Nova, on the `nova` branch. To build, play, report a problem or contribute, start at the
 > [launcher](https://github.com/mvgiacomello/nostalre-launcher-retroid-pocket-nova/tree/nova).
-> There is no APK of this fork. The text below is the original project's: its download and issue links are for the original app.
+> The app to install is in the [launcher's releases](https://github.com/mvgiacomello/nostalre-launcher-retroid-pocket-nova/releases/latest).
+> The text below is the original project's: its download and issue links are for the original app.
 
 # nostalRE
 
