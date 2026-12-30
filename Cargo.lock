@@ -2376,6 +2376,7 @@ name = "nostalre-client"
 version = "0.1.0"
 dependencies = [
  "glam",
+ "jni 0.21.1",
  "models",
  "nostalre-ai",
  "nostalre-audio",

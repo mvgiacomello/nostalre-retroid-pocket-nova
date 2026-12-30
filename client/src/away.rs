@@ -148,21 +148,38 @@ impl App {
     }
 }
 
+/// Through the activity (GameActivity.kt), not `AndroidApp::set_window_flags`: that takes android-activity's lock for
+/// writing, which `poll_events` holds for reading around everything winit calls, this included. It never returned.
 #[cfg(target_os = "android")]
 fn set_keep_screen_on(on: bool) {
-    use winit::platform::android::activity::WindowManagerFlags;
     let Some(app) = crate::input::soft_keyboard::android_app() else {
         return;
     };
-    let (flag, none) = (
-        WindowManagerFlags::KEEP_SCREEN_ON,
-        WindowManagerFlags::empty(),
-    );
-    if on {
-        app.set_window_flags(flag, none);
-    } else {
-        app.set_window_flags(none, flag);
+    if let Err(e) = tell_activity(app, on) {
+        tracing::warn!("cannot tell Android to keep the screen on: {e}");
     }
+}
+
+#[cfg(target_os = "android")]
+fn tell_activity(
+    app: &winit::platform::android::activity::AndroidApp,
+    on: bool,
+) -> jni::errors::Result<()> {
+    // SAFETY: both pointers are the running app's and outlive it; the activity is a global reference, which JObject
+    // does not delete
+    let (vm, activity) = unsafe {
+        (
+            jni::JavaVM::from_raw(app.vm_as_ptr().cast())?,
+            jni::objects::JObject::from_raw(app.activity_as_ptr().cast()),
+        )
+    };
+    let mut env = vm.attach_current_thread_permanently()?;
+    let told = env.call_method(&activity, "keepScreenOn", "(Z)V", &[on.into()]);
+    if told.is_err() {
+        // left pending, it would end the app at the next call into Java
+        env.exception_clear()?;
+    }
+    told.map(|_| ())
 }
 
 #[cfg(not(target_os = "android"))]
