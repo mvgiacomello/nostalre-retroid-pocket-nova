@@ -31,9 +31,10 @@
 //!   sale) and `vend-buy:VENDOR_AID`, `trade:PARTNER_AID,ITEM` (the partner probe accepts and confirms by itself),
 //!   `repair:ITEM` (a Blacksmith, the item damaged by `@item2`), `card:CARD,EQUIP`, `identify:ITEM` (a Magnifier),
 //!   `warp-portal:X,Y` (an Acolyte line), `die-respawn`, `merc:SCROLL`, `chatroom-open[:TITLE]` and
-//!   `chatroom-join:OWNER_AID`, `cart-load:ITEM` (one left in the cart, for a game run), `refine:X,Y,ITEM` (a
-//!   refiner's window, a safe +1), `walk:X,Y`, `talk:X,Y` (the dialog answered with the first choices; the quests it
-//!   gave or took), `server-move:X,Y` (onto a warp to the second map server: 0x0ac7 followed),
+//!   `chatroom-join:OWNER_AID[,SECONDS]` (how long it stays in the room, 1 when left out), `cart-load:ITEM` (one
+//!   left in the cart, for a game run), `refine:X,Y,ITEM` (a refiner's window, a safe +1), `walk:X,Y`,
+//!   `talk:X,Y` (the dialog answered with the first choices; the quests it gave or took),
+//!   `server-move:X,Y` (onto a warp to the second map server: 0x0ac7 followed),
 //!   `use-package:ITEM,GROUP` (a selection box opened on that choice, 0x0baf: its first item given),
 //!   `upgrade:PACKAGE,ITEM,REFINE` (an upgrade package used on ITEM at REFINE: 0x0ab4, a refusal, the upgrade, and
 //!   the window open again after 0x0ab5);

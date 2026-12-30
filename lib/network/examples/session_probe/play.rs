@@ -528,7 +528,7 @@ impl Social {
                 .await?;
                 format!("{guest} came and left, the room closed")
             }
-            ("chatroom-join", &[owner]) => {
+            ("chatroom-join", &[owner, ref stay @ ..]) if stay.len() <= 1 => {
                 let room = match self.rooms.get(&owner) {
                     Some(room) => *room,
                     None => {
@@ -548,7 +548,8 @@ impl Social {
                         _ => None,
                     })
                     .await?;
-                self.idle(zone, Duration::from_secs(1)).await;
+                let stay = stay.first().map_or(1, |&secs| u64::from(secs));
+                self.idle(zone, Duration::from_secs(stay)).await;
                 let leave = sender::build_exit_room_packet(pv);
                 self.request(zone, leave, REPLY, "leaving the room", |e| {
                     matches!(e, GameEvent::ChatRoomMemberLeft { name, .. } if name == me)
