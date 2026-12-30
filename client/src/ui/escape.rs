@@ -379,29 +379,6 @@ pub fn windows_to_walk(windows: &mut Windows, game: &mut GameState) -> Vec<Widge
         .collect()
 }
 
-/// The Escape menu, or the one the player dies into. A confirmation over it takes the keys: one Enter does not
-/// answer both
-pub fn build_system_menu(
-    windows: &mut Windows,
-    ui: &mut UiFrame,
-    ctx: &mut BuildCtx,
-) -> Vec<GameEvent> {
-    let asked = windows
-        .confirm_dialog
-        .state
-        .as_ref()
-        .is_some_and(|s| !s.no_buttons);
-    if !asked {
-        return windows.system_menu.build(ui, ctx);
-    }
-    let c = &mut *ui.ctx;
-    let keys = (c.key_enter, c.key_up, c.key_down);
-    (c.key_enter, c.key_up, c.key_down) = (false, false, false);
-    let events = windows.system_menu.build(ui, ctx);
-    (ui.ctx.key_enter, ui.ctx.key_up, ui.ctx.key_down) = keys;
-    events
-}
-
 /// Whether a modal (or a window's nested input dialog) other than the frameless menu is waiting for an
 /// Enter. Run after [`route_escape`] and before the window builds: with the menu's own claim it drives
 /// `UiFrame::block_keyboard`, so the press that answers the modal cannot also open the chat line; and it
@@ -796,29 +773,6 @@ mod tests {
             .warp_list_window
             .open(SkillEnum::AlWarp, vec!["Random".into()]);
         assert!(popup_takes_keys(&mut windows, &mut game));
-    }
-
-    /// An invitation comes while the player lies dead: A answers the invitation, not the death menu under it
-    #[test]
-    fn a_confirmation_over_the_death_menu_takes_enter_alone() {
-        let mut game = GameState::new();
-        let mut windows = Windows::new();
-        let mut state = StateCache::new();
-        windows.system_menu.open_dead();
-        windows.confirm_dialog.show_confirm("Accept party invite?");
-        let mut press = |windows: &mut Windows| {
-            let mut ui_ctx = UiContext::new(800.0, 600.0);
-            ui_ctx.pad_labels = true;
-            ui_ctx.key_enter = true;
-            let mut ui = test_frame(&mut ui_ctx, &mut state);
-            let events = build_system_menu(windows, &mut ui, &mut build_ctx(&mut game));
-            windows.confirm_dialog.build(&mut ui);
-            events
-        };
-        assert!(press(&mut windows).is_empty());
-        assert!(windows.confirm_dialog.take_result().is_some());
-        // the next press is the death menu's
-        assert!(!press(&mut windows).is_empty());
     }
 
     #[test]

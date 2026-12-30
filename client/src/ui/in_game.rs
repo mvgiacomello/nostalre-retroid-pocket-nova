@@ -1,5 +1,5 @@
 use crate::game_state::{GameState, TOKEN_OF_SIEGFRIED};
-use crate::ui::escape::{EscapeGame, build_system_menu, modal_besides_menu, route_escape};
+use crate::ui::escape::{EscapeGame, modal_besides_menu, route_escape};
 use crate::ui::windows::{Dispatch, REGISTRY, Windows};
 use nostalre_game::boss_info::BossMark;
 use nostalre_game::character::Character;
@@ -125,6 +125,19 @@ pub fn build_in_game_ui(
     let other_modal = modal_besides_menu(windows, ui, &ctx);
     if other_modal || windows.menu.owns_keyboard(&ctx) {
         ui.block_keyboard();
+    }
+
+    // a confirmation over other windows (an invitation while an NPC talks, or while the player lies dead) takes the
+    // keys: one Enter does not answer both
+    let asked = windows
+        .confirm_dialog
+        .state
+        .as_ref()
+        .is_some_and(|s| !s.no_buttons);
+    let c = &mut *ui.ctx;
+    let enter = asked && c.key_enter;
+    if asked {
+        (c.key_enter, c.key_up, c.key_down) = (false, false, false);
     }
 
     // a dialog the server opens (an NPC, an invitation, death) comes before the menu, which reads raw keys
@@ -280,7 +293,7 @@ pub fn build_in_game_ui(
             .all_items()
             .iter()
             .any(|item| item.item_id == TOKEN_OF_SIEGFRIED && item.count > 0);
-    events.extend(build_system_menu(windows, ui, &mut ctx));
+    events.extend(windows.system_menu.build(ui, &mut ctx));
     events.extend(windows.item_info_window.build(ui, &mut ctx));
     events.extend(InGameWindow::build(
         &mut windows.item_pickup_notification,
@@ -288,7 +301,9 @@ pub fn build_in_game_ui(
         &mut ctx,
     ));
 
+    ui.ctx.key_enter |= enter;
     windows.confirm_dialog.build(ui);
+    ui.ctx.key_enter &= !asked;
     if had_disconnect_dialog && windows.confirm_dialog.state.is_none() {
         game.session.pending_disconnect_exit = true;
         game.session.disconnect_dialog_shown = false;
@@ -1034,6 +1049,29 @@ mod tests {
         assert!(!shown(&mut windows));
         windows.menu.close();
         assert!(shown(&mut windows));
+    }
+
+    /// An invitation comes while the player lies dead, or an NPC talks: A answers the invitation, not what is under it
+    #[test]
+    fn a_confirmation_takes_enter_alone() {
+        let press = |game: &mut GameState, windows: &mut Windows, state: &mut StateCache| {
+            frame(game, windows, state, INK, |ctx| ctx.key_enter = true).0
+        };
+        let dead: fn(&mut Windows) = |w| w.system_menu.open_dead();
+        let talking: fn(&mut Windows) = |w| {
+            w.npc_dialog.dialog.open_text(1, "Hello");
+            w.npc_dialog.dialog.next_button = true;
+        };
+        for under in [dead, talking] {
+            let (mut game, mut windows, mut state) =
+                (GameState::new(), Windows::new(), StateCache::new());
+            under(&mut windows);
+            windows.confirm_dialog.show_confirm("Accept party invite?");
+            assert!(press(&mut game, &mut windows, &mut state).is_empty());
+            assert!(windows.confirm_dialog.state.is_none(), "answered");
+            // the next press is for what was under it
+            assert!(!press(&mut game, &mut windows, &mut state).is_empty());
+        }
     }
 
     fn member(aid: u32, name: &str, map: &str, leader: bool, live: bool) -> PartyMember {
