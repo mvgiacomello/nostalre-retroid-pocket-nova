@@ -165,6 +165,9 @@ pub fn route_escape(
     if game.pending_casts.pending_companion_patrol.take().is_some() {
         return events;
     }
+    if game.pending_casts.pending_companion_skill.take().is_some() {
+        return events;
+    }
     if game.pending_casts.pending_skill_target.is_some() {
         game.pending_casts.pending_skill_target = None;
         game.pending_casts.pending_skill = None;
@@ -275,6 +278,7 @@ pub fn escape_would_close(windows: &mut Windows, game: &mut GameState) -> bool {
     }
     let pending = &game.pending_casts;
     if pending.pending_companion_patrol.is_some()
+        || pending.pending_companion_skill.is_some()
         || pending.pending_skill_target.is_some()
         || pending.marriage_targeting
         || game.companions.capture_targeting
@@ -680,6 +684,35 @@ mod tests {
 
         assert!(harness.pending_casts.pending_skill_target.is_none());
         assert!(windows.guild_window.is_open());
+    }
+
+    #[test]
+    fn a_companions_armed_skill_is_cancelled_before_any_window() {
+        use nostalre_game::cursor::{CompanionSkillTarget, PendingCompanionSkill};
+        let armed = || {
+            Some(PendingCompanionSkill {
+                is_mercenary: false,
+                skill: SkillEnum::AlHeal,
+                level: 1,
+                target: CompanionSkillTarget::Entity,
+            })
+        };
+        let mut windows = Windows::new();
+        let mut state = StateCache::new();
+        let mut harness = Harness::new();
+        open_three(&mut windows, &mut state);
+        harness.pending_casts.pending_companion_skill = armed();
+
+        harness.press_escape(&mut windows, &mut state);
+
+        assert!(harness.pending_casts.pending_companion_skill.is_none());
+        assert!(windows.guild_window.is_open());
+
+        // and the pad's B knows there is something to cancel
+        let mut game = GameState::new();
+        let mut windows = Windows::new();
+        game.pending_casts.pending_companion_skill = armed();
+        assert!(escape_would_close(&mut windows, &mut game));
     }
 
     #[test]
