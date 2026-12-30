@@ -267,6 +267,66 @@ fn a_long_map_name_stays_clear_of_the_buttons_beside_the_minimap() {
     }
 }
 
+/// `others` in the party beside the player
+fn party_of(others: u32) -> nostalre_game::party::Party {
+    let mut party = nostalre_game::party::Party::new("Adventurers".into());
+    party.members = (0..others)
+        .map(|i| nostalre_game::party::PartyMember {
+            aid: 10 + i,
+            name: format!("Companion Number {i}"),
+            online: true,
+            base_level: 175,
+            hp: Some(50),
+            max_hp: Some(100),
+            ..Default::default()
+        })
+        .collect();
+    party
+}
+
+/// The line typed over the on-screen keyboard and the lines above it leave the party alone
+#[test]
+fn the_chat_over_the_keyboard_stands_under_the_party() {
+    use crate::game::chat_window::{ChatChannel, ChatWindow};
+    let data = DataTable::new();
+    for screen in SCREENS {
+        for (others, pad) in (0..=5).flat_map(|n| [(n, true), (n, false)]) {
+            let party = party_of(others);
+            let mut stage = Stage::at(screen);
+            stage.ctx.pad_labels = pad;
+            // the Nova's keyboard, 590 of its 960 pixels
+            stage.ctx.keyboard_h = screen.1 * 0.61;
+            let mut chat = ChatWindow::new();
+            chat.frameless = true;
+            chat.max_width = Some(chat_w(screen.0));
+            for i in 0..20 {
+                chat.add_message(format!("Chat line {i}"), [1.0; 4], ChatChannel::System);
+            }
+            chat.open();
+            let atlas = atlas_at(stage.dpi);
+            for last in [false, true] {
+                let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas);
+                let mut ctx = BuildCtx::test(&mut stage.character, &data);
+                ctx.party = Some(&party);
+                stage.hud.input.chat = chat.bounds();
+                let placed = stage.hud.build(&mut ui, &ctx, dock_height(1));
+                (chat.bottom_reserve, chat.keep_under) = (placed.chat_reserve, placed.party);
+                chat.build(&mut ui, &mut ctx);
+                if !last {
+                    continue;
+                }
+                let what = format!("{screen:?}, {others} others, pad {pad}");
+                let at = chat.bounds().unwrap();
+                assert!(at.y + at.h <= screen.1 * 0.39, "{what}: {at:?}");
+                let under = placed.party.map_or(0.0, |p| p.y + p.h);
+                assert!(at.y >= under, "{what}: {at:?} over {under}");
+                // the largest text leaves five others and the line alone
+                assert!(at.h >= 22.0 + 14.0 || others == 5, "{what}: {at:?}");
+            }
+        }
+    }
+}
+
 /// With a controller in hand its row is drawn, and a finger on a slot is the slot's; off it, the first finger back
 /// lands on the control that comes up there
 #[test]

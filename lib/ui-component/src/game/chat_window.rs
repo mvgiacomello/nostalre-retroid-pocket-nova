@@ -118,15 +118,16 @@ fn visible_line_count(h: f32) -> usize {
     ((h - PADDING) / LINE_H).max(0.0) as usize
 }
 
-/// The chat's top and the height of its lines, with its input row's top no lower than `lowest`
-fn above_keyboard(y: f32, msg_h: f32, lowest: f32) -> (f32, f32) {
+/// The chat's top and the height of its lines, with its input row's top no lower than `lowest` and its lines no
+/// higher than `highest`
+fn above_keyboard(y: f32, msg_h: f32, lowest: f32, highest: f32) -> (f32, f32) {
     let room = lowest - y;
     if msg_h <= room {
         (y, msg_h)
     } else if room >= TYPING_MSG_H {
         (y, room)
     } else {
-        let msg_h = msg_h.min(lowest).max(0.0);
+        let msg_h = msg_h.min(lowest - highest).max(0.0);
         (lowest - msg_h, msg_h)
     }
 }
@@ -939,7 +940,10 @@ impl InGameWindow for ChatWindow {
         let shown_h = if size_index >= 2 { msg_area_h } else { 0.0 };
         let (chat_y, msg_area_h) = self.place(state.pos_x, state.pos_y, shown_h, screen_h);
         let (chat_y, msg_area_h) = if self.active {
-            above_keyboard(chat_y, msg_area_h, ui.ctx.typing_bottom() - input_h)
+            let corner = self.keep_under.filter(|r| state.pos_x < r.x + r.w);
+            let highest = corner.map_or(0.0, |r| r.y + r.h);
+            let lowest = ui.ctx.typing_bottom() - input_h;
+            above_keyboard(chat_y, msg_area_h, lowest, highest)
         } else {
             (chat_y, msg_area_h)
         };

@@ -237,7 +237,9 @@ impl Hud {
         };
         let chat_reserve = self.touch_left_column_h(ui).max(centre_h);
         let floor = ui.ctx.screen_height - chat_reserve;
-        let party_bottom = party::build(ui, ctx, floor - CHAT_GAP - LEAST_H);
+        // the chat's lines stand over the on-screen keyboard while there is one
+        let chat_floor = floor.min(ui.ctx.typing_bottom());
+        let party_bottom = party::build(ui, ctx, chat_floor - CHAT_GAP - LEAST_H);
         let plate = target::build(ui, self.input.target.as_ref(), &mut self.target_trail);
         let touch = self.shows_touch(ui.ctx.pad_labels);
         let minimap = corner::build(ui, ctx, &self.input, room, touch);
