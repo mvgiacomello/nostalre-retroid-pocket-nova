@@ -52,9 +52,9 @@ const AFTER_KEYS: Duration = Duration::from_millis(400);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Near {
     Item,
-    Npc,
-    /// An NPC's waiting room, by its id
+    /// An NPC's waiting room, by its id. Before the NPC: a host seldom says a word, the room is what they are for
     Room(u32),
+    Npc,
     Monster,
 }
 
@@ -282,11 +282,12 @@ impl App {
             }
             return;
         }
-        let room = nearest_room(&self.game.world.entities, &self.game.chat_rooms);
+        let sits = self.windows.chat_room_member_window.is_open();
+        let room = nearest_room(&self.game.world.entities, &self.game.chat_rooms).filter(|_| !sits);
         match nearest([
             self.closest_item().map(|(_, cells)| (Near::Item, cells)),
-            self.npc_distance().map(|cells| (Near::Npc, cells)),
             room.map(|(id, cells)| (Near::Room(id), cells)),
+            self.npc_distance().map(|cells| (Near::Npc, cells)),
             self.closest_monster()
                 .map(|(_, cells)| (Near::Monster, cells)),
         ]) {
@@ -387,11 +388,11 @@ mod tests {
 
     #[test]
     fn a_takes_the_nearest_thing_and_of_two_as_near_the_first() {
-        let kinds = [Near::Item, Near::Npc, Near::Room(7), Near::Monster];
+        let kinds = [Near::Item, Near::Room(7), Near::Npc, Near::Monster];
         let at = |cells: [i32; 4]| nearest(std::array::from_fn(|i| Some((kinds[i], cells[i]))));
         assert_eq!(at([3, 3, 3, 3]), Some(Near::Item));
-        assert_eq!(at([4, 3, 3, 3]), Some(Near::Npc));
-        assert_eq!(at([4, 4, 3, 3]), Some(Near::Room(7)));
+        assert_eq!(at([4, 3, 3, 3]), Some(Near::Room(7)));
+        assert_eq!(at([4, 4, 3, 3]), Some(Near::Npc));
         assert_eq!(at([4, 4, 4, 3]), Some(Near::Monster));
         assert_eq!(nearest([None; 4]), None);
     }
