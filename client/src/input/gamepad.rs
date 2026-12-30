@@ -31,6 +31,7 @@ use winit::window::WindowId;
 
 use super::pad_target::{Quick, QuickPress};
 use crate::App;
+use crate::game_state::HoverState;
 use crate::ui::Windows;
 use crate::ui::escape::{escape_would_close, popup_takes_keys, windows_to_walk};
 use models::enums::skill_enums::SkillEnum;
@@ -47,6 +48,7 @@ use nostalre_game::pad::{PadButton, PadButtons, PadKey, WHEEL_SLOTS, wheel_slot}
 use nostalre_game::target_lock::LockKind;
 use nostalre_game::targeting::{TargetClass, revives_corpse, skill_target_class};
 use nostalre_renderer::camera::CameraControl;
+use nostalre_ui::context::UiContext;
 use nostalre_ui::frame::WidgetId;
 use nostalre_ui::rect::Rect;
 use nostalre_ui::spots::{Heading, Spot, next_spot};
@@ -774,6 +776,18 @@ fn first_spot(
     next_spot(spots, pointed.or(home).unwrap_or((-1.0, -1.0)), heading)
 }
 
+/// Nothing is under a cursor put away. What the last frame found there goes too, or the press that put it away would
+/// still act on it: B opened the menu of a player a finger had been on, off the screen. A skill the pad aims keeps
+/// its target, which is no cursor's
+fn put_cursor_away(ui: Option<&mut UiContext>, hover: &mut HoverState, aims: bool) {
+    if let Some(ui) = ui {
+        ui.put_pointer_away();
+    }
+    if !aims {
+        *hover = HoverState::default();
+    }
+}
+
 impl App {
     /// Once per frame, before the UI is built: what the pad did since the last one.
     pub(crate) fn gamepad_frame(&mut self, event_loop: &ActiveEventLoop, window: WindowId) {
@@ -851,7 +865,8 @@ impl App {
             picks: dpad && (self.windows.npc_shop.shop.is_open() || self.keys_window_open()),
         };
         if self.input.cursor_rests(pad) {
-            self.with_ui(|ui| ui.put_pointer_away());
+            let aims = self.gamepad.aim.is_some();
+            put_cursor_away(self.ui_context.as_mut(), &mut self.game.hover, aims);
         }
     }
 
@@ -2300,6 +2315,25 @@ mod tests {
     fn deadzone_is_rest() {
         assert_eq!(dead(0.05), 0.0);
         assert_eq!(dead(-0.3), -0.3);
+    }
+
+    /// The press that puts the cursor away is not one on what was under it
+    #[test]
+    fn nothing_is_under_a_cursor_put_away() {
+        let under = || HoverState {
+            hovered_entity_id: Some(7),
+            hovered_player_id: Some(7),
+            ..HoverState::default()
+        };
+        let mut ui = UiContext::new(853.0, 640.0);
+        (ui.mouse_x, ui.mouse_y) = (400.0, 300.0);
+        let mut hover = under();
+        put_cursor_away(Some(&mut ui), &mut hover, false);
+        assert!(ui.mouse_x < 0.0 && ui.mouse_y < 0.0);
+        assert_eq!((hover.target_id(), hover.hovered_player_id), (None, None));
+        let mut aimed = under();
+        put_cursor_away(Some(&mut ui), &mut aimed, true);
+        assert_eq!(aimed.target_id(), Some(7), "A still casts at it");
     }
 
     /// Three maps side by side and one below, the player in the middle one: the first press goes to its neighbour,
