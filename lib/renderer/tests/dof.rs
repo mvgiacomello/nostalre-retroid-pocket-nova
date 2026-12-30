@@ -32,8 +32,8 @@ fn looking_from(distance: f32) -> Camera {
 #[test]
 fn shaders_validate() {
     for (name, src) in [("dof", dof::DOF_WGSL), ("composite", post::COMPOSITE_WGSL)] {
-        let module =
-            naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+        let module = naga::front::wgsl::parse_str(src)
+            .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
             naga::valid::Capabilities::all(),
@@ -49,7 +49,11 @@ fn the_player_and_who_stands_near_are_sharp() {
     assert_eq!(blur_of(&camera, camera.target), 0.0);
     // three cells of 5 toward and away from the eye
     for z in [-15.0, 15.0] {
-        assert_eq!(blur_of(&camera, camera.target + glam::Vec3::new(0.0, 0.0, z)), 0.0, "{z}");
+        assert_eq!(
+            blur_of(&camera, camera.target + glam::Vec3::new(0.0, 0.0, z)),
+            0.0,
+            "{z}"
+        );
     }
 }
 
@@ -73,19 +77,32 @@ fn every_zoom_looks_alike() {
 #[test]
 fn third_person_is_sharp_as_far_as_one_fights() {
     let mut camera = Camera::with_aspect(4.0 / 3.0);
-    camera.set_view(true, nostalre_renderer::camera::SavedCameraView::third_person());
+    camera.set_view(
+        true,
+        nostalre_renderer::camera::SavedCameraView::third_person(),
+    );
     let ahead = -camera.view_matrix().row(2).truncate();
     let ahead = glam::Vec3::new(ahead.x, 0.0, ahead.z).normalize();
     assert_eq!(blur_of(&camera, camera.target), 0.0);
-    assert_eq!(blur_of(&camera, camera.target + ahead * 50.0), 0.0, "ten cells");
+    assert_eq!(
+        blur_of(&camera, camera.target + ahead * 50.0),
+        0.0,
+        "ten cells"
+    );
     assert_eq!(blur_of(&camera, camera.target + ahead * 400.0), 1.0);
 }
 
 #[test]
 fn no_lens_without_the_look_or_a_map() {
     let focus = Focus::on_player(&looking_from(300.0));
-    assert_eq!(LensUniform::new(None, Some(&focus), 1080), LensUniform::default());
-    assert_eq!(LensUniform::new(Some(0.6), None, 1080), LensUniform::default());
+    assert_eq!(
+        LensUniform::new(None, Some(&focus), 1080),
+        LensUniform::default()
+    );
+    assert_eq!(
+        LensUniform::new(Some(0.6), None, 1080),
+        LensUniform::default()
+    );
     let colours_only = LensUniform::new(Some(0.0), Some(&focus), 1080);
     assert!(!colours_only.blurs() && colours_only.fringes());
     assert!(LensUniform::new(Some(0.6), Some(&focus), 1080).blurs());
@@ -94,7 +111,13 @@ fn no_lens_without_the_look_or_a_map() {
 #[test]
 fn blur_targets_only_while_wanted() {
     let (device, _) = noop();
-    let mut chain = PostChain::new(&device, TextureFormat::Rgba16Float, TextureFormat::Bgra8Unorm, 640, 360);
+    let mut chain = PostChain::new(
+        &device,
+        TextureFormat::Rgba16Float,
+        TextureFormat::Bgra8Unorm,
+        640,
+        360,
+    );
     assert!(!chain.has_blur());
     chain.set_hd2d(&device, Some(0.0));
     assert!(!chain.has_blur(), "its colours alone need none");
@@ -139,8 +162,10 @@ struct Out { @location(0) color: vec4<f32>, @builtin(frag_depth) depth: f32 };
 /// The bands through the whole chain, as RGB bytes. None without a GPU.
 fn picture(hd2d: Option<f32>, format: TextureFormat) -> Option<Vec<[u8; 3]>> {
     let instance = wgpu::Instance::default();
-    let adapter = nostalre_renderer::block_on(instance.request_adapter(&Default::default())).ok()?;
-    let (device, queue) = nostalre_renderer::block_on(adapter.request_device(&Default::default())).ok()?;
+    let adapter =
+        nostalre_renderer::block_on(instance.request_adapter(&Default::default())).ok()?;
+    let (device, queue) =
+        nostalre_renderer::block_on(adapter.request_device(&Default::default())).ok()?;
     let focus = Focus::on_player(&looking_from(300.0));
     let extent = wgpu::Extent3d {
         width: SIZE,
@@ -159,16 +184,31 @@ fn picture(hd2d: Option<f32>, format: TextureFormat) -> Option<Vec<[u8; 3]>> {
             view_formats: &[],
         })
     };
-    let depth = texture(TextureFormat::Depth32Float, wgpu::TextureUsages::TEXTURE_BINDING)
-        .create_view(&Default::default());
+    let depth = texture(
+        TextureFormat::Depth32Float,
+        wgpu::TextureUsages::TEXTURE_BINDING,
+    )
+    .create_view(&Default::default());
     let output = texture(TextureFormat::Rgba8Unorm, wgpu::TextureUsages::COPY_SRC);
     let mut chain = PostChain::new(&device, format, TextureFormat::Rgba8Unorm, SIZE, SIZE);
     chain.set_hd2d(&device, hd2d);
 
     let source = BANDS
-        .replace("NEAR", &format!("{:?}", depth_at(&focus, focus.distance - 2.0 * focus.half_height)))
+        .replace(
+            "NEAR",
+            &format!(
+                "{:?}",
+                depth_at(&focus, focus.distance - 2.0 * focus.half_height)
+            ),
+        )
         .replace("FOCUS", &format!("{:?}", depth_at(&focus, focus.distance)))
-        .replace("FAR", &format!("{:?}", depth_at(&focus, focus.distance + 2.0 * focus.half_height)));
+        .replace(
+            "FAR",
+            &format!(
+                "{:?}",
+                depth_at(&focus, focus.distance + 2.0 * focus.half_height)
+            ),
+        );
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
         source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -223,7 +263,15 @@ fn picture(hd2d: Option<f32>, format: TextureFormat) -> Option<Vec<[u8; 3]>> {
         pass.draw(0..3, 0..1);
     }
     let view = output.create_view(&Default::default());
-    chain.run(&device, &queue, &mut encoder, &view, &depth, Some(focus), 0.0);
+    chain.run(
+        &device,
+        &queue,
+        &mut encoder,
+        &view,
+        &depth,
+        Some(focus),
+        0.0,
+    );
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
         size: (SIZE * SIZE * 4) as u64,
@@ -243,7 +291,9 @@ fn picture(hd2d: Option<f32>, format: TextureFormat) -> Option<Vec<[u8; 3]>> {
         extent,
     );
     queue.submit([encoder.finish()]);
-    buffer.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+    buffer
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, |r| r.unwrap());
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let bytes = buffer.slice(..).get_mapped_range();
     Some(bytes.chunks_exact(4).map(|p| [p[0], p[1], p[2]]).collect())
@@ -266,11 +316,22 @@ fn only_what_is_out_of_focus_blurs() {
         let look = picture(Some(1.0), format).unwrap();
         let [near, focus, far] = [40, 128, 215];
         for x in [near, focus, far] {
-            assert!(stripes(&plain, x) > 150, "stripes without the look, {format:?} {x}");
+            assert!(
+                stripes(&plain, x) > 150,
+                "stripes without the look, {format:?} {x}"
+            );
         }
-        assert!(stripes(&look, focus) > 150, "the player is sharp: {}", stripes(&look, focus));
+        assert!(
+            stripes(&look, focus) > 150,
+            "the player is sharp: {}",
+            stripes(&look, focus)
+        );
         for x in [near, far] {
-            assert!(stripes(&look, x) < 40, "{format:?} {x}: {}", stripes(&look, x));
+            assert!(
+                stripes(&look, x) < 40,
+                "{format:?} {x}: {}",
+                stripes(&look, x)
+            );
         }
         // beside the player, the far ground is still grey: no red halo
         for y in 100..156 {
