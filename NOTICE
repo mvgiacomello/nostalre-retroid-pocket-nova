@@ -1,5 +1,10 @@
 nostalRE
 
+This is a fork for the Retroid Pocket Nova, https://github.com/mvgiacomello/nostalre-retroid-pocket-nova
+(branch nova), changed since December 2026, of https://github.com/si-klyde/nostalre by si-klyde.
+It includes work by alvarodms, https://github.com/alvarodms/nostalre, and auto-fight by
+Eppy-xDYS, https://github.com/Eppy-xDYS.
+
 Derived from nostalro-client by Nicolas Meylan (nmeylan),
 https://github.com/nmeylan/nostalro-client, Apache License, Version 2.0 (LICENSE.md).
 Upstream baseline: b4ec4a4. Modified for Renewal protocol version 20250716,
@@ -54,4 +59,6 @@ local changes, published under GPL-3.0 at
 https://github.com/si-klyde/rathena-nostalre. The app, its grf-server bridge and
 the build scripts are published under GPL-3.0 at
 https://github.com/si-klyde/nostalre-launcher; each release's notes name the
-tags its APK was built from.
+tags its APK was built from. nostalRE Nova's servers and app are built from forks of these,
+https://github.com/mvgiacomello/rathena-nostalre-retroid-pocket-nova and
+https://github.com/mvgiacomello/nostalre-launcher-retroid-pocket-nova, branch nova.

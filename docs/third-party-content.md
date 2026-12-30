@@ -65,12 +65,17 @@ Files:
 - lib/game/src/item_tables.rs
 - lib/game/src/job_tables.rs
 - lib/game/src/skill_tree_tables.rs
+- lib/game/src/skill_tree_classic.rs
+- lib/game/src/package_tables.rs
+- lib/game/src/upgrade_tables.rs
 - rust-ro/models/src/enums/effect_id.rs
 - rust-ro/models/src/enums/skill_enums.rs
 - lib/network/data/rathena-20250716.tsv
 - lib/network/data/rathena-20250716-layout.tsv
 
-The first five match the integration generators against its rAthena checkout
+The three skill, package and upgrade files after skill_tree_tables.rs were added by the Nova fork, two of them written
+by its launcher's generators and skill_tree_classic.rs by hand from db/pre-re/skill_tree.yml. The other tables match the
+integration generators against its rAthena checkout
 exactly, after the client crate-name adjustment. The TSV headers identify their
 rAthena packet-table/layout origin. The integration sync commit 3e629823 records
 upstream d4b8e7b plus local server changes. Input fingerprints are recorded in
@@ -83,7 +88,7 @@ headers state "Licensed under GNU GPL" with reference to that LICENSE. The local
 input hashes match [rathena-inputs.tsv](rathena-inputs.tsv). Full GPLv3 text is
 supplied in LICENSES/rathena-GPL-3.0.txt.
 
-Decision: the seven files above are treated as carrying rAthena content and are
+Decision: the ten files above are treated as carrying rAthena content and are
 distributed under GPL-3.0-or-later. Because they compile into the client, released
 binaries (including the APK) are distributed under GPL-3.0-or-later as a whole;
 Apache-2.0 and MIT code is compatible with GPLv3 in that direction. The rest of

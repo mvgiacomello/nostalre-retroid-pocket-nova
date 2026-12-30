@@ -1,3 +1,8 @@
+> **This is the client of nostalRE Nova,** a fork of [si-klyde/nostalre](https://github.com/si-klyde/nostalre) for the
+> Retroid Pocket Nova, on the `nova` branch. To build, play, report a problem or contribute, start at the
+> [launcher](https://github.com/mvgiacomello/nostalre-launcher-retroid-pocket-nova/tree/nova).
+> There is no APK of this fork. The text below is the original project's: its download and issue links are for the original app.
+
 # nostalRE
 
 A native Renewal client for desktop and Android. Built with Rust and wgpu,
@@ -12,9 +17,8 @@ local servers together for offline play, with a populated world.
 ![Protocol](https://img.shields.io/badge/Protocol-20250716-1976D2?style=flat)
 [![Based on nostalro-client](https://img.shields.io/badge/Based_on-nostalro--client-607D8B?style=flat)](https://github.com/nmeylan/nostalro-client)
 [![AI-assisted development](https://img.shields.io/badge/Development-AI--assisted-8E44AD?style=flat)](#ai-use-disclosure)
-[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/GarBcyCgD)
 
-**[Download APK](https://github.com/si-klyde/nostalre-launcher/releases/latest)** · [Install](#play-on-android) · [Discord](https://discord.gg/GarBcyCgD) · [Contribute](#contributing) · [Credits](#attribution) · [License](#license) · [AI disclosure](#ai-use-disclosure)
+**[Download APK](https://github.com/si-klyde/nostalre-launcher/releases/latest)** · [Install](#play-on-android) · [Contribute](#contributing) · [Credits](#attribution) · [License](#license) · [AI disclosure](#ai-use-disclosure)
 
 ![nostalRE gameplay on an Android handheld](docs/images/android-handheld.webp)
 
@@ -59,7 +63,6 @@ above is documentation, not a bundled game-resource pack.
 
 ### Get help or report a problem
 
-Ask questions and share feedback on [Discord](https://discord.gg/GarBcyCgD).
 For bugs, [open an issue](https://github.com/si-klyde/nostalre/issues) with the
 APK version, device model, Android version, and reproduction steps. Include
 relevant logs or a recording when available.
@@ -86,8 +89,8 @@ sudo apt-get install pkg-config libasound2-dev libx11-dev libxkbcommon-dev libwa
 ```
 
 ```sh
-git clone https://github.com/si-klyde/nostalre.git
-cd nostalre
+git clone --branch nova https://github.com/mvgiacomello/nostalre-retroid-pocket-nova.git
+cd nostalre-retroid-pocket-nova
 cp config.sample.json config.json
 ```
 
@@ -221,7 +224,7 @@ nostalRE combines code under several licenses. Each part keeps its upstream term
 | Korangar-derived RSM code | MIT — [LICENSES/korangar-MIT.txt](LICENSES/korangar-MIT.txt) |
 | Linked Lua 5.1 runtime | MIT — [LICENSES/lua-MIT.txt](LICENSES/lua-MIT.txt) |
 | Bundled Noto fonts | SIL OFL 1.1 — [OFL-LICENSE.txt](lib/renderer/src/fonts/OFL-LICENSE.txt) |
-| [rAthena-derived tables and packet data](docs/third-party-content.md#resolved-generated-rathena-datasets) (7 files) | GPL-3.0-or-later — [LICENSES/rathena-GPL-3.0.txt](LICENSES/rathena-GPL-3.0.txt) |
+| [rAthena-derived tables and packet data](docs/third-party-content.md#resolved-generated-rathena-datasets) (10 files) | GPL-3.0-or-later — [LICENSES/rathena-GPL-3.0.txt](LICENSES/rathena-GPL-3.0.txt) |
 
 The rAthena-derived tables are compiled into the client, so released binaries,
 including the APK, are distributed under GPL-3.0-or-later as a whole. The

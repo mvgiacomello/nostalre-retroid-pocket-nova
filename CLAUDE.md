@@ -19,6 +19,8 @@ the `client/` submodule of its launcher, which has the Makefile, the servers and
 - Game files are untrusted input: a broken or missing one is a warning in the log and a fallback, never a panic.
 - Everything must work with the pad alone, with touch, and at 960x1280 as well as on a wide screen.
 - New `config.json` keys need a default that keeps old files working, and a line in `docs/configuration.md`.
+- Comments from upstream name notes and scripts of the original author that are not published (`nostalre-*.md`, `kro-exe`,
+  `kro_ids.py` and others). What those made is edited by hand here.
 - No game files or anything extracted from them, screenshots with game art included. Record third-party code in `NOTICE`.
 - Keep the diff against upstream (`si-klyde/nostalre`) small; comments say why.
 
