@@ -389,7 +389,7 @@ pub fn modal_besides_menu(windows: &mut Windows, ui: &UiFrame, ctx: &BuildCtx) -
         || windows.warp_list_window.is_open()
         || windows.item_list_selection_window.is_open()
         || windows.select_package_window.is_open()
-        || windows.map_missing_window.is_open()
+        || (windows.hud.is_modern() && windows.map_missing_window.is_open())
     {
         return true;
     }

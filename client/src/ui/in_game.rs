@@ -86,8 +86,9 @@ pub fn build_in_game_ui(
         era: game.era,
     };
 
-    // the menu's World Map closes the menu; one opened over the map covers it for good
-    if windows.hud.is_modern() && windows.menu.is_open() {
+    // the menu's World Map closes the menu; one opened over the map covers it for good. The dead have their own menu,
+    // and its chat line
+    if windows.hud.is_modern() && (windows.menu.is_open() || windows.system_menu.dead) {
         windows.world_map_window.close();
     }
     windows
@@ -128,6 +129,10 @@ pub fn build_in_game_ui(
     // a confirmation over other windows (an invitation while an NPC talks, or while the player lies dead) takes the
     // keys: one Enter does not answer both
     let asked = windows.confirm_dialog.asks();
+    if asked {
+        // the same buttons in the same place: a tap would answer both
+        windows.system_menu.withdraw_question();
+    }
     let c = &mut *ui.ctx;
     let own_keys = |c: &mut UiContext| {
         let keys = [
@@ -1214,6 +1219,30 @@ mod tests {
             assert_eq!(given.get(), Some(answer));
             assert!(windows.system_menu.death_menu_shown());
         }
+    }
+
+    /// The offer comes while the player is asked whether to leave the game: one OK does not do both
+    #[test]
+    fn an_offer_takes_the_place_of_the_death_menus_own_question() {
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        windows.world_map_window.open();
+        windows.system_menu.open_dead();
+        let mut press = |windows: &mut Windows, keys: fn(&mut UiContext)| {
+            frame(&mut game, windows, &mut state, INK, keys).0
+        };
+        for _ in 0..3 {
+            press(&mut windows, |ctx| ctx.key_down = true);
+        }
+        assert!(
+            !windows.world_map_window.is_open(),
+            "it would keep the chat shut"
+        );
+        press(&mut windows, |ctx| ctx.key_enter = true);
+        assert!(!windows.system_menu.death_menu_shown(), "asks");
+        windows.confirm_dialog.show_confirm("Accept resurrection?");
+        press(&mut windows, |_| {});
+        assert!(windows.system_menu.death_menu_shown() && windows.confirm_dialog.asks());
     }
 
     #[test]

@@ -198,6 +198,8 @@ impl ConfirmDialog {
         let x = ((screen.w - w) / 2.0).floor();
         let y = ((screen.h - h) / 2.0).floor();
         let inner = panel::frame(ui, WINDOW_ID, Rect::new(x, y, w, h));
+        // its window is the whole screen: a tap beside the box is on nothing that shows round it
+        ui.enter_window(WINDOW_ID, screen);
         ui.bring_to_front(WINDOW_ID);
         for (i, text) in lines.iter().enumerate() {
             let baseline = style::baseline(ui, inner.y + i as f32 * line);
@@ -419,8 +421,7 @@ impl Window for ConfirmDialog {
 mod tests {
     use super::*;
 
-    use nostalre_ui::context::UiContext;
-    use nostalre_ui::state::StateCache;
+        use nostalre_ui::state::StateCache;
     use nostalre_ui::test_support::test_frame;
     use std::cell::RefCell;
     use std::rc::Rc;

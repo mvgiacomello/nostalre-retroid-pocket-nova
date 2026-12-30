@@ -728,6 +728,70 @@ fn a_controller_walks_the_death_menu() {
     }
 }
 
+/// A question over the death menu takes every tap: a row of the list that shows round it is not pressed
+#[test]
+fn a_question_covers_the_death_menu_for_a_finger() {
+    let mut stage = Stage::nova();
+    let mut menu = SystemMenu::new();
+    let mut offer = ConfirmDialog::new();
+    let both = |s: &mut Stage, menu: &mut SystemMenu, offer: &mut ConfirmDialog| {
+        s.frame(|ui, c, data| {
+            let z = ui.get_z_order();
+            ui.compute_hovered_window(&z);
+            let events = menu.build(ui, &mut BuildCtx::test(c, data));
+            offer.build(ui);
+            events
+        })
+    };
+    // an earlier question: what it covers with is known to the screen before the list is
+    offer.show_confirm("Join the party?");
+    both(&mut stage, &mut menu, &mut offer);
+    both(&mut stage, &mut menu, &mut offer);
+    offer.dismiss();
+    both(&mut stage, &mut menu, &mut offer);
+
+    menu.open_dead();
+    menu.can_resurrect = true;
+    both(&mut stage, &mut menu, &mut offer);
+    both(&mut stage, &mut menu, &mut offer);
+    offer.show_confirm("Accept resurrection?");
+    both(&mut stage, &mut menu, &mut offer);
+    let (_, shot) = both(&mut stage, &mut menu, &mut offer);
+    // the save point's and the way out's, whose edges stand out over and under the question
+    let [first, last] = [504, 503].map(|id| shot.widget(WidgetId(id)).unwrap());
+    let edges = [first.y, last.y + last.h - 2.0];
+    for edge in edges.map(|y| Rect::new(first.x, y, first.w, 2.0)) {
+        let (events, _) = stage.tap(edge, |s| both(s, &mut menu, &mut offer));
+        assert!(events.is_empty(), "{events:?}");
+        assert!(menu.death_menu_shown() && offer.asks());
+    }
+}
+
+/// The question before leaving goes with the death it was asked in: the next one starts on the list
+#[test]
+fn a_new_death_asks_nothing_yet() {
+    let mut stage = Stage::nova();
+    let mut menu = SystemMenu::new();
+    menu.open_dead();
+    let mut frame = |menu: &mut SystemMenu, set: fn(&mut UiContext)| {
+        press_key(&mut stage, set);
+        let out = stage.frame(|ui, c, data| menu.build(ui, &mut BuildCtx::test(c, data)));
+        no_keys(&mut stage);
+        out
+    };
+    frame(&mut menu, |_| {});
+    for _ in 0..5 {
+        frame(&mut menu, |c| c.key_down = true);
+    }
+    frame(&mut menu, |c| c.key_enter = true);
+    assert!(!menu.death_menu_shown());
+    // resurrected meanwhile, and dead again
+    menu.close_dead();
+    menu.open_dead();
+    let (_, shot) = frame(&mut menu, |_| {});
+    assert!(shows(&shot, "You have died") && !shows(&shot, "Leave the game?"));
+}
+
 /// A message, a question and the box that only tells, as the frameless HUD draws them
 #[test]
 fn messages_and_questions_fit_every_screen() {

@@ -354,7 +354,14 @@ impl SystemMenu {
         self.death_menu_shown() && ui.keyboard_owner().is_none() && self.pick.shows(ui)
     }
 
+    /// Its "Leave the game?" goes unanswered: another question comes over it, or what it was asked in is over
+    pub fn withdraw_question(&mut self) {
+        self.pending_confirm = PendingConfirm::None;
+        self.confirm_dialog.dismiss();
+    }
+
     pub fn open_dead(&mut self) {
+        self.withdraw_question();
         self.open = true;
         self.dead = true;
         // an Escape menu left open as the player dies: its pick means nothing on the death list
@@ -362,6 +369,7 @@ impl SystemMenu {
     }
 
     pub fn close_dead(&mut self) {
+        self.withdraw_question();
         self.dead = false;
         self.open = false;
     }
