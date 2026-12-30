@@ -3,7 +3,8 @@
 struct CutAway {
     // the player's feet
     feet: vec4<f32>,
-    // half width, half height, strength: the black round a room (terrain.wgsl), and everything else
+    // half width, half height, strength: the black round a room (terrain.wgsl), and everything else. `rest.w`: how much
+    // of CUT_NEAR counts
     black: vec4<f32>,
     rest: vec4<f32>,
 };
@@ -28,7 +29,7 @@ fn cut_dither(pixel: vec2<f32>, gone: f32) -> bool {
 
 // models only: there is ground behind them, but nothing behind the ground
 fn cut_near(world: vec3<f32>, pixel: vec2<f32>) -> bool {
-    let away = distance(world, camera.eye_pos.xyz);
+    let away = distance(world, camera.eye_pos.xyz) / max(camera.cut.rest.w, 1e-4);
     return cut_dither(pixel, camera.cut.rest.z * (1.0 - smoothstep(CUT_NEAR.x, CUT_NEAR.y, away)));
 }
 

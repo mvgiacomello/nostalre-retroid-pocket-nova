@@ -829,13 +829,14 @@ pub struct CutAway {
     pub feet: [f32; 4],
     /// Half width and half height round the body's middle, and how far it is gone: of the black round a room
     pub black: [f32; 4],
-    /// Of everything else, in third person only
+    /// Of everything else, in third person only; and the share of the distance in which what the eye all but touches goes
     pub rest: [f32; 4],
 }
 
 impl CutAway {
     fn from_camera(camera: &Camera) -> Self {
         let [x, y, z] = camera.player().to_array();
+        let arm = camera.eye().distance(camera.look_point());
         // in third person wider than the picture at the player, a room is seen whole; the classic view keeps its look
         // but round the player
         let (rest, [half_width, half_height]) = match camera.uncovers_top {
@@ -846,7 +847,8 @@ impl CutAway {
         Self {
             feet: [x, y, z, 0.0],
             black: [half_width, half_height, camera.uncovered, 0.0],
-            rest: [10.0, 12.0, rest, 0.0],
+            // a wall pulled the eye in: a floor of planks at the feet is not in its way
+            rest: [10.0, 12.0, rest, (arm / 75.0).min(1.0)],
         }
     }
 }
@@ -1575,6 +1577,26 @@ mod tests {
         assert_eq!((cut.black[2], cut.rest[2]), (0.5, 1.0));
         camera.uncover(Hidden::No, UNCOVER_TIME);
         assert_eq!(CameraUniform::from_camera(&camera).cut.black[2], 0.0);
+    }
+
+    #[test]
+    fn the_floor_in_the_picture_stays_however_near_the_eye() {
+        // cut_away.wgsl, CUT_NEAR
+        let whole_from = 45.0;
+        for pitch in [12f32, 20.0, 35.0, 50.0, 70.0] {
+            for length in [12.0, 20.0, 30.0, 55.0, 116.0, 240.0] {
+                let mut view = SavedCameraView::third_person();
+                (view.pitch, view.distance) = (pitch.to_radians(), length);
+                let mut camera = Camera::default();
+                camera.set_view(true, view);
+                // the nearest of it: straight down from the eye, or at the lower edge
+                let lowest = (pitch + third_person::FOV_DEG / 2.0).min(90.0).to_radians();
+                let floor = -camera.eye().y / lowest.sin();
+                let share = CameraUniform::from_camera(&camera).cut.rest[3];
+                assert!(share * whole_from <= floor, "{pitch} {length}: {floor}");
+                assert!(length < 116.0 || share == 1.0);
+            }
+        }
     }
 
     #[test]
