@@ -118,6 +118,12 @@ impl WorldMapWindow {
         self.selected_map = None;
     }
 
+    /// Another character is not where this one came from
+    pub fn forget_place(&mut self) {
+        self.close();
+        (self.current_map, self.way_in) = (None, None);
+    }
+
     pub fn toggle(&mut self) {
         if self.open {
             self.close();
@@ -884,6 +890,11 @@ mod tests {
             let shot = frame(&mut win, &mut ctx, "prt_sewb1");
             shot.save(&format!("world-map-dungeon-{}", screen.0 as u32));
             assert!(says(&shot, "Way in") && says(&shot, "by way of prontera"));
+
+            win.forget_place();
+            win.open();
+            let elsewhere = frame(&mut win, &mut ctx, "prt_sewb1");
+            assert!(!says(&elsewhere, "Way in"), "another character's");
 
             // the D-pad's next map is named under the map
             let spots: Vec<Rect> = ctx.spots.iter().map(|s| s.rect).collect();

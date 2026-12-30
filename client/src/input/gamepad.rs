@@ -272,6 +272,19 @@ fn start_key(windows: &Windows, typing: bool, select: bool) -> StartKey {
     }
 }
 
+/// A button that would act on a game the world map's page covers: the skill bar's, an attack, a job of the back
+/// buttons. The D-pad, A, B and Start are the page's
+fn acts_unseen(windows: &Windows, button: Button, group: Option<Group>) -> bool {
+    windows.hud.is_modern()
+        && windows.world_map_window.is_open()
+        && match button {
+            Button::A | Button::B => group.is_some(),
+            Button::Up | Button::Down | Button::Left | Button::Right => false,
+            Button::Start | Button::Select => false,
+            _ => true,
+        }
+}
+
 /// Octant 0..8 of a direction, for "walk again when the direction turns".
 fn octant(x: f32, y: f32) -> i32 {
     ((y.atan2(x) / std::f32::consts::FRAC_PI_4).round() as i32) & 7
@@ -835,6 +848,10 @@ impl App {
             self.start_pressed(select);
             return;
         }
+        if in_game && !self.keys_window_open() && acts_unseen(&self.windows, button, group) {
+            self.gamepad.menu_presses.insert(button);
+            return;
+        }
         if self.reconnect.is_some() && button == Button::B {
             self.gamepad.menu_presses.insert(button);
             self.with_ui(|ui| ui.key_escape = true);
@@ -1044,6 +1061,10 @@ impl App {
             StartKey::CloseMenu => self.with_ui(|ui| ui.key_escape = true),
             StartKey::Chat => {
                 windows.menu.close();
+                if windows.hud.is_modern() {
+                    // its page covers the chat
+                    windows.world_map_window.close();
+                }
                 windows.system_menu.open &= windows.system_menu.dead;
                 windows.chat_window.open();
             }
@@ -1785,6 +1806,27 @@ mod tests {
         assert_eq!(start_key(&windows, false, false), StartKey::Chat);
         windows.chat_window.open();
         assert_eq!(start_key(&windows, false, false), StartKey::Enter);
+    }
+
+    #[test]
+    fn nothing_fights_under_the_world_maps_page() {
+        let mut windows = Windows::new();
+        let group = Some(Group::L1);
+        assert!(!acts_unseen(&windows, Button::X, None));
+        windows.world_map_window.open();
+        for button in [Button::X, Button::Y, Button::L3] {
+            assert!(acts_unseen(&windows, button, None));
+        }
+        assert!(acts_unseen(&windows, Button::A, group) && acts_unseen(&windows, Button::B, group));
+        for button in [
+            Button::A,
+            Button::B,
+            Button::Up,
+            Button::Left,
+            Button::Start,
+        ] {
+            assert!(!acts_unseen(&windows, button, None), "the page's own");
+        }
     }
 
     #[test]

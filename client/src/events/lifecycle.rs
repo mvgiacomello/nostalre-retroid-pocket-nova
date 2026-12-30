@@ -128,7 +128,7 @@ impl App {
                 self.game.party = None;
                 self.game.friends = nostalre_game::friends::FriendList::default();
                 self.windows.party_friends_window.open = false;
-                self.windows.world_map_window.close();
+                self.windows.world_map_window.forget_place();
                 self.game.session.current_map = None;
                 self.game.session.progress_bar = None;
                 self.game.session.map_coords = None;
