@@ -221,6 +221,10 @@ pub(super) enum Key {
     Back,
     Remove,
     ToBar,
+    Up,
+    Down,
+    Left,
+    Right,
 }
 
 impl Keys {
@@ -249,6 +253,10 @@ impl Keys {
             Key::Back => self.back = true,
             Key::Remove => self.remove = true,
             Key::ToBar => self.to_bar = true,
+            Key::Up => self.up = true,
+            Key::Down => self.down = true,
+            Key::Left => self.left = true,
+            Key::Right => self.right = true,
         }
     }
 }
@@ -287,6 +295,18 @@ impl Hint {
     /// Over to a selection box's contents, and back to its choices
     pub const LOOK_RIGHT: Hint = Hint::shown("→", "D-pad →", "look at items");
     pub const LOOK_LEFT: Hint = Hint::shown("←", "D-pad ←", "choices");
+    /// A long list: its rows up and down, its kinds left and right
+    pub const BROWSE: Hint = Hint::shown("Arrows", "D-pad", "choose, kind");
+    pub const SEARCH: Hint = Hint::tap("S", "search", Key::ToBar);
+    /// A number's steps: the arrows', and each to be tapped
+    pub const STEPS: [Hint; 5] = [
+        Hint::shown("Arrows", "D-pad", "1, 10"),
+        Hint::tap("-10", "", Key::Down),
+        Hint::tap("-1", "", Key::Left),
+        Hint::tap("+1", "", Key::Right),
+        Hint::tap("+10", "", Key::Up),
+    ];
+    pub const HUNDRED: Hint = Hint::shoulders("PgUp PgDn", "100");
     pub const CANCEL: Hint = Hint::tap("Esc", "cancel", Key::Back);
 
     const fn shown(cap: &'static str, pad: &'static str, label: &'static str) -> Self {

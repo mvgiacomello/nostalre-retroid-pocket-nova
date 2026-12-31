@@ -597,6 +597,9 @@ pub struct Config {
     /// and render their name, guild name and chat in yellow.
     #[serde(default)]
     pub admin_account_ids: Vec<u32>,
+    /// The account `solo` logs in is a GM's on the server: the menu has its Game Master page
+    #[serde(default)]
+    pub game_master: bool,
     /// When the local player is a GM (its account id is in `admin_account_ids`),
     /// also render it as a GM to itself. Has no effect for non-GM accounts.
     #[serde(default)]
@@ -750,6 +753,7 @@ impl Default for Config {
             camera: CameraPrefs::default(),
             account_backgrounds: default_account_backgrounds(),
             admin_account_ids: Vec::new(),
+            game_master: false,
             see_self_as_gm_when_gm: false,
             custom: CustomConfig::default(),
             accessibility: AccessibilityConfig::default(),
@@ -1273,6 +1277,7 @@ mod tests {
         assert_eq!(config.grf_paths, vec!["data/data.grf".to_string()]);
         assert!(config.saved_username.is_empty());
         assert!(config.admin_account_ids.is_empty());
+        assert!(!config.game_master);
         assert!(config.window_state.is_empty());
     }
 }

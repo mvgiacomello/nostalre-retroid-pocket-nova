@@ -26,6 +26,7 @@ are lost on the next save.
 | `saved_username` | Login ID written back by the login screen when `keep_login_id` is on. | `""` | No |
 | `solo` | Set by Ragnarok Solo's hub: `{"username", "password", "char_id"}`, log in and enter that character directly, skipping the login and character select screens. | none | No |
 | `player_commands` | Whether the server takes this account's `@` commands. The menu's Commands page lists them (`@go`, `@autoloot`...) only then. Unset, it does when `solo` is there. | none | No |
+| `game_master` | The account `solo` logs in is a GM's: the menu shows its Game Master page (items, upgrades, enchants, warps, monsters, levels). It only shows the page: the server goes by the account's group. nostalRE Nova's app writes it at each launch. | `false` | No |
 | `auto_reconnect` | When the connection is lost in the game, log in again and enter the same character by itself, with a screen that says so and a Leave button. Needs `solo`, whose account it uses. Not after another login, a GM's kick or a refused password. | `true` with `solo` | No |
 | `start_with_pad` | Start as if a controller was used last: its buttons in the hints, no on-screen controls. The app writes what Play was pressed with. The first touch, key or button after that decides again. | `true` on Android, else `false` | No |
 | `touch_controls` | On a touch screen, draw the stick and buttons while no controller was used last. Off: a finger only taps windows and the ground, and the hints stay the controller's. | `true` | No |

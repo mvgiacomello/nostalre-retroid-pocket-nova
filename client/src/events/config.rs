@@ -78,6 +78,22 @@ impl App {
         self.windows.menu.set_commands(info);
     }
 
+    /// The Game Master page's maps, once: the server's that the game files have too. A warp to another would leave
+    /// the player on a map that does not load
+    pub(crate) fn fill_menu_game_maps(&mut self) {
+        if !self.windows.menu.wants_game_maps() {
+            return;
+        }
+        let maps = nostalre_game::game_master::maps(self.config.era);
+        let maps = match &self.grf {
+            Some(grf) => maps
+                .filter(|map| grf.file_exists(&nostalre_resources::map::rsw(map)))
+                .collect(),
+            None => maps.collect(),
+        };
+        self.windows.menu.set_game_maps(maps);
+    }
+
     /// The Keys page or the classic Keys window changed a key
     pub(crate) fn apply_key_bindings(&mut self, keys: nostalre_game::keybinding::KeyBindings) {
         self.config.keybindings = keys;

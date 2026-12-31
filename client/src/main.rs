@@ -218,6 +218,7 @@ impl App {
         windows.hud.layout = config.hud_layout;
         windows.hud.touch_controls = input::touch::has_screen() && config.touch_controls;
         windows.menu.set_key_labels(&config.keybindings);
+        windows.menu.set_game_master(config.game_master);
         game.prefs.self_config.refuse_party_invite = config.refuse_party_invite;
         let mut effect_queue = EffectQueue::new();
         effect_queue.set_effects_enabled(config.show_skill_effects);
@@ -1147,6 +1148,7 @@ impl ApplicationHandler for App {
                 // the screen opened this frame gets its values before the next
                 self.fill_menu_settings();
                 self.fill_menu_commands();
+                self.fill_menu_game_maps();
                 self.flush_config(Some(Instant::now()));
                 self.retry_select_when_due(Instant::now());
                 self.reconnect_frame(Instant::now());

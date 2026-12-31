@@ -557,6 +557,10 @@ pub enum GameEvent {
     RequestSendChat {
         message: String,
     },
+    /// An `@` command a window sends: no chat line, so the same one goes out as often as it is asked for
+    RequestServerCommand {
+        command: String,
+    },
     RequestEmotion {
         emote_type: u8,
     },

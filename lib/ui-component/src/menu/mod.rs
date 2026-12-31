@@ -6,6 +6,7 @@ mod commands;
 mod equipment;
 mod frame;
 mod friends;
+mod game_master;
 mod home;
 pub(crate) mod item_detail;
 mod items;
@@ -41,7 +42,7 @@ const CMD_BASE_ID: u32 = 6310;
 const HINT_BASE_ID: u32 = 6330;
 /// A screen's tabs, 6340 to 6349
 const TAB_BASE_ID: u32 = 6340;
-/// The status rows' raise buttons, 6350 to 6369
+/// The status rows' raise buttons, a Game Master list's kind and search, 6350 to 6369
 const ACTION_BASE_ID: u32 = 6350;
 /// An item's card slots, 6370 to 6379
 const CARD_BASE_ID: u32 = 6370;
@@ -71,13 +72,14 @@ enum Command {
     Friends,
     WorldMap,
     Commands,
+    GameMaster,
     Settings,
     CharacterSelect,
     ExitGame,
 }
 
-/// The commands, the system ones after the gap
-const COMMANDS: [Command; 14] = [
+/// The commands, the system ones after the gap; Game Master shows to a GM alone ([`Menu::shown`])
+const COMMANDS: [Command; 15] = [
     Command::Items,
     Command::Equipment,
     Command::Skills,
@@ -89,11 +91,12 @@ const COMMANDS: [Command; 14] = [
     Command::Friends,
     Command::WorldMap,
     Command::Commands,
+    Command::GameMaster,
     Command::Settings,
     Command::CharacterSelect,
     Command::ExitGame,
 ];
-const FIRST_SYSTEM: usize = 11;
+const FIRST_SYSTEM: usize = 12;
 
 impl Command {
     fn label(self) -> &'static str {
@@ -110,6 +113,7 @@ impl Command {
             Self::Friends => "Friends",
             Self::WorldMap => "World Map",
             Self::Commands => "Commands",
+            Self::GameMaster => "Game Master",
             Self::Settings => "Settings",
             Self::CharacterSelect => "Character Select",
             Self::ExitGame => "Exit Game",
@@ -131,6 +135,7 @@ impl Command {
             Self::Friends => "Friend list and whispers.",
             Self::WorldMap => "The world map and where you are.",
             Self::Commands => "Recruit and dismiss companions, emotes, your chat lines.",
+            Self::GameMaster => "Any item, upgrade, enchant, map, monster or level.",
             Self::Settings => "Display, graphics, sound, keys and chat lines.",
             Self::CharacterSelect => "Leave the map for character select.",
             Self::ExitGame => "Close nostalRE.",
@@ -164,6 +169,7 @@ impl Command {
             Self::Party => Screen::Party,
             Self::Friends => Screen::Friends,
             Self::Commands => Screen::Commands,
+            Self::GameMaster => Screen::GameMaster,
             Self::Settings => Screen::Settings,
             _ => return None,
         })
@@ -204,6 +210,7 @@ enum Screen {
     Party,
     Friends,
     Commands,
+    GameMaster,
     Settings,
 }
 
@@ -227,6 +234,9 @@ pub struct Menu {
     party: party::Party,
     friends: friends::Friends,
     commands: commands::Commands,
+    game_master: game_master::GameMaster,
+    /// The account is a GM's: the Game Master page is there
+    is_gm: bool,
     settings: settings::Settings,
     textures: frame::Textures,
     /// A skill or item on its way onto the skill bar
@@ -253,6 +263,38 @@ impl Menu {
         self.settings.leave();
         self.party.leave();
         self.friends.leave();
+        self.game_master.leave();
+    }
+
+    /// Whether the account is a GM's, as the launcher made it: the server decides what it may do
+    pub fn set_game_master(&mut self, is_gm: bool) {
+        self.is_gm = is_gm;
+    }
+
+    /// The Game Master page is open and wants the maps there are ([`Menu::set_game_maps`])
+    pub fn wants_game_maps(&self) -> bool {
+        self.open && self.screen == Screen::GameMaster && self.game_master.wants_maps()
+    }
+
+    pub fn set_game_maps(&mut self, maps: Vec<&'static str>) {
+        self.game_master.set_maps(maps);
+    }
+
+    /// Whether this player's list has the command
+    fn shown(&self, command: Command) -> bool {
+        command != Command::GameMaster || self.is_gm
+    }
+
+    /// The command `back` before or after the picked one in the list, wrapping
+    fn step_command(&self, back: bool) -> usize {
+        let count = COMMANDS.len();
+        let mut at = self.cursor;
+        loop {
+            at = (at + if back { count - 1 } else { 1 }) % count;
+            if self.shown(COMMANDS[at]) {
+                return at;
+            }
+        }
     }
 
     /// Settings is open and wants the client's values ([`Menu::set_settings`])
@@ -286,6 +328,7 @@ impl Menu {
                 Screen::Settings => self.settings.is_editing(),
                 Screen::Party => self.party.is_typing(),
                 Screen::Friends => self.friends.is_typing(),
+                Screen::GameMaster => self.game_master.is_typing(),
                 _ => false,
             }
     }
@@ -460,6 +503,7 @@ impl InGameWindow for Menu {
             Screen::Settings => self.settings.back(),
             Screen::Party => self.party.back(),
             Screen::Friends => self.friends.back(),
+            Screen::GameMaster => self.game_master.back(),
             _ => false,
         };
         if left_inner {
@@ -502,9 +546,18 @@ impl InGameWindow for Menu {
             .iter()
             .position(|c| c.screen() == Some(self.screen))
             .unwrap_or(self.cursor);
-        let labels = COMMANDS.map(|c| (c.label(), self.key_label(c)));
-        if let Some(i) = frame::commands(ui, &layout, &labels, FIRST_SYSTEM, highlight, active) {
-            self.pick(COMMANDS[i], ctx, &mut events);
+        // where each shown command is in COMMANDS
+        let shown: Vec<usize> = (0..COMMANDS.len())
+            .filter(|&i| self.shown(COMMANDS[i]))
+            .collect();
+        let row = |command: usize| shown.iter().position(|&i| i >= command).unwrap_or(0);
+        let labels: Vec<_> = shown
+            .iter()
+            .map(|&i| (COMMANDS[i].label(), self.key_label(COMMANDS[i])))
+            .collect();
+        let (system, highlight) = (row(FIRST_SYSTEM), row(highlight));
+        if let Some(i) = frame::commands(ui, &layout, &labels, system, highlight, active) {
+            self.pick(COMMANDS[shown[i]], ctx, &mut events);
             if !self.open {
                 return events;
             }
@@ -531,6 +584,7 @@ impl InGameWindow for Menu {
                 Screen::Party => self.party.footer(ctx),
                 Screen::Friends => self.friends.footer(ctx),
                 Screen::Commands => self.commands.footer(ctx),
+                Screen::GameMaster => self.game_master.footer(ctx),
                 Screen::Settings => self.settings.footer(),
             }
         };
@@ -565,10 +619,10 @@ impl InGameWindow for Menu {
         match self.screen {
             Screen::Home => {
                 if keys.up {
-                    self.cursor = self.cursor.checked_sub(1).unwrap_or(COMMANDS.len() - 1);
+                    self.cursor = self.step_command(true);
                 }
                 if keys.down {
-                    self.cursor = (self.cursor + 1) % COMMANDS.len();
+                    self.cursor = self.step_command(false);
                 }
                 if keys.enter {
                     self.pick(COMMANDS[self.cursor], ctx, &mut events);
@@ -620,6 +674,16 @@ impl InGameWindow for Menu {
                     return events;
                 }
             }
+            Screen::GameMaster => {
+                let textures = &mut self.textures;
+                if self
+                    .game_master
+                    .build(ui, ctx, area, &keys, textures, &mut events)
+                {
+                    self.close();
+                    return events;
+                }
+            }
             Screen::Settings => self.settings.build(ui, area, &keys, &mut events),
         }
         if let Some(what) = to_bar {
@@ -627,7 +691,8 @@ impl InGameWindow for Menu {
         }
         let party_asks = self.screen == Screen::Party && self.party.asking();
         let friends_ask = self.screen == Screen::Friends && self.friends.asking();
-        if self.picker.is_some() || self.items.asking() || party_asks || friends_ask {
+        let gm_asks = self.screen == Screen::GameMaster && self.game_master.asking();
+        if self.picker.is_some() || self.items.asking() || party_asks || friends_ask || gm_asks {
             // over the page: the page under it takes no taps from the next frame on
             ui.ensure_in_z_order_with(MODAL_ID, WindowOrder::Foreground);
             ui.enter_window(MODAL_ID, area);
@@ -656,7 +721,7 @@ impl Menu {
             .map(|cmd| cmd.label())
             .filter(|_| self.screen != Screen::Home);
         let info = match self.screen {
-            Screen::Home | Screen::Commands | Screen::Settings => self
+            Screen::Home | Screen::Commands | Screen::GameMaster | Screen::Settings => self
                 .place
                 .as_ref()
                 .map(|p| {

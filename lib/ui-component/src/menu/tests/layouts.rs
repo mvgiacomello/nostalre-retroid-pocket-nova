@@ -280,6 +280,8 @@ impl Stage {
             y: 191,
         });
         menu.set_key_labels(&KeyBindings::default());
+        // the longest list of commands
+        menu.set_game_master(true);
         let companion = "Lif the Gentle Homunculus";
         let mut homunculus = HomunculusState::new(5);
         homunculus.name = companion.into();
@@ -587,6 +589,55 @@ fn the_commands_fit() {
     });
 }
 
+#[test]
+fn the_game_master_page_fits() {
+    let search = |s: &mut Stage, text: &str| {
+        s.frame(|ui| ui.pressed_codes.push(Code::KeyS));
+        s.frame(|ui| ui.typed_chars = text.chars().collect());
+    };
+    let enter = |s: &mut Stage| drop(s.frame(|ui| ui.key_enter = true));
+    on_every_screen(|s| {
+        s.menu.open();
+        s.menu.set_screen(Screen::GameMaster);
+        assert!(s.menu.wants_game_maps());
+        s.menu
+            .set_game_maps(nostalre_game::game_master::maps(Era::Renewal).collect());
+        assert!(!s.menu.wants_game_maps());
+        s.check("gm-items");
+        search(s, "two-handed");
+        s.check("gm-items-search");
+        enter(s);
+        enter(s);
+        s.check("gm-items-how-many");
+        s.menu
+            .on_escape(&mut BuildCtx::test(&mut s.character, &s.data));
+        s.frame(next_tab);
+        s.check("gm-upgrade");
+        enter(s);
+        s.check("gm-upgrade-to");
+        s.menu
+            .on_escape(&mut BuildCtx::test(&mut s.character, &s.data));
+        s.frame(next_tab);
+        s.check("gm-enchant");
+        enter(s);
+        s.check("gm-enchant-slots");
+        enter(s);
+        s.check("gm-enchant-with");
+        s.frame(next_tab);
+        s.check("gm-warp");
+        s.frame(next_tab);
+        s.check("gm-monsters");
+        enter(s);
+        s.check("gm-monsters-how-many");
+        s.menu
+            .on_escape(&mut BuildCtx::test(&mut s.character, &s.data));
+        s.frame(next_tab);
+        s.check("gm-levels");
+        enter(s);
+        s.check("gm-levels-how-many");
+    });
+}
+
 /// A handheld's page: a desktop's list leaves it out
 #[test]
 fn the_controller_page_fits_from_top_to_bottom() {
@@ -664,6 +715,7 @@ forge_too!(
     quests_and_party_fit,
     the_friends_fit,
     the_commands_fit,
+    the_game_master_page_fits,
     the_controller_page_fits_from_top_to_bottom,
     every_settings_page_fits_from_top_to_bottom,
 );

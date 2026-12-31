@@ -26,6 +26,7 @@ pub mod doridori;
 pub use nostalre_effects as effect;
 pub mod effects;
 pub mod emotion;
+pub mod game_master;
 pub mod gm;
 pub mod gr2_model;
 pub mod hd;

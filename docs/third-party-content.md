@@ -62,6 +62,7 @@ author objects, the defaults are replaced with independently chosen settings.
 
 Files:
 
+- lib/game/data/game_master.tsv
 - lib/game/src/item_tables.rs
 - lib/game/src/job_tables.rs
 - lib/game/src/skill_tree_tables.rs
