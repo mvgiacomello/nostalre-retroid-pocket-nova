@@ -373,7 +373,8 @@ pub fn popup_takes_keys(windows: &mut Windows, game: &mut GameState) -> bool {
 /// D-pad walks the cursor over what they show
 pub fn windows_to_walk(windows: &mut Windows, game: &mut GameState) -> Vec<WidgetId> {
     let ctx = build_ctx(game);
-    let info = windows.item_info_window.wants_escape(&ctx);
+    let info =
+        windows.item_info_window.wants_escape(&ctx) && !windows.item_info_window.takes_keys();
     REGISTRY
         .iter()
         .filter_map(|(id, dispatch)| match dispatch {

@@ -650,6 +650,12 @@ fn a_controller_reads_what_the_picked_line_is() {
     stage.storage(&mut win);
     let events = stage.press(&mut win, |c| c.pad_info = true);
     assert!(matches!(events[..], [GameEvent::ShowItemInfoDirect { .. }]));
+    // not while it asks how many: what the line is would lie over the question
+    stage.ctx.pad_info = false;
+    stage.press(&mut win, |c| c.key_enter = true);
+    stage.ctx.key_enter = false;
+    assert!(win.owns_keyboard(&BuildCtx::test(&mut stage.character, &stage.data)));
+    assert!(stage.press(&mut win, |c| c.pad_info = true).is_empty());
     stage.ctx.pad_info = false;
 
     let mut shop = NpcShop::new();

@@ -25,7 +25,7 @@ impl Default for WindowStateEntry {
 
 pub use nostalre_game::camera_prefs::CameraPrefs;
 pub use nostalre_game::cursor::MouseSnapPrefs;
-pub use nostalre_game::display::{DisplayOptions, HudLayout};
+pub use nostalre_game::display::{DisplayOptions, HudLayout, UiTheme};
 pub use nostalre_game::keybinding::{EmotionKeys, KeyBindings};
 pub use nostalre_game::pad::{PadButtons, PadCombat, PadHotbar, PadKeys, PadPrint, PadWheel};
 pub use nostalre_profiling::debug::PacketTrace;
@@ -551,6 +551,8 @@ pub struct Config {
     pub display: DisplayOptions,
     pub hud_layout: HudLayout,
     #[serde(default)]
+    pub ui_theme: UiTheme,
+    #[serde(default)]
     pub snap: MouseSnapPrefs,
     /// Slot of the character selected last, restored to preselect it (and its page)
     /// on the next character-select screen. Client-side only; the server sends no
@@ -732,6 +734,7 @@ impl Default for Config {
             refuse_party_invite: false,
             display: DisplayOptions::default(),
             hud_layout: HudLayout::default(),
+            ui_theme: UiTheme::default(),
             snap: MouseSnapPrefs::default(),
             last_char_slot: None,
             map_recovery_command: default_map_recovery_command(),
@@ -1167,6 +1170,18 @@ mod tests {
         assert!(!starts(r#"{"start_with_pad": false}"#));
         // an older hub says nothing: a handheld has its pad, a desktop its keyboard
         assert_eq!(starts("{}"), cfg!(target_os = "android"));
+    }
+
+    #[test]
+    fn a_config_from_before_the_looks_keeps_the_plain_one() {
+        let theme = |json: &str| serde_json::from_str::<Config>(json).unwrap().ui_theme;
+        assert_eq!(theme("{}"), UiTheme::Plain);
+        assert_eq!(theme(r#"{"ui_theme": "Forge"}"#), UiTheme::Forge);
+        assert_eq!(theme(r#"{"ui_theme": "forge"}"#), UiTheme::Forge);
+        // one of a later version, or a slip: no reason to lose every other setting
+        assert_eq!(theme(r#"{"ui_theme": "Gilded"}"#), UiTheme::Plain);
+        let written = serde_json::to_string(&UiTheme::Forge).unwrap();
+        assert_eq!(written, r#""Forge""#);
     }
 
     #[test]

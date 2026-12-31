@@ -553,6 +553,7 @@ impl App {
         let now_ms = self.start_time.elapsed().as_millis() as u64;
         if let Some(ui_ctx) = &mut self.ui_context {
             ui_ctx.now_ms = now_ms;
+            ui_ctx.theme = self.renderer.as_ref().and_then(|r| r.ui_theme.clone());
             if self.game.session.app_state != AppState::InGame {
                 // the account screens are kRO's windows; the messages over them are the frameless HUD's
                 ui_ctx.frameless =
@@ -864,6 +865,8 @@ impl ApplicationHandler for App {
         renderer.set_sprite_upscale(
             self.config.custom.filtering.sprite_upscale && self.config.custom.filtering.sprites,
         );
+
+        renderer.set_forge_theme(self.config.ui_theme == config::UiTheme::Forge);
 
         let physical_size = window.inner_size();
         self.window = Some(window);

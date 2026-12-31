@@ -1343,6 +1343,8 @@ pub enum GameEvent {
     PadCombatChanged(crate::pad::PadCombat),
     /// The menu's Camera rows
     CameraPrefsChanged(crate::camera_prefs::CameraPrefs),
+    /// The menu's "Window look" row
+    UiThemeChanged(crate::display::UiTheme),
     /// Graphic Options' "Frameless HUD" box (`docs/nostalre-hud.md`)
     HudLayoutChanged {
         layout: crate::display::HudLayout,

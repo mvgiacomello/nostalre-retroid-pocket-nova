@@ -12,3 +12,4 @@ pub mod state;
 pub mod test_support;
 pub mod text_input;
 pub mod theme;
+pub mod theme_art;

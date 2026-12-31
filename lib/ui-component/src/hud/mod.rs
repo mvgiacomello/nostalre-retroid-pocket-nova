@@ -3,6 +3,7 @@
 mod announce;
 mod camera;
 mod corner;
+pub(crate) mod forge;
 #[cfg(test)]
 mod layout_tests;
 mod party;

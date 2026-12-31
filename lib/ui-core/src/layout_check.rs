@@ -9,8 +9,9 @@ use crate::rect::Rect;
 use image::{Rgba, RgbaImage};
 use nostalre_renderer::font_atlas::{FontAtlas, bold_char, hud_bold_char, hud_char};
 use nostalre_renderer::ui_renderer::UiVertex;
+use nostalre_renderer::ui_theme::{self, ThemeArt};
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// How far ink may stand past an edge: a glyph's side bearings and its rounding to whole pixels
 const SLACK: f32 = 1.5;
@@ -33,6 +34,16 @@ pub fn atlas_at(dpi_scale: f32) -> &'static FontAtlas {
     })
 }
 
+/// The Dwarven Forge's art at a UI scale, built once per scale
+pub fn forge_at(dpi_scale: f32) -> Arc<ThemeArt> {
+    static ARTS: OnceLock<Mutex<HashMap<u32, Arc<ThemeArt>>>> = OnceLock::new();
+    let mut arts = ARTS.get_or_init(Default::default).lock().unwrap();
+    let art = arts
+        .entry(dpi_scale.to_bits())
+        .or_insert_with(|| Arc::new(ThemeArt::forge(dpi_scale).expect("the theme's art")));
+    art.clone()
+}
+
 /// One drawn piece of text: what it says and the box its ink fills
 #[derive(Debug, Clone)]
 pub struct TextBox {
@@ -53,6 +64,7 @@ struct Shape {
 pub struct Shot {
     screen: Rect,
     atlas: &'static FontAtlas,
+    theme: Option<Arc<ThemeArt>>,
     calls: Vec<DrawCall>,
     pub texts: Vec<TextBox>,
     shapes: Vec<Shape>,
@@ -113,6 +125,7 @@ impl Shot {
     pub fn take(ui: UiFrame, atlas: &'static FontAtlas) -> Self {
         let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
         let widgets = ui.widgets.clone();
+        let theme = ui.ctx.theme.clone();
         let out = ui.finish();
         let typing = out.typing;
         let calls = out.draw_calls;
@@ -158,6 +171,7 @@ impl Shot {
         Self {
             screen,
             atlas,
+            theme,
             calls,
             texts,
             shapes,
@@ -296,6 +310,12 @@ impl Shot {
                 match texture {
                     TextureRef::White => {}
                     TextureRef::FontAtlas => color[3] *= self.ink(uv),
+                    TextureRef::Named(name) if name == ui_theme::TEXTURE => {
+                        let painted = self.painted(uv);
+                        for (c, p) in color.iter_mut().zip(painted) {
+                            *c *= p;
+                        }
+                    }
                     // an archive's picture: a box with a paler middle
                     _ => {
                         let rim = uv.iter().any(|&c| !(0.08..=0.92).contains(&c));
@@ -317,6 +337,18 @@ impl Shot {
                 }
             }
         }
+    }
+
+    /// The theme's pixel at `uv`
+    fn painted(&self, uv: [f32; 2]) -> [f32; 4] {
+        let Some(art) = &self.theme else {
+            return [1.0; 4];
+        };
+        let at = |c: f32, n: u32| ((c * n as f32) as u32).min(n - 1);
+        let pixel = art
+            .image
+            .get_pixel(at(uv[0], art.size.0), at(uv[1], art.size.1));
+        pixel.0.map(|c| f32::from(c) / 255.0)
     }
 
     /// The atlas's coverage at `uv`, its nearest pixel: text is drawn on whole pixels

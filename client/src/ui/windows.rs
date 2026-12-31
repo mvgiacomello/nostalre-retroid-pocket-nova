@@ -216,7 +216,7 @@ impl Windows {
         self.guild_expel_dialog = None;
         self.skill_talkbox_dialog = None;
         self.card_insert_dialog = None;
-        self.item_info_window.close();
+        self.item_info_window.close_all();
         self.context_menu.close();
         self.map_missing_window.hide();
         self.chat_window.cancel_input();

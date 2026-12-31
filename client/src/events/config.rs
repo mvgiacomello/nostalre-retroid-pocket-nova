@@ -32,6 +32,7 @@ fn settings_values(config: &Config) -> SettingsValues {
         graphics: config.graphics(),
         sound: config.sound(),
         hud: config.hud_layout,
+        theme: config.ui_theme,
         touch_controls: config.touch_controls,
         keys: config.keybindings.clone(),
         chat_lines: config.shortcut_commands.clone(),

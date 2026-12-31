@@ -248,6 +248,8 @@ impl InGameWindow for StorageWindow {
         if ui.ctx.frameless {
             if let Some((_, dialog)) = &self.qty_dialog {
                 ui.set_modal(&[dialog.win_id()]);
+                // what the picked item is would lie over the question
+                ui.ctx.pad_info = false;
             }
             let prev_grf = std::mem::replace(&mut ui.has_grf_textures, self.has_grf_textures);
             let mut events = self.build_large(ui, character, data);
