@@ -10,6 +10,7 @@ use crate::game::hotkey_bar::{
     DOCK_GAP, DOCK_ICON, DOCK_SLOT, assign_item, assign_skill, assign_skill_at, clear_slot,
     slot_key,
 };
+use crate::hud::forge;
 use crate::hud::style;
 use nostalre_game::data_table::skill_name_table::format_skill_display_name;
 use nostalre_game::event::GameEvent;
@@ -21,7 +22,6 @@ use nostalre_ui::draw;
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
 
-const SHADE: [f32; 4] = style::shade(0.88);
 /// A slot whose item is not in the bag or whose skill is not learnt: still shown, so it is not put over blind
 const ABSENT: [f32; 4] = [1.0, 1.0, 1.0, 0.35];
 const KEY_GAP: f32 = 4.0;
@@ -221,7 +221,7 @@ impl BarPicker {
         if self.name(ctx).is_none() {
             return true;
         }
-        style::fill(ui, area, SHADE);
+        frame::shade(ui, area);
 
         let grid = Grid::new(ui, area);
         self.slot = grid.step(self.slot, keys);
@@ -253,7 +253,9 @@ impl BarPicker {
                     ),
                 );
             }
-            style::slot(ui, rect, resp.hovered());
+            // the ring hides behind this look's irons: the slot itself lights up
+            let lit = slot == self.slot && forge::chosen(ui);
+            style::slot(ui, rect, resp.hovered() || lit);
             if let Some((path, tint)) = slot_icon(ctx, ctx.character.hotkeys.get_slot(slot)) {
                 textures.want(&path);
                 let pad = ((rect.w - DOCK_ICON) / 2.0).floor();

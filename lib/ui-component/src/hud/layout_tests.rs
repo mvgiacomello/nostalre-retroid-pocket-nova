@@ -3,7 +3,7 @@
 use super::*;
 use crate::game::hotkey_bar::{HotkeyBarWindow, dock_height};
 use crate::game::levelup_notification_window::LevelUpNotificationWindow;
-use crate::menu::layouts::SCREENS;
+use crate::menu::layouts::{SCREENS, forge_too, look};
 use crate::{InGameWindow, Window};
 use nostalre_game::character::Character;
 use nostalre_game::data_table::DataTable;
@@ -57,8 +57,10 @@ impl Stage {
             },
             ..Default::default()
         };
+        let mut ctx = UiContext::new(w, h);
+        (ctx.frameless, ctx.theme) = (true, look(dpi));
         Self {
-            ctx: UiContext::new(w, h),
+            ctx,
             state: StateCache::new(),
             character,
             hud,
@@ -162,7 +164,9 @@ fn the_up_buttons_cover_nothing() {
                 let up = shot.widget(WidgetId(id)).expect("drawn");
                 let player = Rect::new(screen.0 / 2.0 - 32.0, 0.0, 64.0, screen.1);
                 assert!(!meet(up, player), "{screen:?} pad {pad}: on the player");
-                for t in &shot.texts {
+                // the Forge's say which page they lead to
+                let others = shot.texts.iter();
+                for t in others.filter(|t| !["Skills", "Status"].contains(&t.text.as_str())) {
                     assert!(!meet(up, t.rect), "{screen:?} pad {pad}: on {t:?}");
                 }
                 for c in controls(&shot) {
@@ -524,3 +528,109 @@ fn the_chat_keeps_above_the_turn_buttons() {
         assert!(screen.1 - stage.hud.touch_left_column_h(&ui) <= turn.y);
     }
 }
+
+/// Upright, the SP bar already meets the wallet in the plain look: the plates are to cover no more than that
+#[test]
+fn the_forges_plates_cover_none_of_the_huds_text() {
+    for screen in SCREENS.into_iter().chain([(640.0, 853.0, 1.5)]) {
+        let covered = |theme| {
+            let mut stage = Stage::at(screen);
+            stage.ctx.pad_labels = true;
+            stage.ctx.theme = theme;
+            let shot = stage.frame();
+            shot.save(&format!("hud-plates-{}x{}", screen.0, screen.1));
+            shot.covered()
+                .into_iter()
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        let forge = nostalre_ui::layout_check::forge_at(screen.2);
+        assert_eq!(covered(Some(forge)), covered(None), "{screen:?}");
+    }
+}
+
+/// The gauges' plate and the wallet's stand apart, or are one
+#[test]
+fn the_forges_plates_do_not_run_into_each_other() {
+    use nostalre_renderer::ui_theme::{Piece, TEXTURE};
+    use nostalre_ui::draw::TextureRef;
+    for (w, h, dpi) in SCREENS {
+        let art = nostalre_ui::layout_check::forge_at(dpi);
+        let cut = art.cut(Piece::PanelSmall);
+        let corner = [
+            cut.x[0] as f32 / art.size.0 as f32,
+            cut.y[0] as f32 / art.size.1 as f32,
+        ];
+        let shadow = cut.margin as f32 / dpi;
+        let mut stage = Stage::at((w, h, dpi));
+        (stage.ctx.theme, stage.ctx.pad_labels) = (Some(art), true);
+        let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas_at(dpi));
+        let data = DataTable::new();
+        let ctx = BuildCtx::test(&mut stage.character, &data);
+        stage.hud.build(&mut ui, &ctx, dock_height(1));
+        let mut plates = Vec::new();
+        for c in &ui.draw_calls {
+            let near = |v: [f32; 2]| (0..2).all(|i| (v[i] - corner[i]).abs() < 1e-4);
+            let themed = matches!(&c.texture, TextureRef::Named(n) if &**n == TEXTURE);
+            if !themed || !c.vertices.iter().any(|v| near(v.tex_coord)) {
+                continue;
+            }
+            let along = |i: usize| c.vertices.iter().map(move |v| v.position[i]);
+            // those at the screen's foot
+            if along(1).fold(0.0, f32::max) > h - 20.0 {
+                let (from, to) = (
+                    along(0).fold(f32::MAX, f32::min),
+                    along(0).fold(0.0, f32::max),
+                );
+                plates.push((from + shadow, to - shadow));
+            }
+        }
+        plates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(!plates.is_empty(), "{w}x{h}: no plate found");
+        for pair in plates.windows(2) {
+            assert!(pair[0].1 <= pair[1].0 + 0.5, "{w}x{h}: {plates:?}");
+        }
+    }
+}
+
+/// The last line of an announcement stood on the rim of its iron plate
+#[test]
+fn the_forges_announcement_keeps_its_lines_off_the_rim() {
+    use nostalre_ui::draw::TextureRef;
+    const RIM: f32 = 8.0;
+    let mut stage = Stage::at(SCREENS[0]);
+    stage.ctx.theme = Some(nostalre_ui::layout_check::forge_at(stage.dpi));
+    let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas_at(stage.dpi));
+    let (left, right, top) = (200.0, 480.0, 14.0);
+    let mut place = super::AnnouncePlace { left, right, top };
+    let tip = "[Tip] You can leave through the bluish warp gate, going up.";
+    place.say(&mut ui, tip, [1.0, 0.0, 0.0, 1.0], 1.0);
+    // the next plate's gap is counted in `place.top`
+    let (head, foot) = (top + RIM, place.top - 6.0 - RIM);
+    let letters = ui
+        .draw_calls
+        .iter()
+        .filter(|c| matches!(c.texture, TextureRef::FontAtlas));
+    for v in letters.flat_map(|c| c.vertices.iter()) {
+        let y = v.position[1];
+        assert!(
+            y >= head && y <= foot,
+            "{y} on a plate from {head} to {foot}"
+        );
+    }
+}
+
+forge_too!(
+    the_on_screen_controls_stand_clear_of_the_hotbar_and_the_gauges,
+    the_up_buttons_cover_nothing,
+    the_party_the_attackers_and_the_chat_share_the_left_side,
+    a_long_map_name_stays_clear_of_the_buttons_beside_the_minimap,
+    the_chat_over_the_keyboard_stands_under_the_party,
+    the_announcements_have_a_place_of_their_own,
+    an_announcement_is_no_tower_at_the_largest_scale,
+    a_tap_on_the_controllers_row_is_not_the_hidden_sticks,
+    the_auto_fight_pill_shows_and_a_tap_on_it_is_told,
+    touch_controls_switched_off_are_gone_with_either_hints,
+    a_dialogs_panel_takes_the_controls_away,
+    the_chat_keeps_above_the_turn_buttons,
+);

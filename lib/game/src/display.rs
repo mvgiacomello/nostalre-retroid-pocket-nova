@@ -8,6 +8,27 @@ pub enum HudLayout {
     Modern,
 }
 
+/// How the frameless HUD's windows look, those that have more than one look
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "String")]
+pub enum UiTheme {
+    Plain,
+    /// Black iron and embers
+    #[default]
+    Forge,
+}
+
+/// One it does not know is the default: as an error it would cost the player every other setting
+impl From<String> for UiTheme {
+    fn from(name: String) -> Self {
+        if name.eq_ignore_ascii_case("plain") {
+            Self::Plain
+        } else {
+            Self::default()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DisplayOptions {

@@ -1,7 +1,7 @@
 //! Top right: ping, the round minimap, where you are, the quests you follow.
 use super::HudInput;
-use super::style;
 use super::touch::Room;
+use super::{forge, style};
 use crate::BuildCtx;
 use crate::helper::format::format_thousands;
 use nostalre_ui::frame::{UiFrame, WidgetId};
@@ -67,6 +67,7 @@ pub fn build(
         return map;
     }
     y += 16.0;
+    let (from, top) = (ui.draw_calls.len(), y);
     let left = right - QUESTS_W;
     style::heading_rule(ui, left, y, QUESTS_W, "Quests");
     y += line + 6.0;
@@ -104,6 +105,8 @@ pub fn build(
         }
         y += QUEST_GAP;
     }
+    let h = y - QUEST_GAP - top;
+    forge::plate_behind(ui, from, Rect::new(left, top, QUESTS_W, h));
     map
 }
 
@@ -124,11 +127,12 @@ fn menu_hint(ctx: &nostalre_ui::context::UiContext) -> String {
 
 /// Bottom right: zeny, weight, slots and the menu's key, which a tap opens too; true when tapped,
 /// and the left edge of it all
-pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> (bool, f32) {
+pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> (bool, Rect) {
     let inv = &ctx.character.inventory;
     let line = style::line(ui);
     let right = ui.ctx.screen_width - RIGHT;
     let mut y = ui.ctx.screen_height - BOTTOM - line;
+    let bottom = y + line;
     let menu_line = menu_hint(ui.ctx);
     let menu_w = style::measure(ui, &menu_line);
     let menu = ui.interact(MENU_BTN_ID, Rect::new(right - menu_w, y, menu_w, line));
@@ -162,7 +166,10 @@ pub fn wallet(ui: &mut UiFrame, ctx: &BuildCtx) -> (bool, f32) {
         .into_iter()
         .map(|text| style::measure(ui, text))
         .fold(0.0, f32::max);
-    (menu.clicked(), right - widest)
+    (
+        menu.clicked(),
+        Rect::new(right - widest, y, widest, bottom - y),
+    )
 }
 
 #[cfg(test)]

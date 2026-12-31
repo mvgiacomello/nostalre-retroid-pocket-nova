@@ -1,3 +1,4 @@
+use crate::hud::forge;
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::event::GameEvent;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
@@ -299,7 +300,7 @@ impl InGameWindow for MinimapWindow {
             MAP_AREA_SIZE,
             MAP_AREA_SIZE,
         ));
-        let (x, y, size) = (win_rect.x, win_rect.y, win_rect.w);
+        let (mut x, mut y, mut size) = (win_rect.x, win_rect.y, win_rect.w);
         ui.ensure_in_z_order_with(MINIMAP_WINDOW_ID, WindowOrder::Foreground);
         ui.window_fixed(MINIMAP_WINDOW_ID, size, size, x, y);
 
@@ -309,6 +310,14 @@ impl InGameWindow for MinimapWindow {
         }
 
         let (uv_min, uv_max) = self.compute_uv_region();
+        let forged = self.round.is_some() && forge::chosen(ui);
+        let collar_at = ui.draw_calls.len();
+        let win_rect = if forged {
+            forge::collar(ui, win_rect, alpha)
+        } else {
+            win_rect
+        };
+        (x, y, size) = (win_rect.x, win_rect.y, win_rect.w);
         if self.round.is_some() {
             let (cx, cy, r) = (x + size * 0.5, y + size * 0.5, size * 0.5);
             let (v, i) = draw::disc_uv(cx, cy, r, [0.0; 2], [1.0; 2], ROUND_RING);
@@ -357,6 +366,10 @@ impl InGameWindow for MinimapWindow {
         }
 
         let mark_visible = (ui.elapsed_secs / MARK_BLINK_SECS) as u32 % 2 == 0;
+        if forged {
+            // over the map's edge
+            ui.draw_calls[collar_at..].rotate_left(1);
+        }
         let mut hovered_name: Option<(f32, f32, String)> = None;
         for marker in &self.entity_markers {
             let Some((sx, sy)) = self.map_to_screen(marker.x, marker.y, uv_min, uv_max, win_rect)

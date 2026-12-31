@@ -6,7 +6,7 @@
 //! Several fingers work at once. A finger that lands on a control (and not on a window drawn over it) is the
 //! controls' until it lifts: the client never makes it the mouse (`touch_zones`), and only such fingers press
 //! the controls, so a finger walking the world does not press what it slides over.
-use super::style;
+use super::{forge, style};
 use crate::game::hotkey_bar::DOCK_W;
 use nostalre_game::hotkey::{HotkeySlotContent, PAD_SET_SLOTS, PAD_SETS};
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
@@ -522,8 +522,13 @@ impl TouchControls {
         let v = held.map_or((0.0, 0.0), |p| {
             unit((p.x - cx) / radius, (p.y - cy) / radius)
         });
-        style::push_white(ui, circle(base, STICK_RING));
-        style::push_white(ui, circle(inset(base), STICK_BASE));
+        if forge::chosen(ui) {
+            style::push_white(ui, circle(inset(base), STICK_BASE));
+            forge::collar(ui, base, 0.8);
+        } else {
+            style::push_white(ui, circle(base, STICK_RING));
+            style::push_white(ui, circle(inset(base), STICK_BASE));
+        }
         let travel = radius - KNOB_R;
         let knob = centred(cx + v.0 * travel, cy + v.1 * travel, 2.0 * KNOB_R);
         round_button(ui, knob, held.is_some());

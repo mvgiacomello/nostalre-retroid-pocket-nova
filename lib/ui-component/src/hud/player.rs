@@ -1,6 +1,7 @@
 //! Bottom centre, built up from the screen's edge as FF14's parameter bar: EXP, HP / SP (and AP), the
 //! skill rows, buffs, the cast bar.
 use super::HudInput;
+use super::forge;
 use super::style::{self, Fill, Trail};
 use super::touch::Room;
 use crate::BuildCtx;
@@ -30,9 +31,11 @@ struct Gauge {
     fill: Fill,
 }
 
-/// What stands beside the block: the wallet's left edge, and the on-screen controls on a narrow screen
+/// What stands beside the block: the wallet, and the on-screen controls on a narrow screen
 pub struct Around {
-    pub wallet: f32,
+    pub wallet: Rect,
+    /// Where the HUD's draw calls start
+    pub from: usize,
     pub room: Option<Room>,
 }
 
@@ -49,12 +52,14 @@ pub fn build(
     let line = style::line(ui);
     let w = DOCK_W;
     // centred, but for a screen so narrow that the wallet's lines would run into the bars
+    let wallet_gap = forge::plate_gap(ui, WALLET_GAP);
     let x = ((ui.ctx.screen_width - w) / 2.0)
-        .min(around.wallet - WALLET_GAP - w)
+        .min(around.wallet.x - wallet_gap - w)
         .max(BOTTOM)
         .floor();
     let mut y = ui.ctx.screen_height - BOTTOM - line;
 
+    let bottom = y + line;
     let half = ((w - GAP) / 2.0).floor();
     let baseline = style::baseline(ui, y);
     let base = format!(
@@ -129,6 +134,17 @@ pub fn build(
             format_thousands(i64::from(g.max))
         );
         style::text_right(ui, gx + gauge_w, baseline, &numbers, style::TEXT);
+    }
+    let console = Rect::new(x, labels_top, w, bottom - labels_top);
+    let wallet = around.wallet;
+    if wallet.x - (x + w) < wallet_gap {
+        // an upright screen has no room for a plate each
+        let top = labels_top.min(wallet.y);
+        let both = Rect::new(x, top, wallet.x + wallet.w - x, bottom - top);
+        forge::plate_behind(ui, around.from, both);
+    } else {
+        forge::plate_behind(ui, around.from, wallet);
+        forge::plate_behind(ui, around.from, console);
     }
     y -= LABEL_GAP + line + GAP;
 

@@ -6,7 +6,7 @@ use crate::game::graphic_options::{UI_SCALE_LABELS, UI_SCALE_OPTIONS, ui_scale_i
 use crate::game::shortcut_list_window::{LINE_MAX, SLOT_COUNT};
 use crate::hud::style;
 use nostalre_game::camera_prefs::{CameraPrefs, CameraView, STICK_SPEEDS};
-use nostalre_game::display::{GraphicsSettings, HudLayout, SoundSettings};
+use nostalre_game::display::{GraphicsSettings, HudLayout, SoundSettings, UiTheme};
 use nostalre_game::event::GameEvent;
 use nostalre_game::hd::HdPreset;
 use nostalre_game::keybinding::{HotkeyAction, KeyBindings, KeyChord};
@@ -69,6 +69,7 @@ pub struct SettingsValues {
     pub graphics: GraphicsSettings,
     pub sound: SoundSettings,
     pub hud: HudLayout,
+    pub theme: UiTheme,
     /// The stick and buttons on a touch screen
     pub touch_controls: bool,
     pub keys: KeyBindings,
@@ -94,6 +95,7 @@ enum Opt {
     Fullscreen,
     Scale,
     Hud,
+    Theme,
     TouchControls,
     FilterWorld,
     FilterEffects,
@@ -149,6 +151,7 @@ enum Opt {
 enum Group {
     Graphics,
     Hud,
+    Theme,
     Touch,
     Camera,
     Sound,
@@ -170,6 +173,7 @@ impl Opt {
             Self::Fullscreen => "Full screen",
             Self::Scale => "Interface scale",
             Self::Hud => "HUD",
+            Self::Theme => "Window look",
             Self::TouchControls => "Touch controls",
             Self::FilterWorld => "Map textures",
             Self::FilterEffects => "Effect textures",
@@ -228,6 +232,7 @@ impl Opt {
             Self::Hud => {
                 "Frameless: nostalRE's HUD and this menu. Classic: kRO's windows (closes this menu)."
             }
+            Self::Theme => "Dwarven Forge: black iron and embers, on the menu, the HUD and every window.",
             Self::TouchControls => {
                 "The on-screen stick and buttons. Off: a finger can only tap, not turn the camera."
             }
@@ -290,6 +295,7 @@ impl Opt {
         match self {
             Self::Scale
             | Self::Hud
+            | Self::Theme
             | Self::HdQuality
             | Self::CameraView
             | Self::StickSpeed
@@ -315,6 +321,7 @@ impl Opt {
     fn group(self) -> Group {
         match self {
             Self::Hud => Group::Hud,
+            Self::Theme => Group::Theme,
             Self::TouchControls => Group::Touch,
             Self::CameraView | Self::StickSpeed | Self::StickUp | Self::CameraFollow => {
                 Group::Camera
@@ -370,6 +377,7 @@ impl Opt {
             Self::DayCycle => &mut g.hd.day_cycle,
             Self::Scale
             | Self::Hud
+            | Self::Theme
             | Self::CameraView
             | Self::StickSpeed
             | Self::StickUp
@@ -436,6 +444,7 @@ impl Opt {
         }
         Shown::Choice(match self {
             Self::Hud => hud_label(v.hud),
+            Self::Theme => theme_label(v.theme),
             Self::HdQuality => hd_quality_label(v.graphics.hd.preset),
             Self::CameraView => v.camera.view.label(),
             Self::StickSpeed => STICK_SPEED_LABELS[v.camera.speed_index()],
@@ -478,6 +487,14 @@ impl Opt {
                     (Change::Next, _) | (Change::Flip, HudLayout::Modern) => HudLayout::Classic,
                 };
                 v.hud != old
+            }
+            Self::Theme => {
+                let old = v.theme;
+                v.theme = match (how, old) {
+                    (Change::Prev, _) | (Change::Flip, UiTheme::Forge) => UiTheme::Plain,
+                    (Change::Next, _) | (Change::Flip, UiTheme::Plain) => UiTheme::Forge,
+                };
+                v.theme != old
             }
             Self::HdQuality => {
                 let old = v.graphics.hd.preset;
@@ -549,6 +566,7 @@ impl Opt {
         }
         match self {
             Self::Hud => std::mem::replace(&mut v.hud, defaults.hud) != defaults.hud,
+            Self::Theme => std::mem::replace(&mut v.theme, defaults.theme) != defaults.theme,
             Self::HdQuality => {
                 let preset = defaults.graphics.hd.preset;
                 std::mem::replace(&mut v.graphics.hd.preset, preset) != preset
@@ -624,6 +642,13 @@ fn hud_label(hud: HudLayout) -> &'static str {
     match hud {
         HudLayout::Modern => "Frameless",
         HudLayout::Classic => "Classic",
+    }
+}
+
+fn theme_label(theme: UiTheme) -> &'static str {
+    match theme {
+        UiTheme::Plain => "Plain",
+        UiTheme::Forge => "Dwarven Forge",
     }
 }
 
@@ -783,6 +808,7 @@ impl Page {
                 O(Opt::Fullscreen),
                 O(Opt::Scale),
                 O(Opt::Hud),
+                O(Opt::Theme),
                 O(Opt::TouchControls),
             ],
             Self::Graphics => &[
@@ -1348,6 +1374,9 @@ impl Settings {
         }
         if sent(Group::Hud) {
             events.push(GameEvent::HudLayoutChanged { layout: now.hud });
+        }
+        if sent(Group::Theme) {
+            events.push(GameEvent::UiThemeChanged(now.theme));
         }
         if sent(Group::Touch) {
             events.push(GameEvent::TouchControlsChanged(now.touch_controls));
@@ -2283,6 +2312,19 @@ mod tests {
         frame_on(&mut s, tab, |_| {});
         assert_eq!(s.page, Page::ChatLines);
         assert!(s.is_editing());
+    }
+
+    #[test]
+    fn the_window_look_row_sends_the_look() {
+        let mut s = on_page(Page::Display);
+        let theme = |o| o == Opt::Theme;
+        s.picked = Page::Display.opts().position(theme).unwrap();
+        // it starts in the forge's: to the plain one, and back
+        for look in [UiTheme::Plain, UiTheme::Forge] {
+            let events = frame_on(&mut s, enter(), |_| {});
+            let sent = matches!(events.as_slice(), [GameEvent::UiThemeChanged(to)] if *to == look);
+            assert!(sent, "{look:?}");
+        }
     }
 
     #[test]

@@ -1,6 +1,8 @@
 use crate::key_layout::KeyLabels;
 use crate::rect::Rect;
 use crate::spots::Spot;
+use nostalre_renderer::ui_theme::ThemeArt;
+use std::sync::Arc;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, Touch, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
 
@@ -110,6 +112,8 @@ pub struct UiContext {
     pub pad_labels: bool,
     /// The HUD is the frameless one: dialogs draw as its large panels, not kRO's small windows
     pub frameless: bool,
+    /// The art of the look the frameless HUD's windows have, for those that have one; `None` is the plain look
+    pub theme: Option<Arc<ThemeArt>>,
     /// One of those panels was drawn, last frame while this one's keys are read: a controller's buttons are its
     /// keys, and a finger on it is not the touch controls'
     pub panel_up: bool,
@@ -183,6 +187,7 @@ impl UiContext {
             lock_account_windows: false,
             pad_labels: false,
             frameless: false,
+            theme: None,
             panel_up: false,
             pad_scroll: 0,
             pad_info: false,

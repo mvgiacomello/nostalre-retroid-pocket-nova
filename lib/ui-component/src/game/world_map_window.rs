@@ -3,7 +3,7 @@ use crate::helper::window_chrome::fill;
 use crate::helper::window_chrome::{
     SYS_BASE_OFF_TEX, SYS_BASE_ON_TEX, TITLEBAR_TEX, draw_sys_button, draw_titlebar, text_color,
 };
-use crate::hud::{place_name, style};
+use crate::hud::{forge, place_name, style};
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::data_table::DataTable;
 use nostalre_game::data_table::map_position_table::WorldMapRect;
@@ -42,6 +42,8 @@ const PANEL_BORDER: [f32; 4] = [0.55, 0.5, 0.4, 1.0];
 
 /// The frameless HUD's page: its edges, and the line of names and buttons under the map
 const PAGE_EDGE: f32 = 14.0;
+/// The same inside the forge's iron frame
+const FORGE_EDGE: f32 = 22.0;
 const PAGE_GAP: f32 = 8.0;
 const PAGE_FOOT_H: f32 = 36.0;
 const CLOSE_W: f32 = 130.0;
@@ -85,6 +87,14 @@ pub struct WorldMapWindow {
 impl Default for WorldMapWindow {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+fn page_edge(ui: &UiFrame) -> f32 {
+    if forge::chosen(ui) {
+        FORGE_EDGE
+    } else {
+        PAGE_EDGE
     }
 }
 
@@ -266,26 +276,31 @@ impl WorldMapWindow {
         {
             ui.any_interactive_hovered = true;
         }
-        style::fill(ui, Rect::new(0.0, 0.0, w, h), PAGE_VEIL);
+        if forge::chosen(ui) {
+            forge::page(ui);
+        } else {
+            style::fill(ui, Rect::new(0.0, 0.0, w, h), PAGE_VEIL);
+        }
 
+        let edge = page_edge(ui);
         let line = style::line(ui);
-        let baseline = style::baseline(ui, PAGE_EDGE);
-        style::heading(ui, PAGE_EDGE, baseline, "World map");
-        let left = PAGE_EDGE + style::heading_width(ui, "World map") + 2.0 * PAGE_EDGE;
-        let place = style::fit(ui, place, w - PAGE_EDGE - left);
-        style::text_right(ui, w - PAGE_EDGE, baseline, &place, style::TEXT);
+        let baseline = style::baseline(ui, edge);
+        style::heading(ui, edge, baseline, "World map");
+        let left = edge + style::heading_width(ui, "World map") + 2.0 * edge;
+        let place = style::fit(ui, place, w - edge - left);
+        style::text_right(ui, w - edge, baseline, &place, style::TEXT);
 
-        let foot = h - PAGE_EDGE - PAGE_FOOT_H;
-        let close = Rect::new(w - PAGE_EDGE - CLOSE_W, foot, CLOSE_W, PAGE_FOOT_H);
+        let foot = h - edge - PAGE_FOOT_H;
+        let close = Rect::new(w - edge - CLOSE_W, foot, CLOSE_W, PAGE_FOOT_H);
         let closed = panel::button(
             ui,
             close,
             &Button::new(CLOSE_BTN_ID, Press::Cancel, "Close"),
         );
 
-        let top = PAGE_EDGE + line + PAGE_GAP;
+        let top = edge + line + PAGE_GAP;
         let (img_w, img_h) = self.image_size;
-        let scale = ((w - 2.0 * PAGE_EDGE) / img_w).min((foot - PAGE_GAP - top) / img_h);
+        let scale = ((w - 2.0 * edge) / img_w).min((foot - PAGE_GAP - top) / img_h);
         let (map_w, map_h) = ((img_w * scale).floor(), (img_h * scale).floor());
         (!closed).then_some(MapArea {
             x: ((w - map_w) / 2.0).floor(),
@@ -298,23 +313,24 @@ impl WorldMapWindow {
 
     /// Under the page's map: the map pointed at, and what the controller does
     fn page_foot(ui: &mut UiFrame, pointed: Option<&str>) {
+        let edge = page_edge(ui);
         let line = style::line(ui);
-        let top = ui.ctx.screen_height - PAGE_EDGE - PAGE_FOOT_H;
+        let top = ui.ctx.screen_height - edge - PAGE_FOOT_H;
         let y = top + ((PAGE_FOOT_H - line) / 2.0).floor();
         let baseline = style::baseline(ui, y);
-        let mut right = ui.ctx.screen_width - PAGE_EDGE - CLOSE_W - 2.0 * PAGE_EDGE;
+        let mut right = ui.ctx.screen_width - edge - CLOSE_W - 2.0 * edge;
         if ui.ctx.pad_labels {
             for (cap, what) in [(ui.ctx.pad_caps.a, "Look closer"), ("D-pad", "Next map")] {
                 right -= style::measure(ui, what);
                 style::text(ui, right, baseline, what, style::DIM);
                 right -= style::key_cap_width(ui, cap) + 6.0;
                 style::key_cap(ui, right, y, cap);
-                right -= PAGE_EDGE;
+                right -= edge;
             }
         }
         if let Some(name) = pointed {
-            let name = style::fit_bold(ui, name, right - PAGE_EDGE);
-            style::text_bold(ui, PAGE_EDGE, baseline, &name, style::TEXT);
+            let name = style::fit_bold(ui, name, right - edge);
+            style::text_bold(ui, edge, baseline, &name, style::TEXT);
         }
     }
 
@@ -669,8 +685,12 @@ impl InGameWindow for WorldMapWindow {
             let panel_h = PREVIEW_SIZE + PREVIEW_LABEL_H + PREVIEW_MARGIN * 2.0;
             let panel_x = map_x + map_w - panel_w - PREVIEW_MARGIN;
             let panel_y = map_y + map_h - panel_h - PREVIEW_MARGIN;
-            fill(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BG);
-            Self::outline(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BORDER);
+            if forge::chosen(ui) {
+                forge::plate(ui, Rect::new(panel_x, panel_y, panel_w, panel_h), 1.0);
+            } else {
+                fill(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BG);
+                Self::outline(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BORDER);
+            }
 
             let img_x = panel_x + PREVIEW_MARGIN;
             let img_y = panel_y + PREVIEW_MARGIN;
@@ -931,6 +951,42 @@ mod tests {
             ctx.mouse_clicked = true;
             frame(&mut win, &mut ctx, "prontera");
             assert!(!win.is_open());
+        }
+    }
+
+    /// The title, the player's place and Close touched the iron around the page
+    #[test]
+    fn the_forges_page_keeps_clear_of_its_frame() {
+        use nostalre_ui::layout_check::{Shot, atlas_at, forge_at};
+        use nostalre_ui::test_support::frame_at;
+        const CLEAR: f32 = 20.0;
+        for screen in crate::menu::layouts::SCREENS {
+            let mut data = DataTable::new();
+            data.map_position = Some(table());
+            let mut win = WorldMapWindow::new();
+            win.open();
+            win.set_place(Some("pay_dun00"), &data);
+            let mut character = Character::new();
+            let mut state = StateCache::new();
+            let mut ctx = UiContext::new(screen.0, screen.1);
+            (ctx.frameless, ctx.pad_labels) = (true, true);
+            ctx.theme = Some(forge_at(screen.2));
+            let atlas = atlas_at(screen.2);
+            let mut ui = frame_at(&mut ctx, &mut state, atlas);
+            win.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+            let shot = Shot::take(ui, atlas);
+            for t in &shot.texts {
+                let (left, right) = (t.rect.x, t.rect.x + t.rect.w);
+                assert!(
+                    left >= CLEAR && right <= screen.0 - CLEAR,
+                    "{screen:?}: {t:?}"
+                );
+            }
+            let close = shot.widget(CLOSE_BTN_ID).expect("a Close to tap");
+            assert!(
+                close.y + close.h <= screen.1 - CLEAR,
+                "{screen:?}: {close:?}"
+            );
         }
     }
 

@@ -6,6 +6,7 @@ use super::frame::{self, Hint, ICON, Key, Keys, ScrolledText, TABS_H, Textures};
 use super::{NODE_BASE_ID, NODE_IDS};
 use crate::BuildCtx;
 use crate::game::hotkey_bar::skill_fits;
+use crate::hud::forge::{self, Piece};
 use crate::hud::style;
 use nostalre_game::character::job_class_name;
 use nostalre_game::data_table::skill_name_table::format_skill_display_name;
@@ -16,6 +17,7 @@ use nostalre_game::skill_tree::{self, TreeSkill};
 use nostalre_ui::draw;
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
+use nostalre_ui::theme_art;
 
 const DETAIL_H: f32 = 160.0;
 const MAX_PITCH: f32 = 190.0;
@@ -568,18 +570,27 @@ fn node(
 ) {
     let fade = |c: [f32; 4]| [c[0], c[1], c[2], c[3] * alpha];
     let earlier = if n.earlier { 0.6 } else { 1.0 };
-    style::push_white(ui, draw::rounded_rect(r.x, r.y, r.w, r.h, 6.0, fade(ring)));
-    style::push_white(
-        ui,
-        draw::rounded_rect(
-            r.x + 1.0,
-            r.y + 1.0,
-            r.w - 2.0,
-            r.h - 2.0,
-            5.0,
-            fade(NODE_BG),
-        ),
-    );
+    if forge::chosen(ui) {
+        let look = match ring {
+            style::ACCENT => Piece::RowPicked,
+            NODE_RING_NEED => Piece::SlotPicked,
+            _ => Piece::Tag,
+        };
+        theme_art::piece(ui, look, r, [1.0, 1.0, 1.0, alpha]);
+    } else {
+        style::push_white(ui, draw::rounded_rect(r.x, r.y, r.w, r.h, 6.0, fade(ring)));
+        style::push_white(
+            ui,
+            draw::rounded_rect(
+                r.x + 1.0,
+                r.y + 1.0,
+                r.w - 2.0,
+                r.h - 2.0,
+                5.0,
+                fade(NODE_BG),
+            ),
+        );
+    }
     let pad = ((r.h - ICON) / 2.0).floor();
     let icon = Rect::new(r.x + pad, r.y + pad, ICON, ICON);
     frame::image(ui, icon, n.icon.clone(), [1.0, 1.0, 1.0, alpha * earlier]);

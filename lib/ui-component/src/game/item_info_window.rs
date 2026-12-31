@@ -13,6 +13,8 @@ use nostalre_ui::draw::{self, DrawCall, TextureRef, strip_color_codes, word_wrap
 use nostalre_ui::frame::{ButtonTextures, UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
 
+mod forge;
+
 pub const ITEM_INFO_WINDOW_ID: WidgetId = WidgetId(1000);
 const CLOSE_BTN_ID: WidgetId = WidgetId(1001);
 const SCROLL_UP_ID: WidgetId = WidgetId(1002);
@@ -29,6 +31,10 @@ const CARD_INFO_VIEW_BTN_ID: WidgetId = WidgetId(1016);
 const READ_BTN_ID: WidgetId = WidgetId(1017);
 const CARD_ILLUST_WINDOW_ID: WidgetId = WidgetId(1020);
 const CARD_ILLUST_CLOSE_ID: WidgetId = WidgetId(1021);
+/// The Dwarven Forge's one window, a window of its own: kRO's keeps its place among the windows once drawn
+const FORGE_WINDOW_ID: WidgetId = WidgetId(1030);
+const FORGE_ACT_ID: WidgetId = WidgetId(1031);
+const FORGE_BACK_ID: WidgetId = WidgetId(1032);
 
 const COLLECTION_X: f32 = 10.0;
 const COLLECTION_Y: f32 = 11.0;
@@ -106,6 +112,7 @@ pub struct ItemInfoWindow {
     card_wrapped_lines: Vec<String>,
     card_scroll_offset: usize,
     card_illustration: Option<CardIllustration>,
+    forge: forge::Forge,
 }
 
 impl Default for ItemInfoWindow {
@@ -128,6 +135,7 @@ impl ItemInfoWindow {
             card_wrapped_lines: Vec::new(),
             card_scroll_offset: 0,
             card_illustration: None,
+            forge: forge::Forge::default(),
         }
     }
 
@@ -145,6 +153,7 @@ impl ItemInfoWindow {
             return;
         }
 
+        self.forge = forge::Forge::default();
         let description_lines = data
             .item_description
             .as_ref()
@@ -394,10 +403,14 @@ impl Window for ItemInfoWindow {
 
 impl InGameWindow for ItemInfoWindow {
     fn wants_escape(&self, _ctx: &BuildCtx) -> bool {
-        self.is_open()
+        self.is_open() || self.takes_keys()
     }
 
     fn on_escape(&mut self, _ctx: &mut BuildCtx) -> Vec<GameEvent> {
+        if self.takes_keys() {
+            self.close_top();
+            return Vec::new();
+        }
         self.close();
         Vec::new()
     }
@@ -405,6 +418,7 @@ impl InGameWindow for ItemInfoWindow {
     fn build(&mut self, ui: &mut UiFrame, ctx: &mut BuildCtx) -> Vec<GameEvent> {
         let character = &mut *ctx.character;
         let data = ctx.data;
+        self.forge.up = false;
         if self.item.is_none() && self.card_info.is_none() && self.card_illustration.is_none() {
             return Vec::new();
         }
@@ -425,6 +439,12 @@ impl InGameWindow for ItemInfoWindow {
                 &character.char_names,
                 name_color(info.is_damaged, grf),
             );
+        }
+
+        if forge::chosen(ui) {
+            self.build_forge(ui, data, &mut events);
+            ui.has_grf_textures = prev_grf;
+            return events;
         }
 
         if self.item.is_some() {

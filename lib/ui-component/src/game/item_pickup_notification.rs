@@ -1,8 +1,10 @@
 use crate::helper::dialog_container::DialogContainer;
+use crate::hud::forge;
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::event::GameEvent;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::UiFrame;
+use nostalre_ui::rect::Rect;
 
 const DISPLAY_DURATION: f32 = 3.0;
 const FADE_OUT_DURATION: f32 = 1.0;
@@ -88,14 +90,21 @@ impl InGameWindow for ItemPickupNotification {
         let x = ((ui.ctx.screen_width - bar_w) / 2.0).floor();
         let y = self.under.map_or(TOP_Y, |under| under.max(TOP_Y));
 
-        self.container.draw(
-            &mut ui.draw_calls,
-            x,
-            y,
-            bar_w,
-            bar_h,
-            [1.0, 1.0, 1.0, alpha],
-        );
+        let forged = forge::chosen(ui);
+        if forged {
+            // its rim stands around what the bar holds
+            let plate = forge::inset(Rect::new(x, y, bar_w, bar_h), -4.0);
+            forge::plate(ui, plate, alpha);
+        } else {
+            self.container.draw(
+                &mut ui.draw_calls,
+                x,
+                y,
+                bar_w,
+                bar_h,
+                [1.0, 1.0, 1.0, alpha],
+            );
+        }
 
         if let Some(icon_path) = &entry.icon_texture {
             let ix = x + PADDING;
@@ -110,7 +119,11 @@ impl InGameWindow for ItemPickupNotification {
 
         let tx = x + PADDING + icon_space;
         let ty = y + PADDING + ui.atlas.line_height + (ICON_SIZE - ui.atlas.line_height) / 2.0;
-        let mut color = self.container.text_color();
+        let mut color = if forged {
+            forge::TEXT
+        } else {
+            self.container.text_color()
+        };
         color[3] = alpha;
         ui.text(tx, ty, &text, color);
         vec![]
@@ -175,6 +188,27 @@ mod tests {
         );
         assert!(!ui.draw_calls.is_empty());
         assert!(!notif.is_empty());
+    }
+
+    #[test]
+    fn in_the_forge_it_is_a_plate_with_light_letters() {
+        use nostalre_renderer::ui_theme::TEXTURE;
+        let mut notif = ItemPickupNotification::new();
+        notif.show("Red Potion".to_string(), 5, None);
+        let mut state = StateCache::new();
+        let mut ctx = UiContext::new(800.0, 600.0);
+        ctx.frameless = true;
+        ctx.theme = Some(nostalre_ui::layout_check::forge_at(1.0));
+        let mut ui = TestFrame::new().elapsed(1.0).build(&mut ctx, &mut state);
+        let mut character = Character::new();
+        let data = DataTable::default();
+        notif.build(&mut ui, &mut crate::BuildCtx::test(&mut character, &data));
+        let [plate, .., letters] = &ui.draw_calls[..] else {
+            panic!("a plate and its letters");
+        };
+        assert!(matches!(&plate.texture, TextureRef::Named(n) if n == TEXTURE));
+        assert_eq!(letters.vertices[0].color, forge::TEXT);
+        assert_eq!(ui.draw_calls.len(), 2);
     }
 
     #[test]

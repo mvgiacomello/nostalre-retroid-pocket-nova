@@ -1799,7 +1799,9 @@ impl App {
         let owner = StickUse {
             in_game: self.game.session.app_state == AppState::InGame,
             menu: self.windows.menu.is_open(),
-            long_text: self.panel_up() && self.windows.npc_dialog.text_scrolls(),
+            long_text: self.panel_up()
+                && (self.windows.npc_dialog.text_scrolls()
+                    || self.windows.item_info_window.text_scrolls()),
             keys,
             aims: self.gamepad.aim.is_some(),
             wheel: self.gamepad.wheel.is_some() || self.gamepad.select_alone.is_some(),

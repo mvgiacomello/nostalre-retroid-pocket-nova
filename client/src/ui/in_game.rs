@@ -23,6 +23,7 @@ use nostalre_ui_component::game::inventory_window::INV_WINDOW_ID;
 use nostalre_ui_component::game::levelup_notification_window::LevelUpClick;
 use nostalre_ui_component::game::minimap_window::{MarkerType, MinimapMarker, quest_marker_color};
 use nostalre_ui_component::game::refine_window::REFINE_WINDOW_ID;
+use nostalre_ui_component::game::world_map_window::WORLD_MAP_WINDOW_ID;
 use nostalre_ui_component::hud::{self, AnnouncePlace, CastInfo, Place, TargetInfo, Unit};
 use nostalre_ui_component::{BuildCtx, InGameWindow, Window};
 use std::collections::HashMap;
@@ -39,6 +40,10 @@ pub fn build_in_game_ui(
     ui.ctx.frameless = windows.hud.is_modern();
     windows.hud.input.panel_up = std::mem::take(&mut ui.ctx.panel_up);
     windows.npc_shop.setup_modal(ui);
+    // a question over it is answered first
+    if !windows.confirm_dialog.asks() {
+        windows.item_info_window.setup_modal(ui);
+    }
 
     // The server never sends our own HP via party, and same-map members' HP only
     // arrives on change — so refresh rows from live state before `ctx` borrows
@@ -125,7 +130,8 @@ pub fn build_in_game_ui(
     ));
 
     let other_modal = modal_besides_menu(windows, ui, &ctx);
-    if other_modal || windows.menu.owns_keyboard(&ctx) {
+    let info_up = windows.item_info_window.takes_keys();
+    if other_modal || info_up || windows.menu.owns_keyboard(&ctx) {
         ui.block_keyboard();
     }
 
@@ -148,6 +154,18 @@ pub fn build_in_game_ui(
         keys.map(std::mem::take)
     };
     let keys = if asked { own_keys(c) } else { [false; 5] };
+    // an item's details lie over the list that opened them: what is under them hears nothing
+    let info_keys = info_up.then(|| {
+        let more = (
+            std::mem::take(&mut c.pressed_codes),
+            std::mem::take(&mut c.pad_scroll),
+        );
+        (c.pad_info, c.key_tab) = (false, false);
+        // the pad's Y is Del over the menu
+        (c.key_delete, c.key_backspace) = (false, false);
+        c.typed_chars.clear();
+        (own_keys(c), more)
+    });
 
     // a dialog the server opens (an NPC, an invitation, death) comes before the menu, which reads raw keys
     // (the death menu leaves the keyboard to chat, so it counts here by itself)
@@ -158,7 +176,7 @@ pub fn build_in_game_ui(
     let menu_open = windows.menu.is_open();
     // a page of the frameless HUD over the whole screen: the menu, the world map
     let full_page = menu_open || windows.hud.is_modern() && windows.world_map_window.is_open();
-    if full_page && windows.chat_window.is_active() {
+    if (full_page || info_up) && windows.chat_window.is_active() {
         windows.chat_window.cancel_input();
     }
     // Under every window: an open one covers the HUD
@@ -186,7 +204,7 @@ pub fn build_in_game_ui(
     windows.hotkey_bar.dock = placement.map(|p| p.hotkeys);
     windows.hotkey_bar.hidden = placement.is_some_and(|p| p.hotkeys_hidden);
     windows.minimap_window.round = placement.map(|p| p.minimap);
-    if placement.is_some_and(|p| p.menu_tapped) {
+    if placement.is_some_and(|p| p.menu_tapped) && !info_up {
         windows.menu.open();
         // the tap is the menu line's: the menu drawn this frame does not take it too
         ui.ctx.mouse_clicked = false;
@@ -213,8 +231,6 @@ pub fn build_in_game_ui(
     if !windows.hud.is_modern() {
         windows.hud.build_auto_fight(ui, None);
     }
-    // the controller's wheel, over every window
-    windows.hud.build_wheel(ui);
 
     storage_moves(windows, ctx.character, &mut events);
 
@@ -274,6 +290,8 @@ pub fn build_in_game_ui(
     if windows_panel_up {
         ui.draw_calls[first_window_call..].rotate_left(window_calls);
     }
+    // the controller's wheel, over every window and the HUD
+    windows.hud.build_wheel(ui);
 
     if !windows.hud.is_modern() {
         events.extend(windows.status_icon_bar.build(ui, &mut ctx));
@@ -294,8 +312,10 @@ pub fn build_in_game_ui(
     }
     events.extend(windows.npc_dialog.build(ui, &mut ctx));
     events.extend(windows.npc_shop.build(ui, &mut ctx));
-    events.extend(windows.warp_list_window.build(ui));
-    events.extend(windows.item_list_selection_window.build(ui));
+    events.extend(hud::papered(ui, |ui| windows.warp_list_window.build(ui)));
+    events.extend(hud::papered(ui, |ui| {
+        windows.item_list_selection_window.build(ui)
+    }));
     events.extend(windows.select_package_window.build(ui, &ctx));
     windows.system_menu.can_resurrect = windows.system_menu.dead
         && !game.session.map_properties.enable_pk()
@@ -307,7 +327,15 @@ pub fn build_in_game_ui(
             .iter()
             .any(|item| item.item_id == TOKEN_OF_SIEGFRIED && item.count > 0);
     events.extend(windows.system_menu.build(ui, &mut ctx));
+    if let Some((keys, more)) = info_keys {
+        let c = &mut *ui.ctx;
+        [c.key_enter, c.key_up, c.key_down, c.key_left, c.key_right] = keys;
+        (c.pressed_codes, c.pad_scroll) = more;
+    }
     events.extend(windows.item_info_window.build(ui, &mut ctx));
+    if info_up {
+        own_keys(ui.ctx);
+    }
     events.extend(InGameWindow::build(
         &mut windows.item_pickup_notification,
         ui,
@@ -333,12 +361,19 @@ pub fn build_in_game_ui(
         events.push(event);
     }
 
-    events.extend(windows.context_menu.build(ui));
+    events.extend(hud::papered(ui, |ui| windows.context_menu.build(ui)));
 
     events.extend(windows.map_missing_window.build(ui));
 
-    // not over a page, nor in the way of a dialog
-    let covered = full_page || other_modal || windows_panel_up || windows.system_menu.dead;
+    // not over a page or the wheel, nor in the way of a dialog
+    let info = info_up || windows.item_info_window.takes_keys();
+    let wheel_up = windows.hud.wheel_shows();
+    let covered = full_page
+        || wheel_up
+        || other_modal
+        || windows_panel_up
+        || info
+        || windows.system_menu.dead;
     let up_click = if windows.hud.is_modern() && covered {
         LevelUpClick::None
     } else {
@@ -476,7 +511,7 @@ fn run_transient_dialog<D: InGameWindow>(
     let Some(dialog) = slot.as_mut() else {
         return false;
     };
-    let dialog_events = InGameWindow::build(dialog, ui, ctx);
+    let dialog_events = hud::papered(ui, |ui| InGameWindow::build(dialog, ui, ctx));
     let confirmed = dialog_events.iter().any(&is_confirm);
     if confirmed
         || dialog_events
@@ -1065,12 +1100,16 @@ fn dispatch_window(
     if win_id == BASIC_INFO_WINDOW_ID && windows.hud.is_modern() {
         return;
     }
-    match dispatch {
-        Dispatch::Trait(acc) => events.extend(acc(windows).build(ui, ctx)),
-        Dispatch::VendingAvailable => {
-            events.extend(windows.vending_setup_window.build_available(ui, ctx))
-        }
-    }
+    let mut build = |ui: &mut UiFrame| match dispatch {
+        Dispatch::Trait(acc) => acc(windows).build(ui, ctx),
+        Dispatch::VendingAvailable => windows.vending_setup_window.build_available(ui, ctx),
+    };
+    // these two have the frameless HUD's own look, not kRO's white
+    events.extend(if [CHAT_WINDOW_ID, WORLD_MAP_WINDOW_ID].contains(&win_id) {
+        build(ui)
+    } else {
+        hud::papered(ui, build)
+    });
 }
 
 #[cfg(test)]
@@ -1130,6 +1169,51 @@ mod tests {
         assert_eq!(shown(&mut game, &mut windows), 0);
         windows.menu.close();
         assert_eq!(shown(&mut game, &mut windows), 2);
+    }
+
+    /// The wheel lies over all of the HUD: its labels reach down to the skill rows, and to the "up" buttons
+    #[test]
+    fn nothing_of_the_hud_is_drawn_over_the_wheel() {
+        use nostalre_resources::ui::basic::LV_UP_OFF;
+        use nostalre_ui::draw::TextureRef;
+        use nostalre_ui_component::hud::WheelView;
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        let mut calls = |game: &mut GameState, windows: &mut Windows, now_ms: u64| {
+            let mut ctx = UiContext::new(853.0, 640.0);
+            ctx.now_ms = now_ms;
+            ctx.pad_labels = true;
+            let mut ui = test_frame(&mut ctx, &mut state);
+            build_in_game_ui(game, windows, &mut ui, &|_| None, &[]);
+            let veil = ui.draw_calls.iter().position(|c| {
+                let mut at = c.vertices.iter().map(|v| v.position);
+                matches!(c.texture, TextureRef::White) && at.any(|p| p == [853.0, 640.0])
+            });
+            let up = |t: &TextureRef| matches!(t, TextureRef::Named(n) if &**n == LV_UP_OFF);
+            let button = ui.draw_calls.iter().any(|c| up(&c.texture));
+            (ui.draw_calls.len(), veil, button)
+        };
+        calls(&mut game, &mut windows, 0);
+        let (hud, veil, _) = calls(&mut game, &mut windows, 0);
+        assert_eq!(veil, None);
+        game.character.skill_point = 1;
+        windows.levelup_notification.notify_job_level_up();
+        windows.hud.input.wheel = Some(WheelView {
+            entries: Default::default(),
+            picked: None,
+            stick: (0.0, 0.0),
+            release: "Select",
+        });
+        let mut wheel_and_button = |windows: &mut Windows, now_ms| {
+            let (_, veil, button) = calls(&mut game, windows, now_ms);
+            (veil, button)
+        };
+        assert_eq!(wheel_and_button(&mut windows, 1000), (Some(hud), false));
+        // let go: it fades away, and is over everything until it has
+        windows.hud.input.wheel = None;
+        assert_eq!(wheel_and_button(&mut windows, 2000), (Some(hud), false));
+        assert_eq!(wheel_and_button(&mut windows, 2050), (Some(hud), false));
+        assert_eq!(wheel_and_button(&mut windows, 3000), (None, true));
     }
 
     /// The world map is a page over the whole screen: nothing of the HUD, nor the chat, is drawn on it
@@ -1210,6 +1294,206 @@ mod tests {
         assert!(right <= minimap.unwrap().x, "{right}");
         let ((left, right), _) = ink(HudLayout::Classic);
         assert!(right - left > 400.0, "one line: {left} to {right}");
+    }
+
+    const DETAILS_CLOSE: WidgetId = WidgetId(1001);
+    const DETAILS_CARD: WidgetId = WidgetId(1005);
+
+    /// The game's UI in the Dwarven Forge look, with a weapon's details to open over it
+    struct Details {
+        game: GameState,
+        windows: Windows,
+        state: StateCache,
+        ctx: UiContext,
+    }
+
+    impl Details {
+        fn new() -> Self {
+            use nostalre_ui::layout_check::forge_at;
+            let mut ctx = UiContext::new(853.0, 640.0);
+            ctx.pad_labels = true;
+            ctx.theme = Some(forge_at(1.5));
+            Self {
+                game: GameState::new(),
+                windows: Windows::new(),
+                state: StateCache::new(),
+                ctx,
+            }
+        }
+
+        fn frame(&mut self) -> (Vec<GameEvent>, nostalre_ui::layout_check::Shot) {
+            use nostalre_ui::layout_check::{Shot, atlas_at};
+            let atlas = atlas_at(1.5);
+            let mut ui = nostalre_ui::test_support::frame_at(&mut self.ctx, &mut self.state, atlas);
+            let (game, windows) = (&mut self.game, &mut self.windows);
+            let events = build_in_game_ui(game, windows, &mut ui, &|_| None, &[]);
+            (events, Shot::take(ui, atlas))
+        }
+
+        fn press(&mut self, key: impl FnOnce(&mut UiContext)) -> Vec<GameEvent> {
+            key(&mut self.ctx);
+            let events = self.frame().0;
+            let c = &mut self.ctx;
+            (c.key_escape, c.key_enter, c.key_up) = (false, false, false);
+            (c.key_delete, c.mouse_clicked) = (false, false);
+            c.typed_chars.clear();
+            events
+        }
+
+        fn tap(&mut self, x: f32, y: f32) -> Vec<GameEvent> {
+            (self.ctx.mouse_x, self.ctx.mouse_y) = (x, y);
+            self.frame();
+            self.press(|c| c.mouse_clicked = true)
+        }
+
+        fn tap_on(&mut self, id: WidgetId) -> Vec<GameEvent> {
+            let r = self.frame().1.widget(id).expect("the widget");
+            self.tap(r.x + r.w / 2.0, r.y + r.h / 2.0)
+        }
+
+        /// The details of a weapon with a card in it come up
+        fn open(&mut self) {
+            use nostalre_game::item::{Item, ItemType};
+            let item = Item {
+                grade: 0,
+                options: Default::default(),
+                index: 1,
+                item_id: 1201,
+                item_type: ItemType::Weapon,
+                count: 1,
+                is_identified: true,
+                is_damaged: false,
+                refining_level: 0,
+                slot: [4001, 0, 0, 0],
+                location: 0,
+                wear_state: 0,
+                name: "Blade".into(),
+                resource_name: None,
+            };
+            let data = &self.game.data_table;
+            let info = &mut self.windows.item_info_window;
+            info.show(&item, data, &Default::default(), false);
+            self.frame();
+            self.frame();
+            assert!(self.up());
+        }
+
+        fn up(&self) -> bool {
+            self.windows.item_info_window.takes_keys()
+        }
+    }
+
+    /// An item's details lie over the talk or the menu that opened them: A and B are the details'
+    #[test]
+    fn an_items_details_take_the_keys_from_what_is_under_them() {
+        let mut s = Details::new();
+        s.windows.npc_dialog.dialog.open_text(1, "Hello");
+        s.windows.npc_dialog.dialog.next_button = true;
+        s.open();
+        let events = s.press(|c| c.key_enter = true);
+        let card = |e: &GameEvent| matches!(e, GameEvent::ShowCardInfo { item_id: 4001 });
+        assert!(events.len() == 1 && events.iter().all(card), "{events:?}");
+        s.press(|c| c.key_escape = true);
+        assert!(!s.up());
+        assert!(!s.press(|c| c.key_enter = true).is_empty());
+
+        s.windows.npc_dialog = nostalre_ui_component::game::npc_dialog::NpcDialog::new();
+        s.windows.menu.open();
+        s.open();
+        s.press(|c| c.key_escape = true);
+        assert!(!s.up() && s.windows.menu.is_open());
+        s.press(|c| c.key_escape = true);
+        assert!(!s.windows.menu.is_open());
+    }
+
+    /// The pad's Y is Del over the menu: it took off the gear on the page behind the details
+    #[test]
+    fn nothing_is_removed_on_a_page_under_an_items_details() {
+        let mut s = Details::new();
+        s.game.character.cart_design = Some(1);
+        s.windows.menu.open_on(HotkeyAction::ToggleEquipment);
+        s.frame();
+        s.press(|c| c.key_up = true);
+        s.open();
+        assert!(s.press(|c| c.key_delete = true).is_empty());
+        s.press(|c| c.key_escape = true);
+        let events = s.press(|c| c.key_delete = true);
+        assert!(matches!(events[..], [GameEvent::RequestRemoveOption]));
+    }
+
+    /// Beside the window it is still the window's: the character does not walk there
+    #[test]
+    fn a_tap_beside_an_items_details_is_not_the_worlds() {
+        let mut s = Details::new();
+        s.windows.menu.open();
+        s.open();
+        (s.ctx.mouse_x, s.ctx.mouse_y) = (4.0, 320.0);
+        let atlas = nostalre_ui::layout_check::atlas_at(1.5);
+        let mut ui = nostalre_ui::test_support::frame_at(&mut s.ctx, &mut s.state, atlas);
+        build_in_game_ui(&mut s.game, &mut s.windows, &mut ui, &|_| None, &[]);
+        assert!(ui.any_hovered);
+    }
+
+    /// The death menu and the menu claim the whole screen, in front of what was there when they first come
+    #[test]
+    fn an_items_details_answer_a_tap_whatever_opened_after_them() {
+        let mut s = Details::new();
+        s.open();
+        s.windows.system_menu.open_dead();
+        s.frame();
+        s.tap_on(DETAILS_CLOSE);
+        assert!(!s.up());
+
+        // drawn plain first, then in the look
+        let mut s = Details::new();
+        let theme = s.ctx.theme.take();
+        s.windows
+            .item_info_window
+            .show_card(4001, &Default::default());
+        s.frame();
+        s.windows.item_info_window.close_all();
+        s.ctx.theme = theme;
+        s.windows.menu.open();
+        s.frame();
+        s.open();
+        let events = s.tap_on(DETAILS_CARD);
+        assert!(matches!(events[..], [GameEvent::ShowCardInfo { .. }]));
+    }
+
+    #[test]
+    fn the_huds_menu_line_waits_under_an_items_details() {
+        const MENU_LINE: WidgetId = WidgetId(7000);
+        let mut s = Details::new();
+        let line = s.frame().1.widget(MENU_LINE).unwrap();
+        s.open();
+        s.tap(line.x + line.w - 2.0, line.y + line.h / 2.0);
+        assert!(s.up() && !s.windows.menu.is_open());
+    }
+
+    #[test]
+    fn the_level_up_buttons_are_not_drawn_on_an_items_details() {
+        use nostalre_resources::ui::basic::LV_UP_OFF;
+        use nostalre_ui::draw::TextureRef;
+        let mut s = Details::new();
+        s.windows.levelup_notification.notify_base_level_up();
+        s.game.character.status_point = 1;
+        s.open();
+        let atlas = nostalre_ui::layout_check::atlas_at(1.5);
+        let mut ui = nostalre_ui::test_support::frame_at(&mut s.ctx, &mut s.state, atlas);
+        build_in_game_ui(&mut s.game, &mut s.windows, &mut ui, &|_| None, &[]);
+        let up = |t: &TextureRef| matches!(t, TextureRef::Named(n) if &**n == LV_UP_OFF);
+        assert!(!ui.draw_calls.iter().any(|c| up(&c.texture)));
+    }
+
+    /// Enter and B went to a line of chat still open behind them
+    #[test]
+    fn an_items_details_close_the_chat_line() {
+        let mut s = Details::new();
+        s.windows.chat_window.open();
+        s.open();
+        assert!(!s.windows.chat_window.is_active());
+        s.press(|c| c.key_escape = true);
+        assert!(!s.up());
     }
 
     /// The storage's page has the bag beside it: kRO's inventory window does not peek out behind it

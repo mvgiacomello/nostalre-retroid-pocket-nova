@@ -31,6 +31,7 @@ pub mod sprite_projection;
 pub mod texture;
 pub(crate) mod third_person;
 pub mod ui_renderer;
+pub mod ui_theme;
 mod walls;
 pub mod water;
 
@@ -227,6 +228,8 @@ pub struct Renderer {
     pub ui_renderer: UiRenderer,
     pub font_atlas: FontAtlas,
     pub font_atlas_bind_group: wgpu::BindGroup,
+    /// The themed look's art at the UI's scale, while that look is chosen
+    pub ui_theme: Option<std::sync::Arc<ui_theme::ThemeArt>>,
     pub white_bind_group: wgpu::BindGroup,
     pub font_px_height: f32,
     pub dpi_scale: f32,
@@ -575,6 +578,7 @@ impl Renderer {
             ui_renderer,
             font_atlas,
             font_atlas_bind_group,
+            ui_theme: None,
             white_bind_group,
             font_px_height,
             dpi_scale,
@@ -1390,6 +1394,38 @@ impl Renderer {
         self.texture_cache.insert(key, bind_group, width, height);
     }
 
+    /// Turns the Dwarven Forge look's art on, at the UI's scale, or off
+    pub fn set_forge_theme(&mut self, on: bool) {
+        // the frame being drawn still names the texture: `drop_unused_theme` takes it before the next one
+        self.ui_theme = None;
+        let Some(mut art) = on.then(|| ui_theme::ThemeArt::forge(self.dpi_scale)).flatten() else {
+            return;
+        };
+        let bind_group = texture::create_texture_bind_group_from_rgba(
+            &self.device.device,
+            &self.device.queue,
+            &art.image,
+            art.size.0,
+            art.size.1,
+            &self.texture_cache.bind_group_layout,
+            ui_theme::TEXTURE,
+            wgpu::FilterMode::Linear,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            wgpu::AddressMode::ClampToEdge,
+        );
+        self.texture_cache
+            .insert(ui_theme::TEXTURE, bind_group, art.size.0, art.size.1);
+        art.release_image();
+        self.ui_theme = Some(std::sync::Arc::new(art));
+    }
+
+    /// Frees the look's texture once it is off; before a frame's UI is built
+    pub fn drop_unused_theme(&mut self) {
+        if self.ui_theme.is_none() {
+            self.texture_cache.remove(ui_theme::TEXTURE);
+        }
+    }
+
     /// Changes the UI scale at runtime. The font atlas is re-rasterized at the
     /// new scale so text stays crisp; per-frame layout picks up `dpi_scale`.
     pub fn set_dpi_scale(&mut self, dpi_scale: f32) {
@@ -1406,6 +1442,9 @@ impl Renderer {
             "font_atlas",
         );
         self.font_atlas.release_image();
+        if self.ui_theme.is_some() {
+            self.set_forge_theme(true);
+        }
     }
 
     /// See [`RenderDevice::recreate_surface`]; the rest of the renderer follows the new size.

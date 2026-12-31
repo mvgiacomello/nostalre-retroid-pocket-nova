@@ -3200,6 +3200,13 @@ impl App {
                     self.windows.hud.layout = layout;
                     self.save_config_soon();
                 }
+                GameEvent::UiThemeChanged(theme) => {
+                    self.config.ui_theme = theme;
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.set_forge_theme(theme == crate::config::UiTheme::Forge);
+                    }
+                    self.save_config_soon();
+                }
                 GameEvent::TouchControlsChanged(on) => {
                     self.config.touch_controls = on;
                     self.windows.hud.touch_controls = crate::input::touch::has_screen() && on;

@@ -3,6 +3,7 @@
 //! right stick points at lifts and lights, a rim slides to it, a notch on the middle follows the stick, and the
 //! middle names the entry and what letting go does. It opens, picks and closes with short animations, kept from
 //! frame to frame by [`Wheel`]. Drawn over every window, with either HUD layout.
+use super::forge;
 use super::style::{self, Mesh};
 use nostalre_game::keybinding::HotkeyAction;
 use nostalre_game::pad::WHEEL_SLOTS;
@@ -39,11 +40,40 @@ const fn rgba(r: u8, g: u8, b: u8, a: f32) -> [f32; 4] {
 /// The world's shade behind the wheel: light, the world is live; darker toward the corners
 const VEIL: f32 = 0.34;
 const VIGNETTE: f32 = 0.45;
+/// What fills the slices, inner edge to outer, and the middle
+struct Fills {
+    rest: ([f32; 4], [f32; 4]),
+    picked: ([f32; 4], [f32; 4]),
+    picked_off: ([f32; 4], [f32; 4]),
+    hub: ([f32; 4], [f32; 4]),
+}
+
+/// The look's fills; picked before they are mixed, which [`forge::tone`] could not tell apart after
+fn fills(ui: &UiFrame) -> Fills {
+    if forge::chosen(ui) {
+        FORGED
+    } else {
+        Fills {
+            rest: REST,
+            picked: PICKED,
+            picked_off: PICKED_OFF,
+            hub: HUB_FILL,
+        }
+    }
+}
+
 /// A slice from its inner edge to its outer one: at rest, picked, and picked but not available now
 const REST: ([f32; 4], [f32; 4]) = (rgba(12, 18, 40, 0.80), rgba(24, 33, 66, 0.72));
 const PICKED: ([f32; 4], [f32; 4]) = (rgba(92, 110, 168, 0.94), rgba(152, 172, 224, 0.96));
 const PICKED_OFF: ([f32; 4], [f32; 4]) = (rgba(40, 44, 60, 0.9), rgba(74, 80, 100, 0.9));
 const HUB_FILL: ([f32; 4], [f32; 4]) = (rgba(28, 38, 76, 0.95), rgba(8, 12, 28, 0.94));
+/// The same four in the Dwarven Forge: iron, embers, ash
+const FORGED: Fills = Fills {
+    rest: (rgba(23, 18, 16, 0.86), rgba(46, 39, 34, 0.80)),
+    picked: (rgba(138, 46, 16, 0.95), rgba(216, 98, 28, 0.96)),
+    picked_off: (rgba(42, 38, 36, 0.9), rgba(74, 68, 64, 0.9)),
+    hub: (rgba(52, 42, 36, 0.95), rgba(16, 12, 10, 0.95)),
+};
 const LABEL: [f32; 4] = rgba(0xd3, 0xdb, 0xec, 0.85);
 
 /// The emote that stands for Emotions, which has no menu icon: `/heh` (`EMOTION_TABLE`)
@@ -147,6 +177,10 @@ impl Closing {
 }
 
 impl Wheel {
+    pub fn shows(&self) -> bool {
+        self.shown.is_some()
+    }
+
     /// One frame: `view` while the wheel is open, `chosen` the frame Select let go on an entry
     pub fn build(&mut self, ui: &mut UiFrame, view: Option<&WheelView>, chosen: Option<usize>) {
         let now = ui.ctx.now_ms;
@@ -322,13 +356,19 @@ impl Wheel {
         let a = alpha * fan;
         let gap = 5.0 * k;
         let entry = view.entries[slot];
+        let Fills {
+            rest,
+            picked,
+            picked_off,
+            ..
+        } = fills(ui);
         let (inner, outer) = match entry {
-            Some(e) if e.available => (mix(REST.0, PICKED.0, lift), mix(REST.1, PICKED.1, lift)),
+            Some(e) if e.available => (mix(rest.0, picked.0, lift), mix(rest.1, picked.1, lift)),
             Some(_) => (
-                mix(REST.0, PICKED_OFF.0, lift),
-                mix(REST.1, PICKED_OFF.1, lift),
+                mix(rest.0, picked_off.0, lift),
+                mix(rest.1, picked_off.1, lift),
             ),
-            None => (times(REST.0, 0.6), times(REST.1, 0.6)),
+            None => (times(rest.0, 0.6), times(rest.1, 0.6)),
         };
         style::push_white(
             ui,
@@ -467,13 +507,14 @@ impl Wheel {
         k: f32,
         alpha: f32,
     ) {
+        let middle = fills(ui).hub;
         let disc = draw::radial_gradient(
             cx,
             cy,
             hub,
             hub,
-            times(HUB_FILL.0, alpha),
-            times(HUB_FILL.1, alpha),
+            times(middle.0, alpha),
+            times(middle.1, alpha),
         );
         style::push_white(ui, disc);
         let ring = times(style::ACCENT, 0.3 * alpha);
@@ -840,6 +881,25 @@ mod tests {
         let all = wheel_textures();
         assert!(all.contains(&ro::ITEM_2) && all.contains(&EMOTIONS_EMOTE));
         assert_eq!(all.iter().filter(|p| **p == EMOTIONS_EMOTE).count(), 1);
+    }
+
+    #[test]
+    fn the_forges_wheel_has_none_of_the_plain_ones_blue() {
+        let mut ctx = UiContext::new(1280.0, 720.0);
+        ctx.frameless = true;
+        ctx.theme = Some(nostalre_ui::layout_check::forge_at(1.0));
+        let (mut wheel, mut state) = (Wheel::default(), StateCache::new());
+        // some of the frames while the picked slice lifts, its colours half way
+        for now in [1000, 1016, 1032, 1400] {
+            ctx.now_ms = now;
+            let mut ui = test_frame(&mut ctx, &mut state);
+            wheel.build(&mut ui, Some(&view(Some(0))), None);
+            let shapes = ui.draw_calls.iter();
+            let shapes = shapes.filter(|c| matches!(c.texture, TextureRef::White));
+            for v in shapes.flat_map(|c| c.vertices.iter()) {
+                assert!(v.color[2] <= v.color[0], "{:?} at {now}", v.color);
+            }
+        }
     }
 
     #[test]

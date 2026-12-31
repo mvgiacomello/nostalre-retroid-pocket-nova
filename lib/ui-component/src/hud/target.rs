@@ -1,5 +1,6 @@
 //! Top centre: the target's name, level and HP; its cast above; whom it is after to the right.
 use super::TargetInfo;
+use super::forge;
 use super::style::{self, Trail};
 use nostalre_ui::frame::UiFrame;
 use nostalre_ui::rect::Rect;
@@ -33,6 +34,7 @@ pub fn build(ui: &mut UiFrame, target: Option<&TargetInfo>, trail: &mut Trail) -
         width
     };
     let mut y = TOP;
+    let from = ui.draw_calls.len();
 
     if let Some(cast) = &t.cast {
         let bar_x = x + main_w - CAST_W;
@@ -92,5 +94,7 @@ pub fn build(ui: &mut UiFrame, target: Option<&TargetInfo>, trail: &mut Trail) -
             style::HP,
         );
     }
-    Some(bar_y + HP_H)
+    let bottom = bar_y + HP_H;
+    forge::plate_behind(ui, from, Rect::new(x, TOP, width, bottom - TOP));
+    Some(bottom)
 }

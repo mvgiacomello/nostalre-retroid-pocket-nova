@@ -31,6 +31,9 @@ The client links Lua 5.1.5 (https://www.lua.org), built by mlua and lua-src,
 MIT License, Copyright (C) 1994-2012 Lua.org, PUC-Rio. Its full notice is in
 LICENSES/lua-MIT.txt.
 
+The Dwarven Forge look (lib/renderer/src/theme/forge) is this fork's own work, made by
+tools/forge-theme from numbers alone.
+
 Bundled Noto fonts retain the SIL Open Font License in
 lib/renderer/src/fonts/OFL-LICENSE.txt. Their copyright statements are in
 lib/renderer/src/fonts/FONT-NOTICES.txt.

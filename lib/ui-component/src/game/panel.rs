@@ -3,7 +3,7 @@
 //! `UiContext::frameless` is set.
 use crate::helper::format::format_thousands;
 use crate::helper::key_pick::KeyPick;
-use crate::hud::style;
+use crate::hud::{forge, style};
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{Response, UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
@@ -110,16 +110,20 @@ pub(crate) fn frame(ui: &mut UiFrame, id: WidgetId, r: Rect) -> Rect {
     }
     ui.window_fixed(id, r.w, r.h, r.x, r.y);
     ui.interact(id, r);
-    style::push_white(ui, draw::rounded_rect(r.x, r.y, r.w, r.h, RADIUS, RING));
-    let back = draw::rounded_rect(
-        r.x + 1.0,
-        r.y + 1.0,
-        r.w - 2.0,
-        r.h - 2.0,
-        RADIUS - 1.0,
-        BACK,
-    );
-    style::push_white(ui, back);
+    if forge::chosen(ui) {
+        forge::panel(ui, r);
+    } else {
+        style::push_white(ui, draw::rounded_rect(r.x, r.y, r.w, r.h, RADIUS, RING));
+        let back = draw::rounded_rect(
+            r.x + 1.0,
+            r.y + 1.0,
+            r.w - 2.0,
+            r.h - 2.0,
+            RADIUS - 1.0,
+            BACK,
+        );
+        style::push_white(ui, back);
+    }
     Rect::new(r.x + PAD, r.y + PAD, r.w - 2.0 * PAD, r.h - 2.0 * PAD)
 }
 
@@ -129,7 +133,11 @@ pub(crate) fn button(ui: &mut UiFrame, r: Rect, b: &Button) -> bool {
     if resp.hovered() && !b.off {
         ui.any_interactive_hovered = true;
     }
-    if b.picked {
+    let forged = forge::chosen(ui);
+    if forged {
+        let hot = b.picked || resp.hovered() && !b.off;
+        forge::button_ground(ui, r, hot, b.off);
+    } else if b.picked {
         let ring = draw::rounded_rect(
             r.x - 2.0,
             r.y - 2.0,
@@ -140,7 +148,9 @@ pub(crate) fn button(ui: &mut UiFrame, r: Rect, b: &Button) -> bool {
         );
         style::push_white(ui, ring);
     }
-    style::slot(ui, r, resp.hovered() && !b.off);
+    if !forged {
+        style::slot(ui, r, resp.hovered() && !b.off);
+    }
     let cap = b.press.and_then(|p| p.cap(ui));
     let cap_w = cap
         .as_ref()

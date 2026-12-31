@@ -7,7 +7,7 @@ mod equipment;
 mod frame;
 mod friends;
 mod home;
-mod item_detail;
+pub(crate) mod item_detail;
 mod items;
 mod package;
 mod party;

@@ -24,7 +24,7 @@ const CARD_ICON: f32 = 24.0;
 const SLOT_EMPTY: u32 = 0xffff;
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
-fn type_label(t: ItemType) -> &'static str {
+pub(crate) fn type_label(t: ItemType) -> &'static str {
     match t {
         ItemType::Healing => "Healing",
         ItemType::Usable | ItemType::DelayConsume => "Usable",

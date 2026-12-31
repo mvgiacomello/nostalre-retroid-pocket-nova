@@ -1,7 +1,7 @@
 //! The frame every menu screen shares: the veil over the world, the top line, the commands on the right,
 //! the help line and key hints at the bottom, and the pieces screens build with (tabs, rows, keys).
 use super::{CMD_BASE_ID, CRUMB_ID, HINT_BASE_ID, ROW_BASE_ID, TAB_BASE_ID};
-use crate::hud::style;
+use crate::hud::{forge, style};
 use nostalre_ui::context::PhysicalKeyCode as KeyCode;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{Response, UiFrame, WidgetId};
@@ -93,8 +93,22 @@ impl Layout {
 }
 
 pub(super) fn veil(ui: &mut UiFrame) {
+    if forge::chosen(ui) {
+        forge::page(ui);
+        return;
+    }
     let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
     style::fill(ui, screen, VEIL);
+}
+
+/// The page shaded under what is chosen over it
+pub(super) fn shade(ui: &mut UiFrame, area: Rect) {
+    if forge::chosen(ui) {
+        // over the tabs' plates too, which stand out past their labels
+        forge::panel(ui, forge::inset(area, -2.0));
+    } else {
+        style::fill(ui, area, style::shade(0.88));
+    }
 }
 
 /// "MENU", the screen's name after it, `info` on the right; true when "MENU" was clicked to go back
@@ -381,10 +395,16 @@ pub(super) fn tabs(
     for (i, label) in labels.iter().enumerate() {
         let w = style::measure_bold(ui, label);
         let rect = Rect::new(tx, top, w, line + 6.0);
-        let resp = ui.interact(WidgetId(TAB_BASE_ID + i as u32), rect);
+        let ground = Rect::new(tx, top, w, line + 5.0);
+        let touch = if forge::chosen(ui) {
+            forge::tab_plate(ground)
+        } else {
+            rect
+        };
+        let resp = ui.interact(WidgetId(TAB_BASE_ID + i as u32), touch);
+        style::tab_ground(ui, ground, i == active);
         if i == active {
             style::text_bold(ui, tx, baseline, label, style::TEXT);
-            style::underline_accent(ui, Rect::new(tx, top, w, line + 5.0));
         } else {
             let color = if resp.hovered() {
                 style::TEXT

@@ -3,6 +3,7 @@
 mod announce;
 mod camera;
 mod corner;
+pub(crate) mod forge;
 #[cfg(test)]
 mod layout_tests;
 mod party;
@@ -17,6 +18,7 @@ use crate::game::chat_window::LEAST_H;
 use crate::game::hotkey_bar::{DOCK_W, HotkeyDock};
 pub use announce::AnnouncePlace;
 pub use camera::{AutoFightPill, CameraReadout};
+pub use forge::papered;
 use nostalre_game::data_table::DataTable;
 pub use nostalre_game::display::HudLayout;
 use nostalre_ui::frame::UiFrame;
@@ -198,6 +200,11 @@ impl Hud {
         self.touch.zones()
     }
 
+    /// The controller's wheel is on the screen: open, or fading away
+    pub fn wheel_shows(&self) -> bool {
+        self.wheel.shows()
+    }
+
     /// The controller's wheel (`HudInput::wheel`), over every window: open, following the stick, or still
     /// closing
     pub fn build_wheel(&mut self, ui: &mut UiFrame) {
@@ -233,8 +240,9 @@ impl Hud {
         let crowded = self.crowded(ui);
         let room = crowded.filter(|_| self.shows_touch(ui.ctx.pad_labels));
         let dock_h = if room.is_some() { 0.0 } else { dock_h };
+        let from = ui.draw_calls.len();
         let (menu_tapped, wallet) = corner::wallet(ui, ctx);
-        let around = player::Around { wallet, room };
+        let around = player::Around { wallet, from, room };
         let (hotkeys, up) = player::build(ui, ctx, &self.input, dock_h, around, &mut self.hp_trail);
         // a chat that reaches under the bottom centre stands over all of it
         let centre_h = if chat_fits_beside(ui.ctx.screen_width) {

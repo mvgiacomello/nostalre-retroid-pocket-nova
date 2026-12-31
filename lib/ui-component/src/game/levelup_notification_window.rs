@@ -1,4 +1,5 @@
 use crate::Window;
+use crate::hud::forge;
 use nostalre_game::character::Character;
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::{UiFrame, WidgetId};
@@ -16,6 +17,8 @@ const BOTTOM_MARGIN: f32 = 8.0;
 const DEFAULT_SIZE: (f32, f32) = (52.0, 20.0);
 /// Between the two where the frameless HUD puts them
 const GAP: f32 = 8.0;
+/// In the Dwarven Forge look, whose own buttons these are
+const FORGE_SIZE: (f32, f32) = (50.0, 46.0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelUpClick {
@@ -73,7 +76,11 @@ impl LevelUpNotificationWindow {
         character: &Character,
         at: Option<(f32, f32)>,
     ) -> LevelUpClick {
-        let (icon_w, icon_h) = self.icon_size;
+        let (icon_w, icon_h) = if forge::chosen(ui) {
+            FORGE_SIZE
+        } else {
+            self.icon_size
+        };
         let show_job = self.show_job && character.skill_point > 0;
         let show_base =
             self.show_base && (character.status_point > 0 || character.traits.points > 0);
@@ -94,7 +101,7 @@ impl LevelUpNotificationWindow {
 
         if show_job {
             let rect = Rect::new(job_x, y, icon_w, icon_h);
-            if self.icon(ui, JOB_BTN_ID, rect) {
+            if self.icon(ui, JOB_BTN_ID, rect, "Skills") {
                 self.show_job = false;
                 result = LevelUpClick::Job;
             }
@@ -102,7 +109,7 @@ impl LevelUpNotificationWindow {
 
         if show_base {
             let rect = Rect::new(base_x, y, icon_w, icon_h);
-            if self.icon(ui, BASE_BTN_ID, rect) {
+            if self.icon(ui, BASE_BTN_ID, rect, "Status") {
                 self.show_base = false;
                 result = LevelUpClick::Base;
             }
@@ -113,13 +120,17 @@ impl LevelUpNotificationWindow {
 
     /// Drawn in a popup layer so the icon stays clickable over any window it
     /// overlaps, and swallows the click instead of sharing it with that window.
-    fn icon(&self, ui: &mut UiFrame, id: WidgetId, rect: Rect) -> bool {
+    fn icon(&self, ui: &mut UiFrame, id: WidgetId, rect: Rect, page: &str) -> bool {
         ui.begin_floating_layer(rect);
         let resp = ui.interact(id, rect);
         if resp.hovered() {
             ui.any_interactive_hovered = true;
         }
-        self.draw_icon(ui, rect, resp.hovered());
+        if forge::chosen(ui) {
+            forge::up_button(ui, rect, page, resp.hovered());
+        } else {
+            self.draw_icon(ui, rect, resp.hovered());
+        }
         ui.end_popup_layer();
         resp.clicked()
     }
@@ -210,5 +221,37 @@ mod tests {
         ui.enter_window(CHAT_ID, chat_rect);
         ui.enter_window(MINIMAP_ID, minimap_rect);
         assert_eq!(win.build(&mut ui, &c, None), LevelUpClick::Job);
+    }
+
+    /// kRO's blue pictures are for its own HUD and the plain look
+    #[test]
+    fn the_forge_look_has_its_own_buttons_named_by_their_page() {
+        use nostalre_ui::layout_check::{Shot, atlas_at, forge_at};
+        use nostalre_ui::test_support::frame_at;
+        for forge in [true, false] {
+            let mut ctx = UiContext::new(800.0, 600.0);
+            (ctx.frameless, ctx.theme) = (true, forge.then(|| forge_at(1.0)));
+            let mut state = StateCache::new();
+            let mut win = LevelUpNotificationWindow::new();
+            win.notify_base_level_up();
+            win.notify_job_level_up();
+            let mut c = Character::new();
+            (c.status_point, c.skill_point) = (3, 1);
+            let mut ui = frame_at(&mut ctx, &mut state, atlas_at(1.0));
+            win.build(&mut ui, &c, Some((200.0, 400.0)));
+            let kro = ui.draw_calls.iter().any(
+                |d| matches!(&d.texture, TextureRef::Named(n) if [LV_UP_OFF, LV_UP_ON].contains(&&**n)),
+            );
+            assert_eq!(kro, !forge);
+            let shot = Shot::take(ui, atlas_at(1.0));
+            let pages = [(JOB_BTN_ID, "Skills"), (BASE_BTN_ID, "Status")];
+            for (id, page) in pages.into_iter().filter(|_| forge) {
+                let button = shot.widget(id).expect("drawn");
+                let name = shot.texts.iter().find(|t| t.text == page).expect(page);
+                let r = name.rect;
+                assert!(r.x >= button.x && r.x + r.w <= button.x + button.w, "{r:?}");
+                assert!(r.y >= button.y && r.y + r.h <= button.y + button.h, "{r:?}");
+            }
+        }
     }
 }
