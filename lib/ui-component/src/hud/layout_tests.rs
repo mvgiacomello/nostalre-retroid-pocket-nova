@@ -164,7 +164,9 @@ fn the_up_buttons_cover_nothing() {
                 let up = shot.widget(WidgetId(id)).expect("drawn");
                 let player = Rect::new(screen.0 / 2.0 - 32.0, 0.0, 64.0, screen.1);
                 assert!(!meet(up, player), "{screen:?} pad {pad}: on the player");
-                for t in &shot.texts {
+                // the Forge's say which page they lead to
+                let others = shot.texts.iter();
+                for t in others.filter(|t| !["Skills", "Status"].contains(&t.text.as_str())) {
                     assert!(!meet(up, t.rect), "{screen:?} pad {pad}: on {t:?}");
                 }
                 for c in controls(&shot) {

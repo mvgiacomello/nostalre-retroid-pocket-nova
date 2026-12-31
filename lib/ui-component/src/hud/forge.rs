@@ -183,6 +183,27 @@ pub(crate) fn slot(ui: &mut UiFrame, r: Rect, lit: f32) {
     }
 }
 
+/// The embers' breath now, from -1 to 1
+fn breath(ui: &UiFrame) -> f32 {
+    let turn = (ui.ctx.now_ms % BREATH_MS) as f32 / BREATH_MS as f32;
+    (turn * std::f32::consts::TAU).cos()
+}
+
+/// Points to spend on `page`: an arrow up over its name, the embers breathing round them
+pub(crate) fn up_button(ui: &mut UiFrame, r: Rect, page: &str, hovered: bool) {
+    let lit = if hovered {
+        1.0
+    } else {
+        0.55 + 0.35 * breath(ui)
+    };
+    slot(ui, r, lit);
+    let centre = r.x + r.w / 2.0;
+    style::arrow(ui, centre, r.y + 16.0, 18.0, true, AMBER);
+    let w = ui.atlas.measure_text(page);
+    let x = (centre - w / 2.0).floor();
+    style::outlined(ui, x, r.y + r.h - 11.0, page, TEXT);
+}
+
 /// A key's or a controller's button, `w` wide, on the text line at `top`
 pub(crate) fn cap(ui: &mut UiFrame, x: f32, top: f32, w: f32, alpha: f32) {
     let h = size(ui, Piece::Cap).1;
@@ -340,13 +361,8 @@ pub(crate) fn window(ui: &mut UiFrame, id: WidgetId, back: WidgetId, r: Rect, cr
     );
     piece(ui, Piece::Plate, ground, WHITE);
     piece(ui, Piece::FrameCold, r, WHITE);
-    let turn = (ui.ctx.now_ms % BREATH_MS) as f32 / BREATH_MS as f32 * std::f32::consts::TAU;
-    piece(
-        ui,
-        Piece::Frame,
-        r,
-        [1.0, 1.0, 1.0, 0.82 + 0.18 * turn.cos()],
-    );
+    let breath = breath(ui);
+    piece(ui, Piece::Frame, r, [1.0, 1.0, 1.0, 0.82 + 0.18 * breath]);
     if crest {
         let w = size(ui, Piece::Crest).0;
         let y = r.y - crest_height(ui);
