@@ -600,11 +600,23 @@ fn the_game_master_page_fits() {
         s.menu.open();
         s.menu.set_screen(Screen::GameMaster);
         assert!(s.menu.wants_game_maps());
-        s.menu
-            .set_game_maps(nostalre_game::game_master::maps(Era::Renewal).collect());
+        s.menu.set_game_maps(
+            nostalre_game::game_master::maps(Era::Renewal).collect(),
+            None,
+        );
         assert!(!s.menu.wants_game_maps());
+        s.check("gm-kinds");
+        s.frame(|ui| ui.key_down = true);
+        enter(s);
+        s.check("gm-sorts");
+        s.frame(|ui| ui.key_down = true);
+        enter(s);
         s.check("gm-items");
-        search(s, "two-handed");
+        for _ in 0..2 {
+            s.frame(|ui| ui.key_delete = true);
+            s.check("gm-items-wider");
+        }
+        search(s, "dagger");
         s.check("gm-items-search");
         enter(s);
         enter(s);

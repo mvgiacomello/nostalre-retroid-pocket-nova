@@ -2,8 +2,9 @@
 //! levels. Each is a server command (`nostalre_game::game_master`), sent past the chat window; what came of it shows in
 //! the rows, which read the character. A warp and a spawn close the menu, so their effect shows.
 //!
-//! The long lists have kinds (left and right) and a search (X). Escape steps back: out of the search, a question, a
-//! worn item's slots.
+//! The long lists have kinds (left and right) and a search (X). The items' are opened from a list of them and of their
+//! sorts, and hold what the character can use until Y widens them. Escape steps back: out of the search, a question,
+//! a worn item's slots, a kind.
 use super::frame::{self, COLUMN_GAP, Hint, Key, Keys, ROW_H, ROW_TEXT, TABS_H, Textures};
 use super::item_detail::{ItemDetail, display_name, item_row};
 use super::party::field;
@@ -11,15 +12,19 @@ use super::{ACTION_BASE_ID, ROW_BASE_ID};
 use crate::BuildCtx;
 use crate::helper::format::format_thousands;
 use crate::hud::style;
-use nostalre_game::character::Character;
+use nostalre_game::character::{Character, job_class_name};
 use nostalre_game::data_table::DataTable;
 use nostalre_game::era::Era;
 use nostalre_game::event::GameEvent;
-use nostalre_game::game_master::{self as gm, Catalog, CatalogItem, ItemKind, Rank};
+use nostalre_game::game_master::{
+    self as gm, Catalog, CatalogItem, Fit, ItemKind, Rank, SHELVES, Wearer, Who,
+};
 use nostalre_game::item::{Item, ItemType};
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
 use nostalre_ui::text_input::TextInput;
+use std::collections::HashSet;
+use std::ops::Range;
 
 const LIST_SHARE: f32 = 0.52;
 const SEARCH_MAX: usize = 23;
@@ -54,18 +59,18 @@ const TABS: [(Tab, &str); 6] = [
     (Tab::Levels, "Levels"),
 ];
 
-const ITEM_KINDS: [(&str, ItemKind); 11] = [
-    ("Usable", ItemKind::Usable),
+/// The kinds of items as the page lists them; their sorts are `gm::SHELVES`'
+const ITEM_KINDS: [(&str, ItemKind); 10] = [
     ("Weapons", ItemKind::Weapon),
-    ("Armour", ItemKind::Armor),
-    ("Headgear", ItemKind::Headgear),
-    ("Accessories", ItemKind::Accessory),
+    ("Gear", ItemKind::Gear),
     ("Cards", ItemKind::Card),
+    ("Consumables", ItemKind::Usable),
+    ("Boxes and packages", ItemKind::Box),
     ("Ammunition", ItemKind::Ammunition),
-    ("Shadow gear", ItemKind::Shadow),
     ("Costumes", ItemKind::Costume),
+    ("Shadow gear", ItemKind::Shadow),
     ("Pets", ItemKind::Pet),
-    ("Etc", ItemKind::Etc),
+    ("Materials and others", ItemKind::Etc),
 ];
 /// After `stat_enchant`'s stats, what else an enchant can do
 const ENCHANT_KINDS: [&str; 7] = ["STR", "AGI", "VIT", "INT", "DEX", "LUK", "Other"];
@@ -113,14 +118,71 @@ struct Entry {
     /// What the search looks in, lowercase
     find: String,
     item_type: ItemType,
+    /// Whom an item is for, and whether that is this character
+    who: Option<Who>,
+    fit: Fit,
+    /// The game files have a picture of it
+    pictured: bool,
+}
+
+/// How much of a list is shown
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// What the character can use now
+    Now,
+    /// What its class can use at any level
+    Class,
+    /// Also what is another class's, and what has no picture
+    All,
+}
+
+impl Reach {
+    fn next(self) -> Self {
+        match self {
+            Self::Now => Self::Class,
+            Self::Class => Self::All,
+            Self::All => Self::Now,
+        }
+    }
+
+    fn has(self, e: &Entry) -> bool {
+        match self {
+            Self::Now => e.pictured && e.fit == Fit::Now,
+            Self::Class => e.pictured && e.fit <= Fit::Level,
+            Self::All => true,
+        }
+    }
+
+    /// The key that goes on to the next one
+    fn hint(self) -> Hint {
+        let label = match self {
+            Self::Now => "any level",
+            Self::Class => "show all",
+            Self::All => "only mine",
+        };
+        Hint::tap("Del", label, Key::Remove)
+    }
+}
+
+/// A part of a long list: the entries' kinds it holds
+struct Kind {
+    label: &'static str,
+    holds: Range<usize>,
 }
 
 /// A long list: its kind and search, and what they leave of it
 struct Browser {
     entries: Vec<Entry>,
-    kinds: Vec<&'static str>,
-    /// 0 is all, else a kind after it
+    /// The first is all
+    kinds: Vec<Kind>,
     kind: usize,
+    /// The kinds left and right go through
+    turns: Vec<usize>,
+    reach: Reach,
+    /// How many entries of each entry's kind the reach has
+    counts: Vec<usize>,
+    /// How many the search finds beyond the reach
+    beyond: usize,
     query: String,
     typing: Option<TextInput>,
     shown: Vec<usize>,
@@ -129,29 +191,85 @@ struct Browser {
 }
 
 impl Browser {
-    fn new(entries: Vec<Entry>, kinds: impl IntoIterator<Item = &'static str>) -> Self {
+    /// A list with a kind for each of the labels
+    fn new(entries: Vec<Entry>, labels: impl IntoIterator<Item = &'static str>) -> Self {
+        let labels = labels.into_iter().enumerate();
+        let kinds = labels.map(|(i, label)| Kind {
+            label,
+            holds: i..i + 1,
+        });
+        Self::of_kinds(entries, kinds.collect(), Reach::All)
+    }
+
+    fn of_kinds(entries: Vec<Entry>, mut kinds: Vec<Kind>, reach: Reach) -> Self {
+        let len = kinds.iter().map(|k| k.holds.end).max().unwrap_or(0);
+        kinds.insert(
+            0,
+            Kind {
+                label: "All",
+                holds: 0..len,
+            },
+        );
         let mut list = Self {
             entries,
-            kinds: kinds.into_iter().collect(),
+            turns: (0..kinds.len()).collect(),
+            kinds,
             kind: 0,
+            reach,
+            counts: vec![0; len],
+            beyond: 0,
             query: String::new(),
             typing: None,
             shown: Vec::new(),
             picked: 0,
             offset: 0,
         };
-        list.sift();
+        list.recount();
         list
+    }
+
+    /// After a change of the reach, or of what is in it: the picked entry stays picked if it is still there
+    fn recount(&mut self) {
+        self.counts.fill(0);
+        for e in self.entries.iter().filter(|e| self.reach.has(e)) {
+            self.counts[e.kind] += 1;
+        }
+        let picked = self.shown.get(self.picked).copied();
+        self.sift();
+        let place = picked.and_then(|p| self.shown.binary_search(&p).ok());
+        self.picked = place.unwrap_or(0);
+        self.offset = self.picked;
+    }
+
+    fn count(&self, kind: usize) -> usize {
+        self.counts[self.kinds[kind].holds.clone()].iter().sum()
+    }
+
+    /// A kind opened, `turns` its neighbours; the search is over
+    fn open(&mut self, kind: usize, turns: Vec<usize>) {
+        (self.kind, self.turns) = (kind, turns);
+        self.query.clear();
+        self.sift();
+    }
+
+    fn search(&mut self) {
+        let mut input = TextInput::new(SEARCH_MAX, false);
+        input.text.clone_from(&self.query);
+        // typing starts the search anew, a cursor key keeps it
+        input.select_all();
+        self.typing = Some(input);
     }
 
     fn sift(&mut self) {
         let query = self.query.to_lowercase();
         let words: Vec<&str> = query.split_whitespace().collect();
-        let fits = |e: &Entry| {
-            (self.kind == 0 || e.kind + 1 == self.kind) && words.iter().all(|w| e.find.contains(w))
-        };
+        let holds = &self.kinds[self.kind].holds;
         let entries = self.entries.iter().enumerate();
-        self.shown = entries.filter(|(_, e)| fits(e)).map(|(i, _)| i).collect();
+        let found = entries
+            .filter(|(_, e)| holds.contains(&e.kind) && words.iter().all(|w| e.find.contains(w)));
+        let (shown, beyond): (Vec<_>, Vec<_>) = found.partition(|(_, e)| self.reach.has(e));
+        self.shown = shown.into_iter().map(|(i, _)| i).collect();
+        self.beyond = beyond.len();
         (self.picked, self.offset) = (0, 0);
     }
 
@@ -160,9 +278,16 @@ impl Browser {
     }
 
     fn turn_kind(&mut self, forward: bool) {
-        let count = self.kinds.len() + 1;
-        self.kind = (self.kind + if forward { 1 } else { count - 1 }) % count;
-        self.sift();
+        let len = self.turns.len();
+        let at = self.turns.iter().position(|k| *k == self.kind).unwrap_or(0);
+        // past those with nothing to show
+        let next = (1..len)
+            .map(|by| self.turns[(at + if forward { by } else { len - by }) % len])
+            .find(|&kind| self.count(kind) > 0);
+        if let Some(kind) = next {
+            self.kind = kind;
+            self.sift();
+        }
     }
 
     /// The kind and the search over the list, and their keys; the area under them, and the keys left for the list
@@ -212,7 +337,7 @@ impl Browser {
                 turned = Some(i == 1);
             }
         }
-        let kind = self.kind.checked_sub(1).map_or("All", |k| self.kinds[k]);
+        let kind = self.kinds[self.kind].label;
         let kind = style::fit(ui, kind, kind_w - 2.0 * ARROW_W);
         style::text_centered(ui, row.x + kind_w / 2.0, baseline, &kind, style::TEXT);
 
@@ -227,14 +352,26 @@ impl Browser {
             self.turn_kind(forward);
         }
         if (left.to_bar || tapped) && self.typing.is_none() {
-            let mut input = TextInput::new(SEARCH_MAX, false);
-            input.text.clone_from(&self.query);
-            // typing starts the search anew, a cursor key keeps it
-            input.select_all();
-            self.typing = Some(input);
+            self.search();
         }
         let below = Rect::new(area.x, area.y + ROW_H + 8.0, area.w, area.h - ROW_H - 8.0);
         (below, left)
+    }
+
+    /// What an empty list says: how many it leaves out, and how to see them
+    fn nothing(&self) -> String {
+        if self.beyond == 0 {
+            return NOTHING_FOUND.to_string();
+        }
+        let first = match self.typing {
+            Some(_) => "finish the search, then choose",
+            None => "choose",
+        };
+        format!(
+            "Nothing shown, but {} left out: {first} \"{}\" below.",
+            format_thousands(self.beyond as i64),
+            self.reach.hint().label
+        )
     }
 
     /// The rows, `draw` for each; true when the picked one is chosen, by Enter or a tap on it
@@ -246,8 +383,13 @@ impl Browser {
         mut draw: impl FnMut(&mut UiFrame, WidgetId, Rect, bool, &Entry) -> bool,
     ) -> bool {
         if self.shown.is_empty() {
-            let baseline = style::baseline(ui, area.y);
-            style::text(ui, area.x + ROW_TEXT, baseline, NOTHING_FOUND, style::DIM);
+            let text = self.nothing();
+            let mut y = area.y;
+            for line in style::wrap(ui, &text, area.w - 2.0 * ROW_TEXT) {
+                let baseline = style::baseline(ui, y);
+                style::text(ui, area.x + ROW_TEXT, baseline, &line, style::DIM);
+                y += style::line(ui);
+            }
             return false;
         }
         let entries = &self.entries;
@@ -381,12 +523,33 @@ struct Enchanting {
     unworn: u8,
 }
 
+/// The Items tab's lists of kinds and sorts, before the items themselves
+#[derive(Default)]
+struct Aisles {
+    /// The kind (in `ITEM_KINDS`) whose sorts are listed
+    open: Option<usize>,
+    /// The items are on screen
+    listing: bool,
+    /// The cursor among the kinds, and among a kind's sorts: places among all of them, the empty ones too
+    kind: usize,
+    kind_offset: usize,
+    sort: usize,
+    sort_offset: usize,
+    /// The row the cursor was last on
+    row: usize,
+}
+
 #[derive(Default)]
 pub(super) struct GameMaster {
     tab: Tab,
     /// The era its lists are of
     catalog: Option<(Era, Catalog)>,
     items: Option<Browser>,
+    aisles: Aisles,
+    /// Whom the items are measured against: job, level and sex
+    me: Option<(u16, u16, u8)>,
+    /// The items the game files have a picture of, once the client has told; none when they cannot tell
+    pictures: Option<HashSet<u32>>,
     enchants: Option<Browser>,
     warps: Option<Browser>,
     monsters: Option<Browser>,
@@ -432,6 +595,9 @@ fn item_entry(data: &DataTable, item: &CatalogItem, kind: usize) -> Entry {
         note: String::new(),
         kind,
         item_type: item.kind.item_type(),
+        who: Some(item.who),
+        fit: Fit::Now,
+        pictured: true,
     }
 }
 
@@ -441,14 +607,64 @@ fn by_name(entry: &Entry) -> (bool, &str) {
     (!letter, &entry.find)
 }
 
-fn item_list(data: &DataTable, catalog: &Catalog) -> Browser {
-    let kind = |k: ItemKind| ITEM_KINDS.iter().position(|(_, kind)| *kind == k);
+/// The level an item asks for, as a row notes it
+fn level_note(who: &Who) -> String {
+    match (who.least_level, who.most_level) {
+        (0 | 1, 0) => String::new(),
+        (least, 0) => format!("Lv {least}"),
+        (least, most) => format!("Lv {least} to {most}"),
+    }
+}
+
+fn item_list(
+    data: &DataTable,
+    catalog: &Catalog,
+    pictures: Option<&HashSet<u32>>,
+    reach: Reach,
+) -> Browser {
     let items = catalog.items.iter();
     let mut entries: Vec<Entry> = items
-        .filter_map(|i| Some(item_entry(data, i, kind(i.kind)?)))
+        .filter_map(|i| {
+            Some(Entry {
+                note: level_note(&i.who),
+                pictured: pictures.is_none_or(|p| p.contains(&i.id)),
+                ..item_entry(data, i, i.shelf?)
+            })
+        })
         .collect();
     entries.sort_by(|a, b| by_name(a).cmp(&by_name(b)));
-    Browser::new(entries, ITEM_KINDS.map(|(label, _)| label))
+    let mut kinds = Vec::new();
+    for (label, kind) in ITEM_KINDS {
+        let holds = shelves_of(kind);
+        kinds.push(Kind {
+            label,
+            holds: holds.clone(),
+        });
+        for i in holds {
+            kinds.push(Kind {
+                label: SHELVES[i].label,
+                holds: i..i + 1,
+            });
+        }
+    }
+    Browser::of_kinds(entries, kinds, reach)
+}
+
+fn shelves_of(kind: ItemKind) -> Range<usize> {
+    let first = SHELVES.iter().position(|s| s.kind == kind).unwrap_or(0);
+    first..first + SHELVES.iter().filter(|s| s.kind == kind).count()
+}
+
+/// Where in the item list's kinds one of `ITEM_KINDS` is, and its sorts after it: none for a kind of one sort
+fn aisle(at: usize) -> (usize, Range<usize>) {
+    let before = ITEM_KINDS[..at].iter();
+    let first = 1 + before
+        .map(|(_, kind)| 1 + shelves_of(*kind).len())
+        .sum::<usize>();
+    match shelves_of(ITEM_KINDS[at].1).len() {
+        1 => (first, first..first),
+        len => (first, first + 1..first + 1 + len),
+    }
 }
 
 /// The stats' enchants first, by amount; of several alike the first one the server has
@@ -533,6 +749,9 @@ fn map_list(data: &DataTable, maps: &[&'static str]) -> Browser {
             name,
             kind: map_kind(map),
             item_type: ItemType::Etc,
+            who: None,
+            fit: Fit::Now,
+            pictured: true,
         }
     });
     Browser::new(entries.collect(), MAP_KINDS)
@@ -552,6 +771,9 @@ fn monster_list(catalog: &Catalog) -> Browser {
             kind,
             find: format!("{} {}", m.name, m.id).to_lowercase(),
             item_type: ItemType::Etc,
+            who: None,
+            fit: Fit::Now,
+            pictured: true,
         }
     });
     let mut entries: Vec<Entry> = entries.collect();
@@ -568,6 +790,17 @@ impl GameMaster {
     pub fn set_maps(&mut self, maps: Vec<&'static str>) {
         self.maps = Some(maps);
         self.warps = None;
+    }
+
+    /// Told with the maps
+    pub fn set_pictures(&mut self, pictures: Option<HashSet<u32>>) {
+        self.pictures = pictures;
+        if let Some(list) = &mut self.items {
+            for e in &mut list.entries {
+                e.pictured = self.pictures.as_ref().is_none_or(|p| p.contains(&e.id));
+            }
+            list.recount();
+        }
     }
 
     pub fn is_typing(&self) -> bool {
@@ -589,6 +822,9 @@ impl GameMaster {
             .is_some_and(|b| b.typing.take().is_some())
         {
             return true;
+        }
+        if self.tab == Tab::Items {
+            return std::mem::take(&mut self.aisles.listing) || self.aisles.open.take().is_some();
         }
         match &mut self.enchanting {
             Some(e) if self.tab == Tab::Enchant => {
@@ -619,6 +855,7 @@ impl GameMaster {
     /// The long list on screen
     fn browser(&self) -> Option<&Browser> {
         match self.tab {
+            Tab::Items if !self.aisles.listing => None,
             Tab::Items => self.items.as_ref(),
             Tab::Enchant if self.enchanting.as_ref()?.choosing => self.enchants.as_ref(),
             Tab::Warp => self.warps.as_ref(),
@@ -629,6 +866,7 @@ impl GameMaster {
 
     fn browser_mut(&mut self) -> Option<&mut Browser> {
         match self.tab {
+            Tab::Items if !self.aisles.listing => None,
             Tab::Items => self.items.as_mut(),
             Tab::Enchant if self.enchanting.as_ref()?.choosing => self.enchants.as_mut(),
             Tab::Warp => self.warps.as_mut(),
@@ -648,8 +886,21 @@ impl GameMaster {
         };
         match self.tab {
             Tab::Items => {
-                self.items
-                    .get_or_insert_with(|| item_list(ctx.data, catalog));
+                let pictures = self.pictures.as_ref();
+                if self.items.is_none() {
+                    self.me = None;
+                }
+                let list = self
+                    .items
+                    .get_or_insert_with(|| item_list(ctx.data, catalog, pictures, Reach::Now));
+                let me = (ctx.job_class, ctx.character.base_level, ctx.sex);
+                if self.me.replace(me) != Some(me) {
+                    let me = Wearer::new(ctx.era, me.0, me.1, me.2);
+                    for e in &mut list.entries {
+                        e.fit = e.who.map_or(Fit::Now, |who| who.fit(&me));
+                    }
+                    list.recount();
+                }
             }
             Tab::Enchant => {
                 self.enchants
@@ -763,6 +1014,24 @@ impl GameMaster {
         let gear = gear.get(self.gear);
         let name = |item: &Item| display_name(ctx.data, &c.char_names, item);
         match self.tab {
+            Tab::Items if !self.aisles.listing => {
+                let reach = self.items.as_ref().map_or(Reach::Now, |l| l.reach);
+                let (level, job) = (c.base_level, job_class_name(ctx.job_class));
+                let help = match reach {
+                    Reach::Now => format!("For you now: {job}, level {level}."),
+                    Reach::Class => format!("For your class at any level: {job}."),
+                    Reach::All => "Everything, also other classes' and without a picture.".into(),
+                };
+                let hints = vec![
+                    Hint::MOVE,
+                    Hint::TABS,
+                    Hint::SEARCH,
+                    reach.hint(),
+                    enter("open"),
+                    Hint::BACK,
+                ];
+                (help, hints)
+            }
             Tab::Items => {
                 let help = self.browser().and_then(Browser::entry).map(|e| {
                     match c.inventory.count_of(e.id) {
@@ -770,7 +1039,11 @@ impl GameMaster {
                         n => format!("{}: you carry {}", e.name, format_thousands(i64::from(n))),
                     }
                 });
-                (help.unwrap_or_default(), browse("give…"))
+                let mut hints = browse("give…");
+                if let Some(list) = &self.items {
+                    hints.insert(3, list.reach.hint());
+                }
+                (help.unwrap_or_default(), hints)
             }
             Tab::Warp => (
                 "Lands on a spot of the map by chance.".into(),
@@ -951,6 +1224,14 @@ impl GameMaster {
         let (Some(list), detail) = (&mut self.items, &mut self.detail) else {
             return;
         };
+        if keys.remove && list.typing.is_none() {
+            list.reach = list.reach.next();
+            list.recount();
+        }
+        if !self.aisles.listing {
+            self.aisles.build(ui, area, keys, list);
+            return;
+        }
         if browse_items(ui, ctx, list, detail, area, keys, textures, events)
             && let Some(entry) = list.entry()
             && let Some(item) = self.catalog.as_ref().and_then(|(_, c)| c.item(entry.id))
@@ -1179,6 +1460,75 @@ impl GameMaster {
     }
 }
 
+impl Aisles {
+    /// The kinds, or the sorts of the open one, with how many items each has: those with none are left out
+    fn build(&mut self, ui: &mut UiFrame, area: Rect, keys: &Keys, items: &mut Browser) {
+        let all: Vec<usize> = match self.open {
+            Some(at) => {
+                let (first, sorts) = aisle(at);
+                std::iter::once(first).chain(sorts).collect()
+            }
+            None => std::iter::once(0)
+                .chain((0..ITEM_KINDS.len()).map(|at| aisle(at).0))
+                .collect(),
+        };
+        if keys.to_bar {
+            items.open(all[0], all);
+            items.search();
+            self.listing = true;
+            return;
+        }
+        let shown = all.iter().enumerate();
+        // the first is all of them
+        let shown: Vec<(usize, usize)> = shown
+            .filter(|(i, kind)| *i == 0 || items.count(**kind) > 0)
+            .map(|(i, kind)| (i, *kind))
+            .collect();
+        let (picked, offset) = match self.open {
+            Some(_) => (&mut self.sort, &mut self.sort_offset),
+            None => (&mut self.kind, &mut self.kind_offset),
+        };
+        let whole = match self.open {
+            Some(at) => format!("All: {}", ITEM_KINDS[at].0),
+            None => "All items".to_string(),
+        };
+        // the rows above it come and go with what is shown; the one before it, when it went itself
+        let mut row = shown.iter().rposition(|(i, _)| i <= picked).unwrap_or(0);
+        if row != self.row {
+            *offset = row;
+        }
+        let chosen = list(
+            ui,
+            area,
+            keys,
+            shown.len(),
+            &mut row,
+            offset,
+            |ui, id, rect, row, picked| {
+                let (i, kind) = shown[row];
+                let label = match i {
+                    0 => &whole,
+                    _ => items.kinds[kind].label,
+                };
+                let count = format_thousands(items.count(kind) as i64);
+                text_row(ui, id, rect, picked, label, &count)
+            },
+        );
+        let (i, kind) = shown[row];
+        (*picked, self.row) = (i, row);
+        if !chosen {
+            return;
+        }
+        if self.open.is_none() && i > 0 && !aisle(i - 1).1.is_empty() {
+            self.open = Some(i - 1);
+            (self.sort, self.sort_offset) = (0, 0);
+            return;
+        }
+        items.open(kind, all);
+        self.listing = true;
+    }
+}
+
 /// The list's column, and the picked one's beside it
 fn halves(area: Rect) -> (Rect, Rect) {
     let left = Rect::new(area.x, area.y, (area.w * LIST_SHARE).floor(), area.h);
@@ -1211,9 +1561,13 @@ fn browse_items(
             textures.want(&icon);
         }
         let carried = c.inventory.count_of(e.id);
-        let note = (carried > 0).then(|| format!("× {carried}"));
+        let note = match e.fit {
+            _ if carried > 0 => format!("× {carried}"),
+            Fit::Never => "not for you".into(),
+            _ => e.note.clone(),
+        };
         let name = display_name(ctx.data, &c.char_names, &item);
-        item_row(ui, id, rect, picked, &item, &name, note.as_deref()).clicked()
+        item_row(ui, id, rect, picked, &item, &name, Some(&note)).clicked()
     });
     if let Some(entry) = list.entry() {
         let item = item_of(entry);

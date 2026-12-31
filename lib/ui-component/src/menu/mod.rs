@@ -30,6 +30,7 @@ use nostalre_game::keybinding::{HotkeyAction, KeyBindings, KeyChord};
 use nostalre_ui::frame::{UiFrame, WidgetId, WindowOrder};
 use nostalre_ui::rect::Rect;
 pub use settings::SettingsValues;
+use std::collections::HashSet;
 
 pub const MENU_WINDOW_ID: WidgetId = WidgetId(6300);
 const MENU_BG_ID: WidgetId = WidgetId(6301);
@@ -271,13 +272,15 @@ impl Menu {
         self.is_gm = is_gm;
     }
 
-    /// The Game Master page is open and wants the maps there are ([`Menu::set_game_maps`])
+    /// The Game Master page is open and wants the maps and pictures there are ([`Menu::set_game_maps`])
     pub fn wants_game_maps(&self) -> bool {
         self.open && self.screen == Screen::GameMaster && self.game_master.wants_maps()
     }
 
-    pub fn set_game_maps(&mut self, maps: Vec<&'static str>) {
+    /// `pictures`: the items the game files have one of, or none when they cannot tell
+    pub fn set_game_maps(&mut self, maps: Vec<&'static str>, pictures: Option<HashSet<u32>>) {
         self.game_master.set_maps(maps);
+        self.game_master.set_pictures(pictures);
     }
 
     /// Whether this player's list has the command
