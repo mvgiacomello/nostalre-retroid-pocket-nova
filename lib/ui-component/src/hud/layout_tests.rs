@@ -547,6 +547,33 @@ fn the_forges_plates_cover_none_of_the_huds_text() {
     }
 }
 
+/// The last line of an announcement stood on the rim of its iron plate
+#[test]
+fn the_forges_announcement_keeps_its_lines_off_the_rim() {
+    use nostalre_ui::draw::TextureRef;
+    const RIM: f32 = 8.0;
+    let mut stage = Stage::at(SCREENS[0]);
+    stage.ctx.theme = Some(nostalre_ui::layout_check::forge_at(stage.dpi));
+    let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas_at(stage.dpi));
+    let (left, right, top) = (200.0, 480.0, 14.0);
+    let mut place = super::AnnouncePlace { left, right, top };
+    let tip = "[Tip] You can leave through the bluish warp gate, going up.";
+    place.say(&mut ui, tip, [1.0, 0.0, 0.0, 1.0], 1.0);
+    // the next plate's gap is counted in `place.top`
+    let (head, foot) = (top + RIM, place.top - 6.0 - RIM);
+    let letters = ui
+        .draw_calls
+        .iter()
+        .filter(|c| matches!(c.texture, TextureRef::FontAtlas));
+    for v in letters.flat_map(|c| c.vertices.iter()) {
+        let y = v.position[1];
+        assert!(
+            y >= head && y <= foot,
+            "{y} on a plate from {head} to {foot}"
+        );
+    }
+}
+
 forge_too!(
     the_on_screen_controls_stand_clear_of_the_hotbar_and_the_gauges,
     the_up_buttons_cover_nothing,

@@ -231,8 +231,6 @@ pub fn build_in_game_ui(
     if !windows.hud.is_modern() {
         windows.hud.build_auto_fight(ui, None);
     }
-    // the controller's wheel, over every window
-    windows.hud.build_wheel(ui);
 
     storage_moves(windows, ctx.character, &mut events);
 
@@ -292,6 +290,8 @@ pub fn build_in_game_ui(
     if windows_panel_up {
         ui.draw_calls[first_window_call..].rotate_left(window_calls);
     }
+    // the controller's wheel, over every window and the HUD
+    windows.hud.build_wheel(ui);
 
     if !windows.hud.is_modern() {
         events.extend(windows.status_icon_bar.build(ui, &mut ctx));
@@ -365,9 +365,15 @@ pub fn build_in_game_ui(
 
     events.extend(windows.map_missing_window.build(ui));
 
-    // not over a page, nor in the way of a dialog
+    // not over a page or the wheel, nor in the way of a dialog
     let info = info_up || windows.item_info_window.takes_keys();
-    let covered = full_page || other_modal || windows_panel_up || info || windows.system_menu.dead;
+    let wheel_up = windows.hud.input.wheel.is_some();
+    let covered = full_page
+        || wheel_up
+        || other_modal
+        || windows_panel_up
+        || info
+        || windows.system_menu.dead;
     let up_click = if windows.hud.is_modern() && covered {
         LevelUpClick::None
     } else {
@@ -1163,6 +1169,38 @@ mod tests {
         assert_eq!(shown(&mut game, &mut windows), 0);
         windows.menu.close();
         assert_eq!(shown(&mut game, &mut windows), 2);
+    }
+
+    /// The wheel lies over all of the HUD: its labels reach down to the skill rows, and to the "up" buttons
+    #[test]
+    fn nothing_of_the_hud_is_drawn_over_the_wheel() {
+        use nostalre_ui::draw::TextureRef;
+        use nostalre_ui_component::hud::WheelView;
+        let (mut game, mut windows, mut state) =
+            (GameState::new(), Windows::new(), StateCache::new());
+        let mut calls = |game: &mut GameState, windows: &mut Windows| {
+            let mut ctx = UiContext::new(853.0, 640.0);
+            ctx.pad_labels = true;
+            let mut ui = test_frame(&mut ctx, &mut state);
+            build_in_game_ui(game, windows, &mut ui, &|_| None, &[]);
+            let veil = ui.draw_calls.iter().position(|c| {
+                let mut at = c.vertices.iter().map(|v| v.position);
+                matches!(c.texture, TextureRef::White) && at.any(|p| p == [853.0, 640.0])
+            });
+            (ui.draw_calls.len(), veil)
+        };
+        calls(&mut game, &mut windows);
+        let (hud, none) = calls(&mut game, &mut windows);
+        assert_eq!(none, None);
+        game.character.skill_point = 1;
+        windows.levelup_notification.notify_job_level_up();
+        windows.hud.input.wheel = Some(WheelView {
+            entries: Default::default(),
+            picked: None,
+            stick: (0.0, 0.0),
+            release: "Select",
+        });
+        assert_eq!(calls(&mut game, &mut windows).1, Some(hud));
     }
 
     /// The world map is a page over the whole screen: nothing of the HUD, nor the chat, is drawn on it

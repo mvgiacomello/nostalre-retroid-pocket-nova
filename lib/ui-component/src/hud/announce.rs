@@ -6,6 +6,8 @@ use nostalre_ui::rect::Rect;
 
 const PAD_X: f32 = 12.0;
 const PAD_Y: f32 = 6.0;
+/// The more of it on an iron plate of several lines, which has a rim
+const RIM: f32 = 4.0;
 const GAP: f32 = 6.0;
 const RADIUS: f32 = 8.0;
 const PLATE: f32 = 0.85;
@@ -47,11 +49,13 @@ impl AnnouncePlace {
             .map(|l| style::measure(ui, l))
             .fold(0.0, f32::max);
         let line = style::line(ui);
-        let h = line * lines.len() as f32 + 2.0 * PAD_Y;
+        let rim = forge::chosen(ui) && lines.len() > 1;
+        let pad = if rim { PAD_Y + RIM } else { PAD_Y };
+        let h = line * lines.len() as f32 + 2.0 * pad;
         let (x, y) = self.plate(ui, (widest + 2.0 * PAD_X).ceil(), h, alpha);
         let color = style::faded(color, color[3] * alpha);
         for (i, words) in lines.iter().enumerate() {
-            let baseline = style::baseline(ui, y + PAD_Y + i as f32 * line);
+            let baseline = style::baseline(ui, y + pad + i as f32 * line);
             style::text_fading(ui, x + PAD_X, baseline, words, color, false);
         }
     }
