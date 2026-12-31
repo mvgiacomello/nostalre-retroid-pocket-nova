@@ -362,11 +362,43 @@ fn a_kind_shows_what_the_character_can_use_until_it_is_widened() {
 fn a_search_says_when_it_finds_only_what_is_not_shown() {
     let mut p = Player::of(ASSASSIN, 17);
     p.search("thanos katar");
-    assert!(p.names().is_empty() && p.list().beyond > 0);
+    assert!(p.names().is_empty());
+    let left_out = "Nothing shown, but 1 left out: choose \"any level\" below.";
+    assert_eq!(p.list().nothing(), left_out);
+    p.menu.game_master.items.as_mut().unwrap().search();
+    let typing = p.list().nothing();
+    assert!(typing.contains("finish the search, then choose"));
+    p.enter();
     p.widen();
     p.widen();
     assert!(p.names().contains(&"Thanos Katar"));
     assert_eq!(p.list().beyond, 0);
+}
+
+#[test]
+fn the_cursor_stays_on_its_sort_when_others_come_and_go() {
+    let mut p = Player::of(ASSASSIN, 50);
+    p.choose("Weapons");
+    let katars = p.aisles().iter().position(|l| *l == "Katars").unwrap();
+    for _ in 0..=katars {
+        p.down();
+    }
+    p.widen();
+    p.widen();
+    assert!(
+        p.aisles()[..=katars].contains(&"Spears"),
+        "rows came in above"
+    );
+    p.enter();
+    let list = p.list();
+    assert_eq!(list.kinds[list.kind].label, "Katars");
+    // back to fewer from inside the list
+    p.widen();
+    p.escape();
+    p.frame(|_| {});
+    p.enter();
+    let list = p.list();
+    assert_eq!(list.kinds[list.kind].label, "Katars");
 }
 
 #[test]

@@ -358,6 +358,22 @@ impl Browser {
         (below, left)
     }
 
+    /// What an empty list says: how many it leaves out, and how to see them
+    fn nothing(&self) -> String {
+        if self.beyond == 0 {
+            return NOTHING_FOUND.to_string();
+        }
+        let first = match self.typing {
+            Some(_) => "finish the search, then choose",
+            None => "choose",
+        };
+        format!(
+            "Nothing shown, but {} left out: {first} \"{}\" below.",
+            format_thousands(self.beyond as i64),
+            self.reach.hint().label
+        )
+    }
+
     /// The rows, `draw` for each; true when the picked one is chosen, by Enter or a tap on it
     fn rows(
         &mut self,
@@ -367,14 +383,7 @@ impl Browser {
         mut draw: impl FnMut(&mut UiFrame, WidgetId, Rect, bool, &Entry) -> bool,
     ) -> bool {
         if self.shown.is_empty() {
-            let text = match self.beyond {
-                0 => NOTHING_FOUND.to_string(),
-                1 => "Nothing here for you now, but 1 that is not shown.".into(),
-                n => format!(
-                    "Nothing here for you now, but {} that are not shown.",
-                    format_thousands(n as i64)
-                ),
-            };
+            let text = self.nothing();
             let mut y = area.y;
             for line in style::wrap(ui, &text, area.w - 2.0 * ROW_TEXT) {
                 let baseline = style::baseline(ui, y);
@@ -521,11 +530,13 @@ struct Aisles {
     open: Option<usize>,
     /// The items are on screen
     listing: bool,
-    /// The cursor among the kinds, and among a kind's sorts
+    /// The cursor among the kinds, and among a kind's sorts: places among all of them, the empty ones too
     kind: usize,
     kind_offset: usize,
     sort: usize,
     sort_offset: usize,
+    /// The row the cursor was last on
+    row: usize,
 }
 
 #[derive(Default)]
@@ -1481,12 +1492,17 @@ impl Aisles {
             Some(at) => format!("All: {}", ITEM_KINDS[at].0),
             None => "All items".to_string(),
         };
+        // the rows above it come and go with what is shown; the one before it, when it went itself
+        let mut row = shown.iter().rposition(|(i, _)| i <= picked).unwrap_or(0);
+        if row != self.row {
+            *offset = row;
+        }
         let chosen = list(
             ui,
             area,
             keys,
             shown.len(),
-            picked,
+            &mut row,
             offset,
             |ui, id, rect, row, picked| {
                 let (i, kind) = shown[row];
@@ -1498,10 +1514,11 @@ impl Aisles {
                 text_row(ui, id, rect, picked, label, &count)
             },
         );
+        let (i, kind) = shown[row];
+        (*picked, self.row) = (i, row);
         if !chosen {
             return;
         }
-        let (i, kind) = shown[*picked];
         if self.open.is_none() && i > 0 && !aisle(i - 1).1.is_empty() {
             self.open = Some(i - 1);
             (self.sort, self.sort_offset) = (0, 0);

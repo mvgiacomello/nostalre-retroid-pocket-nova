@@ -2065,10 +2065,8 @@ item	b	2630	armor-accessory	-	1fffffff/7f/94/0/-	Brisingamen
 item	b	2631	armor-accessory	-	-	Celebration Ring
 item	r	2632	armor-accessory	-	1ffff7fe/7f/65/0/-	Korean Trinket
 item	r	2633	armor-accessory	-	1ffff7fe/7f/80/0/-	Jade Ring
-item	r	2634	armor-accessory	-	-	Wedding Ring
-item	c	2634	armor-accessory	-	1fffffff/7f/0/0/m	Wedding Ring
-item	r	2635	armor-accessory	-	-	Wedding Ring
-item	c	2635	armor-accessory	-	1fffffff/7f/0/0/f	Wedding Ring
+item	b	2634	armor-accessory	-	1fffffff/7f/0/0/m	Wedding Ring
+item	b	2635	armor-accessory	-	1fffffff/7f/0/0/f	Wedding Ring
 item	b	2636	armor-accessory	-	-	Gold Christmas Ring
 item	b	2637	armor-accessory	-	-	Silver Christmas Ring
 item	b	2638	armor-accessory	-	-	Sacred Incense
@@ -6577,7 +6575,7 @@ item	r	9587	box-potion	-	-	[Event]Life Potion 20 Box
 item	r	9588	box-other	-	-	[Not For Sale] Brilliant Protection Box (20)
 item	r	9589	box-other	-	-	[Not For Sale] Almighty Box (10)
 item	r	9590	box-other	-	-	[Not For Sale] Power Booster Box (10)
-item	r	9610	use-buff	-	-	[Event] Mysterious Water
+item	r	9610	use-hp	-	-	[Event] Mysterious Water
 item	r	9785	use-upgrade	-	-	Frozen Refine Box
 item	r	9862	use-boost	-	-	[Not For Sale] JOB Battle Manual
 item	r	9894	use-scroll	-	-	[Scroll] Adrenaline Lv.5 Scroll
@@ -6891,7 +6889,7 @@ item	b	12009	box-ammo	-	-	Silver Arrow Quiver
 item	b	12010	box-ammo	-	-	Wind Arrow Quiver
 item	b	12011	box-ammo	-	-	Stone Arrow Quiver
 item	b	12012	box-ammo	-	-	Crystal Arrow Quiver
-item	b	12013	box-shadow	-	-	Shadow Arrow Quiver
+item	b	12013	box-ammo	-	-	Shadow Arrow Quiver
 item	b	12014	box-ammo	-	-	Immaterial Arrow Quiver
 item	b	12015	box-ammo	-	-	Rusty Arrow Quiver
 item	b	12016	use-battle	-	-	Speed Potion
@@ -6924,61 +6922,61 @@ item	b	12042	use-statfood	-	-	Seasoned Sticky Webfoot
 item	b	12043	use-statfood	-	-	Bomber Steak
 item	b	12044	use-statfood	-	-	Herb Marinade Beef
 item	b	12045	use-statfood	-	-	Lutie Lady's Pancake
-item	b	12046	use-sp	-	-	Grape Juice Herbal Tea
-item	b	12047	use-sp	-	-	Autumn Red Tea
-item	b	12048	use-sp	-	-	Honey Herbal Tea
-item	b	12049	use-sp	-	-	Morocc Fruit Wine
-item	b	12050	use-sp	-	-	Mastela Fruit Wine
+item	b	12046	use-statfood	-	-	Grape Juice Herbal Tea
+item	b	12047	use-statfood	-	-	Autumn Red Tea
+item	b	12048	use-statfood	-	-	Honey Herbal Tea
+item	b	12049	use-statfood	-	-	Morocc Fruit Wine
+item	b	12050	use-statfood	-	-	Mastela Fruit Wine
 item	b	12051	use-statfood	-	-	Steamed Crab Nippers
 item	b	12052	use-statfood	-	-	Assorted Seafood
 item	b	12053	use-statfood	-	-	Clam Soup
 item	b	12054	use-statfood	-	-	Seasoned Jellyfish
 item	b	12055	use-statfood	-	-	Spicy Fried Bao
-item	b	12056	use-hpsp	-	-	Frog Egg Squid Ink Soup
-item	b	12057	use-hpsp	-	-	Smooth Noodle
-item	b	12058	use-hpsp	-	-	Tentacle Cheese Gratin
-item	b	12059	use-hpsp	-	-	Lutie Cold Noodle
-item	b	12060	use-hpsp	-	-	Steamed Bat Wing in Pumpkin
-item	b	12061	use-hpsp	-	-	Honey Grape Juice
-item	b	12062	use-hpsp	-	-	Chocolate Mousse Cake
-item	b	12063	use-hpsp	-	-	Fruit Mix
-item	b	12064	use-hpsp	-	-	Cream Sandwich
-item	b	12065	use-hpsp	-	-	Green Salad
-item	b	12066	use-hpsp	-	-	Fried Monkey Tails
-item	b	12067	use-hpsp	-	-	Mixed Juice
-item	b	12068	use-hpsp	-	-	Fried Sweet Potato
-item	b	12069	use-hpsp	-	-	Steamed Ancient Lips
-item	b	12070	use-hpsp	-	-	Fried Scorpion Tails
-item	b	12071	use-hpsp	-	-	Shiny Marinade Beef
-item	b	12072	use-hpsp	-	-	Whole Roast
-item	b	12073	use-hpsp	-	-	Bearfoot Special
-item	b	12074	use-hpsp	-	-	Tendon Satay
-item	b	12075	use-hpsp	-	-	Steamed Tongue
-item	b	12076	use-hpsp	-	-	Red Mushroom Wine
-item	b	12077	use-hpsp	-	-	Special Royal Jelly Herbal Tea
-item	b	12078	use-hpsp	-	-	Royal Family Tea
-item	b	12079	use-hpsp	-	-	Tristan XII
-item	b	12080	use-hpsp	-	-	Dragon Breath Cocktail
+item	b	12056	use-statfood	-	-	Frog Egg Squid Ink Soup
+item	b	12057	use-statfood	-	-	Smooth Noodle
+item	b	12058	use-statfood	-	-	Tentacle Cheese Gratin
+item	b	12059	use-statfood	-	-	Lutie Cold Noodle
+item	b	12060	use-statfood	-	-	Steamed Bat Wing in Pumpkin
+item	b	12061	use-statfood	-	-	Honey Grape Juice
+item	b	12062	use-statfood	-	-	Chocolate Mousse Cake
+item	b	12063	use-statfood	-	-	Fruit Mix
+item	b	12064	use-statfood	-	-	Cream Sandwich
+item	b	12065	use-statfood	-	-	Green Salad
+item	b	12066	use-statfood	-	-	Fried Monkey Tails
+item	b	12067	use-statfood	-	-	Mixed Juice
+item	b	12068	use-statfood	-	-	Fried Sweet Potato
+item	b	12069	use-statfood	-	-	Steamed Ancient Lips
+item	b	12070	use-statfood	-	-	Fried Scorpion Tails
+item	b	12071	use-statfood	-	-	Shiny Marinade Beef
+item	b	12072	use-statfood	-	-	Whole Roast
+item	b	12073	use-statfood	-	-	Bearfoot Special
+item	b	12074	use-statfood	-	-	Tendon Satay
+item	b	12075	use-statfood	-	-	Steamed Tongue
+item	b	12076	use-statfood	-	-	Red Mushroom Wine
+item	b	12077	use-statfood	-	-	Special Royal Jelly Herbal Tea
+item	b	12078	use-statfood	-	-	Royal Family Tea
+item	b	12079	use-statfood	-	-	Tristan XII
+item	b	12080	use-statfood	-	-	Dragon Breath Cocktail
 item	b	12081	use-statfood	-	-	Awfully Bitter Bracer
 item	b	12082	use-statfood	-	-	Sumptuous Feast
 item	b	12083	use-statfood	-	-	Giant Burito
 item	b	12084	use-statfood	-	-	Ascending Dragon Soup
 item	b	12085	use-statfood	-	-	Immortal Stew
-item	b	12086	use-hpsp	-	-	Chile Shrimp Gratin
-item	b	12087	use-hpsp	-	-	Steamed Alligator with Vegetable
-item	b	12088	use-hpsp	-	-	Incredibly Spicy Curry
-item	b	12089	use-hpsp	-	-	Special Meat Stew
-item	b	12090	use-hpsp	-	-	Steamed Desert Scorpions
-item	b	12091	use-hpsp	-	-	Peach Cake
-item	b	12092	use-hpsp	-	-	Soul Haunted Bread
-item	b	12093	use-hpsp	-	-	Special Toast
-item	b	12094	use-hpsp	-	-	Heavenly Fruit Juice
-item	b	12095	use-hpsp	-	-	Hwergelmir's Tonic
-item	b	12096	use-hpsp	-	-	Lucky Soup
-item	b	12097	use-hpsp	-	-	Assorted Shish Kebob
-item	b	12098	use-hpsp	-	-	Strawberry Flavored Rice Ball
-item	b	12099	use-hpsp	-	-	Blood Flavored Soda
-item	b	12100	use-hpsp	-	-	Cooked Nine Tail's Tails
+item	b	12086	use-statfood	-	-	Chile Shrimp Gratin
+item	b	12087	use-statfood	-	-	Steamed Alligator with Vegetable
+item	b	12088	use-statfood	-	-	Incredibly Spicy Curry
+item	b	12089	use-statfood	-	-	Special Meat Stew
+item	b	12090	use-statfood	-	-	Steamed Desert Scorpions
+item	b	12091	use-statfood	-	-	Peach Cake
+item	b	12092	use-statfood	-	-	Soul Haunted Bread
+item	b	12093	use-statfood	-	-	Special Toast
+item	b	12094	use-statfood	-	-	Heavenly Fruit Juice
+item	b	12095	use-statfood	-	-	Hwergelmir's Tonic
+item	b	12096	use-statfood	-	-	Lucky Soup
+item	b	12097	use-statfood	-	-	Assorted Shish Kebob
+item	b	12098	use-statfood	-	-	Strawberry Flavored Rice Ball
+item	b	12099	use-statfood	-	-	Blood Flavored Soda
+item	b	12100	use-statfood	-	-	Cooked Nine Tail's Tails
 item	r	12101	use-statfood	-	-	Citron
 item	c	12101	use-food	-	-	Citron
 item	r	12102	use-statfood	-	-	Grilled Skewer
@@ -7090,17 +7088,17 @@ item	b	12199	use-scroll	-	-	Scroll of Magic
 item	r	12200	use-food	-	-	X-mas Cake
 item	c	12200	use-skill	-	-	X-mas Cake
 item	b	12201	use-other	-	-	Commonplace Red Box
-item	b	12202	use-hpsp	-	-	Steamed Tongue
-item	b	12203	use-hpsp	-	-	Steamed Scorpion
-item	b	12204	use-hpsp	-	-	Dragon Breath Cocktail
-item	b	12205	use-hpsp	-	-	Hwergelmir's Tonic
-item	b	12206	use-hpsp	-	-	Cooked Nine Tail's Tails
-item	b	12207	use-hpsp	-	-	Stew Of Immortality
+item	b	12202	use-statfood	-	-	Steamed Tongue
+item	b	12203	use-statfood	-	-	Steamed Scorpion
+item	b	12204	use-statfood	-	-	Dragon Breath Cocktail
+item	b	12205	use-statfood	-	-	Hwergelmir's Tonic
+item	b	12206	use-statfood	-	-	Cooked Nine Tail's Tails
+item	b	12207	use-statfood	-	-	Stew Of Immortality
 item	b	12208	use-boost	-	-	Battle Manual
 item	b	12209	use-boost	-	-	Life Insurance
 item	b	12210	use-boost	-	-	Bubble Gum
 item	b	12211	use-other	-	-	Kafra Card
-item	b	12212	use-other	-	-	Giant Fly Wing
+item	b	12212	use-travel	-	-	Giant Fly Wing
 item	b	12213	use-other	-	-	Neuralizer
 item	b	12214	use-buff	-	-	Convex Mirror
 item	b	12215	use-scroll	-	-	LV10 Blessing Scroll
@@ -7113,12 +7111,12 @@ item	b	12221	use-other	-	-	Megaphone
 item	r	12223	use-other	-	-	Sweets Macaron Cake
 item	r	12224	use-other	-	-	Sweets Strawberry Parfait
 item	b	12225	use-taming	-	-	Sweet Candy Cane
-item	b	12226	use-hpsp	-	-	Examination 1
-item	b	12227	use-hpsp	-	-	Examination 2
-item	b	12228	use-hpsp	-	-	Examination 3
-item	b	12229	use-hpsp	-	-	Examination 4
-item	b	12230	use-hpsp	-	-	Examination 5
-item	b	12231	use-hpsp	-	-	Examination 6
+item	b	12226	use-statfood	-	-	Examination 1
+item	b	12227	use-statfood	-	-	Examination 2
+item	b	12228	use-statfood	-	-	Examination 3
+item	b	12229	use-statfood	-	-	Examination 4
+item	b	12230	use-statfood	-	-	Examination 5
+item	b	12231	use-statfood	-	-	Examination 6
 item	b	12232	use-battle	-	-	Ginger Bread
 item	b	12233	use-hpsp	-	-	Kvass
 item	b	12234	use-food	-	-	Fierce Cacao 99%
@@ -7137,11 +7135,11 @@ item	b	12246	box-card	-	-	Mystical Card Album
 item	b	12247	use-statfood	-	1fffffff/7f/20/0/-	Halo-Halo
 item	b	12248	box-other	-	-	Fancy Ball Box
 item	b	12249	use-other	-	-	Payment Statement for Kafra Employee
-item	b	12250	use-hpsp	-	-	Steamed Tongue
-item	b	12251	use-hpsp	-	-	Steamed Desert Scorpions
-item	b	12252	use-hpsp	-	-	Dragon Breath Cocktail
-item	b	12253	use-hpsp	-	-	Hwergelmir's Tonic
-item	b	12254	use-hpsp	-	-	Cooked Nine Tail
+item	b	12250	use-statfood	-	-	Steamed Tongue
+item	b	12251	use-statfood	-	-	Steamed Desert Scorpions
+item	b	12252	use-statfood	-	-	Dragon Breath Cocktail
+item	b	12253	use-statfood	-	-	Hwergelmir's Tonic
+item	b	12254	use-statfood	-	-	Cooked Nine Tail
 item	b	12255	use-statfood	-	-	Immortal Stew
 item	b	12256	use-other	-	-	PRO Gift Box
 item	b	12257	use-hpsp	-	1fffffff/7f/50/0/-	Cold Medicine
@@ -7349,7 +7347,8 @@ item	b	12434	use-buff	-	-	Petite Tail Noodles
 item	b	12435	use-buff	-	-	Black Mass
 item	b	12436	use-sp	-	-	Vitata 500
 item	b	12437	use-buff	-	-	Concentrated Ceromain Soup
-item	b	12438	use-other	-	-	F Giant Fly Wing
+item	r	12438	use-travel	-	-	F Giant Fly Wing
+item	c	12438	use-other	-	-	F Giant Fly Wing
 item	r	12439	use-boost	-	-	F Old Battle Manual
 item	c	12439	use-other	-	-	F Battle Manual
 item	r	12440	use-boost	-	-	F Insurance
@@ -7360,13 +7359,13 @@ item	b	12442	use-other	-	-	F Kafra Card
 item	b	12443	use-other	-	-	F Neuralizer
 item	r	12444	use-scroll	-	-	WoE Telport Scroll
 item	c	12444	use-scroll	-	-	F Dun Tele Scroll1
-item	r	12445	use-hpsp	-	-	F Str Dish10
+item	r	12445	use-statfood	-	-	F Str Dish10
 item	c	12445	use-other	-	-	F Str Dish10
-item	r	12446	use-hpsp	-	-	F Agi Dish10
+item	r	12446	use-statfood	-	-	F Agi Dish10
 item	c	12446	use-other	-	-	F Agi Dish10
-item	r	12447	use-hpsp	-	-	F Int Dish10
+item	r	12447	use-statfood	-	-	F Int Dish10
 item	c	12447	use-other	-	-	F Int Dish10
-item	r	12448	use-hpsp	-	-	F Dex Dish10
+item	r	12448	use-statfood	-	-	F Dex Dish10
 item	c	12448	use-other	-	-	F Dex Dish10
 item	r	12449	use-statfood	-	-	F Luk Dish10
 item	c	12449	use-other	-	-	F Luk Dish10
@@ -7381,9 +7380,9 @@ item	r	12457	use-buff	-	-	F Glass Of Illusion
 item	c	12457	use-other	-	-	F Glass Of Illusion
 item	r	12458	use-buff	-	-	F Abrasive
 item	c	12458	use-other	-	-	F Abrasive
-item	r	12459	use-buff	-	-	F Med Life Potion
+item	r	12459	use-hp	-	-	F Med Life Potion
 item	c	12459	use-other	-	-	F Med Life Potion
-item	r	12460	use-buff	-	-	F Small Life Potion
+item	r	12460	use-hp	-	-	F Small Life Potion
 item	c	12460	use-other	-	-	F Small Life Potion
 item	r	12461	use-buff	-	-	F Regeneration Potion
 item	c	12461	use-other	-	-	F Regeneration Potion
@@ -7441,7 +7440,8 @@ item	r	12492	box-other	-	-	Crumpled Paper
 item	c	12492	use-other	-	-	Crumpled Paper
 item	r	12493	box-pet	-	-	Lucky Egg C4
 item	c	12493	use-other	-	-	Lucky Egg C4
-item	b	12494	use-other	-	-	E Giant Fly Wing
+item	r	12494	use-travel	-	-	E Giant Fly Wing
+item	c	12494	use-other	-	-	E Giant Fly Wing
 item	r	12495	use-boost	-	-	E Battle Manual
 item	c	12495	use-other	-	-	E Battle Manual
 item	r	12496	use-boost	-	-	E Insurance
@@ -7463,19 +7463,19 @@ item	r	12505	use-statfood	-	-	Cooked Nine Tail
 item	c	12505	use-other	-	-	E Luk Dish10
 item	r	12506	use-statfood	-	-	Immortal Stew
 item	c	12506	use-other	-	-	E Vit Dish10
-item	b	12507	use-other	-	-	Yellow Butterfly Wing
-item	b	12508	use-other	-	-	Green Butterfly Wing
-item	b	12509	use-other	-	-	Red Butterfly Wing
-item	b	12510	use-other	-	-	Blue Butterfly Wing
+item	b	12507	use-travel	-	-	Yellow Butterfly Wing
+item	b	12508	use-travel	-	-	Green Butterfly Wing
+item	b	12509	use-travel	-	-	Red Butterfly Wing
+item	b	12510	use-travel	-	-	Blue Butterfly Wing
 item	b	12511	use-scroll	-	-	E Siege Teleport Scroll
 item	b	12512	use-scroll	-	-	E Greed Scroll
 item	r	12513	use-buff	-	-	E Glass Of Illusion
 item	c	12513	use-other	-	-	E Glass Of Illusion
 item	r	12514	use-buff	-	-	E Abrasive
 item	c	12514	use-other	-	-	E Abrasive
-item	r	12515	use-buff	-	-	E Med Life Potion
+item	r	12515	use-hp	-	-	E Med Life Potion
 item	c	12515	use-other	-	-	E Med Life Potion
-item	r	12516	use-buff	-	-	E Small Life Potion
+item	r	12516	use-hp	-	-	E Small Life Potion
 item	c	12516	use-other	-	-	E Small Life Potion
 item	r	12517	use-buff	-	-	E Regeneration Potion
 item	c	12517	use-other	-	-	E Regeneration Potion
@@ -7581,7 +7581,7 @@ item	r	12576	box-ammo	-	-	Hunting Arrow Cntr
 item	c	12576	use-other	-	-	Hunting Arrow Cntr
 item	r	12577	box-pet	-	-	Lucky Egg C6
 item	c	12577	use-other	-	-	Lucky Egg C6
-item	r	12578	use-buff	-	-	Rapid Life Water
+item	r	12578	use-hp	-	-	Rapid Life Water
 item	c	12578	use-other	-	-	Rapid Life Water
 item	r	12579	box-other	-	-	Valkyrie Ring Box
 item	c	12579	use-other	-	-	Ring Of Valkyrie Box
@@ -7650,7 +7650,7 @@ item	r	12642	box-potion	-	-	Fruit Of Mastela 100 Box
 item	r	12643	box-other	-	-	E Coin Pack50
 item	r	12644	box-other	-	-	PC Cafe Coupon BoxIV
 item	r	12645	use-scroll	-	-	J Aspersio 5 Scroll C
-item	r	12646	use-hpsp	-	-	Fried Octopus Legs
+item	r	12646	use-statfood	-	-	Fried Octopus Legs
 item	r	12647	box-other	-	-	Sea Ink
 item	r	12648	box-potion	-	-	Comprehensive Set Of Potions
 item	r	12649	box-other	-	-	Level 70 Bounty
@@ -7878,7 +7878,7 @@ item	r	12829	box-other	-	-	Earth Type Scroll
 item	r	12830	box-other	-	-	Ancient Tree Wooden Box
 item	r	12831	box-potion	-	-	Potion Box
 item	c	12831	use-other	-	1fffffff/3f/0/0/-	Potion Box
-item	r	12832	use-buff	-	-	Mysterious Water
+item	r	12832	use-hp	-	-	Mysterious Water
 item	r	12833	use-other	-	-	Union of Organization
 item	r	12834	box-other	-	-	Nucleus of Undead
 item	r	12835	box-other	-	-	Heart of Girl
@@ -8956,9 +8956,9 @@ item	b	13736	box-other	-	-	Whisper Mask Box
 item	b	13737	box-other	-	-	Ramen Hat Box
 item	b	13738	box-other	-	-	Glass of Illusion 5 Box
 item	b	13739	box-other	-	-	Glass of Illusion 10 Box
-item	b	13740	box-shadow	-	-	Shadow Armor Scroll 5 Box
-item	b	13741	box-shadow	-	-	Shadow Armor Scroll 10 Box
-item	b	13742	box-shadow	-	-	Shadow Armor Scroll 30 Box
+item	b	13740	box-other	-	-	Shadow Armor Scroll 5 Box
+item	b	13741	box-other	-	-	Shadow Armor Scroll 10 Box
+item	b	13742	box-other	-	-	Shadow Armor Scroll 30 Box
 item	b	13743	box-other	-	-	Holy Armor Scroll 5 Box
 item	b	13744	box-other	-	-	Holy Armor Scroll 10 Box
 item	b	13745	box-other	-	-	Holy Armor Scroll 30 Box
@@ -9408,9 +9408,9 @@ item	r	14073	box-other	-	-	Refined Spiritual Ring Box
 item	c	14073	box-rent	-	-	Refined Spiritual Ring Box
 item	b	14074	box-other	-	-	Wine Glass of Illusion 5 Box
 item	b	14075	box-other	-	-	Glass Of Illusion 10 Box
-item	b	14076	box-shadow	-	-	Scroll of Shadow Armor 5 Box
-item	b	14077	box-shadow	-	-	Scroll of Shadow Armor 10 Box
-item	b	14078	box-shadow	-	-	Scroll of Shadow Armor 30 Box
+item	b	14076	box-other	-	-	Scroll of Shadow Armor 5 Box
+item	b	14077	box-other	-	-	Scroll of Shadow Armor 10 Box
+item	b	14078	box-other	-	-	Scroll of Shadow Armor 30 Box
 item	b	14079	box-other	-	-	Scroll of Holy Armor 5 Box
 item	b	14080	box-other	-	-	Scroll of Holy Armor 10 Box
 item	b	14081	box-other	-	-	Scroll of Holy Armor 30 Box
@@ -9938,8 +9938,8 @@ item	b	14530	use-scroll	-	-	Evasion Scroll
 item	b	14531	use-scroll	-	-	Concentration Scroll
 item	b	14532	use-boost	-	-	Field Manual 25%
 item	b	14533	use-boost	-	-	Field Manual 100%
-item	b	14534	use-buff	-	-	Small Life Potion
-item	b	14535	use-buff	-	-	Medium Life Potion
+item	b	14534	use-hp	-	-	Small Life Potion
+item	b	14535	use-hp	-	-	Medium Life Potion
 item	b	14536	use-buff	-	-	Abrasive
 item	b	14537	use-buff	-	-	Regeneration Potion
 item	b	14538	use-buff	-	-	Glass of Illusion
@@ -9958,21 +9958,21 @@ item	b	14550	use-other	-	-	Xmas Firecracker
 item	b	14551	use-statfood	-	-	Fried Grasshopper Legs
 item	b	14552	use-statfood	-	-	Seasoned Sticky Webfoot
 item	b	14553	use-statfood	-	-	Bomber Steak
-item	b	14554	use-sp	-	-	Grape Juice Herbal Tea
-item	b	14555	use-sp	-	-	Autumn Red Tea
-item	b	14556	use-sp	-	-	Honey Herbal Tea
+item	b	14554	use-statfood	-	-	Grape Juice Herbal Tea
+item	b	14555	use-statfood	-	-	Autumn Red Tea
+item	b	14556	use-statfood	-	-	Honey Herbal Tea
 item	b	14557	use-statfood	-	-	Steamed Crab Nippers
 item	b	14558	use-statfood	-	-	Assorted Seafood
 item	b	14559	use-statfood	-	-	Clam Soup
-item	b	14560	use-hpsp	-	-	Frog Egg Squid Ink Soup
-item	b	14561	use-hpsp	-	-	Smooth Noodle
-item	b	14562	use-hpsp	-	-	Tentacle Cheese Gratin
-item	b	14563	use-hpsp	-	-	Honey Grape Juice
-item	b	14564	use-hpsp	-	-	Chocolate Mousse Cake
-item	b	14565	use-hpsp	-	-	Fruit Mix
-item	b	14566	use-hpsp	-	-	Fried Monkey Tails
-item	b	14567	use-hpsp	-	-	Mixed Juice
-item	b	14568	use-hpsp	-	-	Fried Sweet Potato
+item	b	14560	use-statfood	-	-	Frog Egg Squid Ink Soup
+item	b	14561	use-statfood	-	-	Smooth Noodle
+item	b	14562	use-statfood	-	-	Tentacle Cheese Gratin
+item	b	14563	use-statfood	-	-	Honey Grape Juice
+item	b	14564	use-statfood	-	-	Chocolate Mousse Cake
+item	b	14565	use-statfood	-	-	Fruit Mix
+item	b	14566	use-statfood	-	-	Fried Monkey Tails
+item	b	14567	use-statfood	-	-	Mixed Juice
+item	b	14568	use-statfood	-	-	Fried Sweet Potato
 item	b	14569	use-taming	-	-	Knife Goblin Ring
 item	b	14570	use-taming	-	-	Flail Goblin Ring
 item	b	14571	use-taming	-	-	Hammer Goblin Ring
@@ -9980,16 +9980,16 @@ item	b	14572	use-taming	-	-	Holy Marble
 item	b	14573	use-taming	-	-	Red Burning Stone
 item	b	14574	use-taming	-	-	Vagabond's Skull
 item	b	14575	use-statfood	-	-	Lutie Lady's Pancake
-item	b	14576	use-sp	-	-	Mastela Fruit Wine
+item	b	14576	use-statfood	-	-	Mastela Fruit Wine
 item	b	14577	use-statfood	-	-	Spicy Fried Bao
-item	b	14578	use-hpsp	-	-	Steamed Bat Wing in Pumpkin
-item	b	14579	use-hpsp	-	-	Green Salad
-item	b	14580	use-hpsp	-	-	Fried Scorpion Tails
+item	b	14578	use-statfood	-	-	Steamed Bat Wing in Pumpkin
+item	b	14579	use-statfood	-	-	Green Salad
+item	b	14580	use-statfood	-	-	Fried Scorpion Tails
 item	b	14581	use-scroll	-	-	Dungeon Teleport Scroll II
-item	b	14582	use-other	-	-	Yellow Butterfly Wing
-item	b	14583	use-other	-	-	Green Butterfly Wing
-item	b	14584	use-other	-	-	Red Butterfly Wing
-item	b	14585	use-other	-	-	Blue Butterfly Wing
+item	b	14582	use-travel	-	-	Yellow Butterfly Wing
+item	b	14583	use-travel	-	-	Green Butterfly Wing
+item	b	14584	use-travel	-	-	Red Butterfly Wing
+item	b	14585	use-travel	-	-	Blue Butterfly Wing
 item	r	14586	use-buff	-	-	Jumping Candy
 item	c	14586	use-other	-	-	Jumping Candy
 item	b	14587	use-skill	-	-	Equipment Repair Spell Book
@@ -11288,8 +11288,8 @@ item	r	16829	box-potion	-	-	Medium Life Potion Box(10)
 item	r	16830	box-potion	-	-	Medium Life Potion Box(50)
 item	r	16831	box-other	-	-	Glass of Illusion Box(5)
 item	r	16832	box-other	-	-	Glass of Illusion Box(10)
-item	r	16833	box-shadow	-	-	Shadow Armor Scroll Box(5)
-item	r	16834	box-shadow	-	-	Shadow Armor Scroll Box(30)
+item	r	16833	box-other	-	-	Shadow Armor Scroll Box(5)
+item	r	16834	box-other	-	-	Shadow Armor Scroll Box(30)
 item	r	16835	box-other	-	-	Holy Armor Scroll Box(5)
 item	r	16836	box-other	-	-	Holy Armor Scroll Box(30)
 item	r	16837	use-scroll	-	-	Dungeon Teleport Scroll II Box (5)
@@ -14627,9 +14627,9 @@ item	r	22808	box-other	-	1fffffff/0/0/0/-	Special Gift Box
 item	r	22812	box-other	-	-	Sealed Dracula Scroll
 item	r	22813	box-shadow	-	-	Bearer's Shadow Box
 item	r	22814	use-other	-	-	Cat Hand Ticket
-item	r	22816	use-battle	-	-	True Mysterious Life Potion
-item	r	22817	use-battle	-	-	True Small Life Potion
-item	r	22818	use-battle	-	-	True Medium Life Potion
+item	r	22816	use-hp	-	-	True Mysterious Life Potion
+item	r	22817	use-hp	-	-	True Small Life Potion
+item	r	22818	use-hp	-	-	True Medium Life Potion
 item	r	22819	use-statfood	-	-	True Almighty
 item	r	22820	use-battle	-	-	True Enhanced ASPD Potion
 item	r	22821	use-battle	-	-	True Red Booster
@@ -14690,38 +14690,38 @@ item	r	22905	box-costume	-	-	Costume Enchant Stone Box 6
 item	r	22906	box-other	-	-	Sealed Seal Scroll III
 item	r	22907	use-other	-	-	Edward Zonda Calling Bell
 item	r	22908	use-other	-	-	Elysee Zonda Calling Bell
-item	r	22909	box-other	-	-	+5 Weapon Upgrade Certificate
-item	r	22910	box-other	-	-	+6 Weapon Upgrade Certificate
-item	r	22911	box-other	-	-	Weapon +7 Refine Ticket
-item	r	22912	box-other	-	-	Weapon +8 Refine Ticket
-item	r	22913	box-other	-	-	Weapon +9 Refine Ticket
+item	r	22909	use-upgrade	-	-	+5 Weapon Upgrade Certificate
+item	r	22910	use-upgrade	-	-	+6 Weapon Upgrade Certificate
+item	r	22911	use-upgrade	-	-	Weapon +7 Refine Ticket
+item	r	22912	use-upgrade	-	-	Weapon +8 Refine Ticket
+item	r	22913	use-upgrade	-	-	Weapon +9 Refine Ticket
 item	r	22914	use-other	-	-	Bubble Gum 24h
-item	r	22915	box-other	-	-	Weapon +11 Refine Ticket
-item	r	22916	box-other	-	-	Weapon +12 Refine Ticket
-item	r	22917	box-other	-	-	+13 Weapon Upgrade Certificate
-item	r	22918	box-other	-	-	+14 Weapon Upgrade Certificate
-item	r	22919	box-other	-	-	+15 Weapon Upgrade Certificate
-item	r	22920	box-other	-	-	+16 Weapon Upgrade Certificate
-item	r	22921	box-other	-	-	+17 Weapon Upgrade Certificate
-item	r	22922	box-other	-	-	+18 Weapon Upgrade Certificate
-item	r	22923	box-other	-	-	+19 Weapon Upgrade Certificate
-item	r	22924	box-other	-	-	+5 Armor Upgrade Certificate
-item	r	22925	box-other	-	-	+6 Armor Upgrade Certificate
-item	r	22926	box-other	-	-	Armor +7 Refine Ticket
-item	r	22927	box-other	-	-	Armor +8 Refine Ticket
-item	r	22928	box-other	-	-	Armor +9 Refine Ticket
+item	r	22915	use-upgrade	-	-	Weapon +11 Refine Ticket
+item	r	22916	use-upgrade	-	-	Weapon +12 Refine Ticket
+item	r	22917	use-upgrade	-	-	+13 Weapon Upgrade Certificate
+item	r	22918	use-upgrade	-	-	+14 Weapon Upgrade Certificate
+item	r	22919	use-upgrade	-	-	+15 Weapon Upgrade Certificate
+item	r	22920	use-upgrade	-	-	+16 Weapon Upgrade Certificate
+item	r	22921	use-upgrade	-	-	+17 Weapon Upgrade Certificate
+item	r	22922	use-upgrade	-	-	+18 Weapon Upgrade Certificate
+item	r	22923	use-upgrade	-	-	+19 Weapon Upgrade Certificate
+item	r	22924	use-upgrade	-	-	+5 Armor Upgrade Certificate
+item	r	22925	use-upgrade	-	-	+6 Armor Upgrade Certificate
+item	r	22926	use-upgrade	-	-	Armor +7 Refine Ticket
+item	r	22927	use-upgrade	-	-	Armor +8 Refine Ticket
+item	r	22928	use-upgrade	-	-	Armor +9 Refine Ticket
 item	r	22929	use-other	-	-	Job Battle Manual 24h
-item	r	22930	box-other	-	-	Armor +11 Refine Ticket
-item	r	22931	box-other	-	-	Armor +12 Refine Ticket
-item	r	22932	box-other	-	-	+13 Armor Upgrade Certificate
-item	r	22933	box-other	-	-	+14 Armor Upgrade Certificate
-item	r	22934	box-other	-	-	+15 Armor Upgrade Certificate
-item	r	22935	box-other	-	-	+16 Armor Upgrade Certificate
-item	r	22936	box-other	-	-	+17 Armor Upgrade Certificate
-item	r	22937	box-other	-	-	+18 Armor Upgrade Certificate
-item	r	22938	box-other	-	-	+19 Armor Upgrade Certificate
-item	r	22943	box-other	-	-	Armor +10 Refine Ticket
-item	r	22944	box-other	-	-	Weapon +10 Refine Ticket
+item	r	22930	use-upgrade	-	-	Armor +11 Refine Ticket
+item	r	22931	use-upgrade	-	-	Armor +12 Refine Ticket
+item	r	22932	use-upgrade	-	-	+13 Armor Upgrade Certificate
+item	r	22933	use-upgrade	-	-	+14 Armor Upgrade Certificate
+item	r	22934	use-upgrade	-	-	+15 Armor Upgrade Certificate
+item	r	22935	use-upgrade	-	-	+16 Armor Upgrade Certificate
+item	r	22936	use-upgrade	-	-	+17 Armor Upgrade Certificate
+item	r	22937	use-upgrade	-	-	+18 Armor Upgrade Certificate
+item	r	22938	use-upgrade	-	-	+19 Armor Upgrade Certificate
+item	r	22943	use-upgrade	-	-	Armor +10 Refine Ticket
+item	r	22944	use-upgrade	-	-	Weapon +10 Refine Ticket
 item	r	22945	use-hpsp	-	-	Cherry Blossom Rice Cake
 item	r	22946	box-other	-	-	Stats Reduction Scroll
 item	r	22947	box-potion	-	-	Strength Soul Potion Box
@@ -14757,14 +14757,14 @@ item	r	23007	box-other	-	-	Improved PC Cafe Wooden Box
 item	r	23008	use-other	-	-	[24H] Bubble Gum
 item	r	23010	use-other	-	-	[24H] Battle Manual
 item	r	23011	use-other	-	-	[24H] Life Insurance
-item	r	23012	use-buff	-	-	[Not For Sale] Small Mana Potion
+item	r	23012	use-sp	-	-	[Not For Sale] Small Mana Potion
 item	r	23013	box-other	-	-	Improved PC Cafe Golden Box
 item	r	23014	box-other	-	-	Improved PC Cafe Platinum Box
 item	r	23015	use-other	-	-	Red Slim Potion Box
 item	r	23016	use-other	-	-	Cursed Fragment
 item	r	23021	box-other	-	-	15th Anniversary Box
 item	r	23022	box-other	-	-	Cross Event Box
-item	r	23023	use-other	-	-	Infinite Giant Flywing
+item	r	23023	use-travel	-	-	Infinite Giant Flywing
 item	r	23024	box-other	-	-	Piamette Scroll
 item	r	23025	use-scroll	-	-	Pope Mercenary Scroll
 item	r	23026	use-scroll	-	-	Casual Pope Mercenary Scroll
@@ -14886,7 +14886,7 @@ item	r	23199	box-other	-	-	Premium Golden Box
 item	r	23200	box-other	-	-	Premium Platinum Box
 item	r	23201	box-other	-	-	Premium Normal Box
 item	r	23202	use-other	-	-	Mulled Wine
-item	r	23203	use-buff	-	-	Small Mana Potion
+item	r	23203	use-sp	-	-	Small Mana Potion
 item	r	23204	use-scroll	-	-	Shining Defense Scroll
 item	r	23205	box-other	-	-	New Hat Scroll II
 item	r	23206	box-other	-	-	New Hat Box II
@@ -14983,7 +14983,7 @@ item	r	23311	use-upgrade	-	-	Magic Cat Hand
 item	r	23312	box-other	-	-	Chemical Bag
 item	r	23317	use-hpsp	-	-	[NotForSale] Cherry Blossom Cake
 item	r	23318	box-shadow	-	-	Shadow Scroll II
-item	r	23320	use-hpsp	-	-	Melon Juice
+item	r	23320	use-statfood	-	-	Melon Juice
 item	r	23321	use-hpsp	-	-	Sweet Melon Juice
 item	r	23322	use-hpsp	-	-	Melon Parfait
 item	r	23323	box-other	-	-	Unlimited Wing Of Fly 3D Box
@@ -19257,7 +19257,7 @@ item	r	100000	use-upgrade	-	-	IDTest Special
 item	r	100002	box-other	-	-	Payment Promotion Reward Box
 item	r	100003	use-upgrade	-	-	Red Phantom Resonance Stone
 item	r	100004	use-upgrade	-	-	Azure Mirage Resonance Stone
-item	r	100005	use-battle	-	-	True Small Mana Potion
+item	r	100005	use-sp	-	-	True Small Mana Potion
 item	r	100006	use-scroll	-	-	True Shining Defense Scroll
 item	r	100007	use-battle	-	-	True Limited Power Booster
 item	r	100008	use-battle	-	-	True Infinity Drink
@@ -19310,12 +19310,12 @@ item	r	100071	use-skill	-	-	Spell Book(Crimson Rock)
 item	r	100072	use-skill	-	-	Spell Book(Chain Lightning)
 item	r	100073	use-skill	-	-	Spell Book(Comet)
 item	r	100074	use-skill	-	-	Spell Book(Tetra Vortex)
-item	r	100075	use-hpsp	-	-	Level 5 Dishes
-item	r	100076	use-hpsp	-	-	Level 6 Dishes
-item	r	100077	use-hpsp	-	-	Level 7 Dishes
-item	r	100078	use-hpsp	-	-	Level 8 Dishes
-item	r	100079	use-hpsp	-	-	Level 9 Dishes
-item	r	100080	use-hpsp	-	-	Level 10 Dishes
+item	r	100075	use-statfood	-	-	Level 5 Dishes
+item	r	100076	use-statfood	-	-	Level 6 Dishes
+item	r	100077	use-statfood	-	-	Level 7 Dishes
+item	r	100078	use-statfood	-	-	Level 8 Dishes
+item	r	100079	use-statfood	-	-	Level 9 Dishes
+item	r	100080	use-statfood	-	-	Level 10 Dishes
 item	r	100081	use-boost	-	-	[Not For Sale] Advanced Combat Manual
 item	r	100083	box-other	-	-	Korean Style Apple Hair Box (Middle)
 item	r	100087	box-other	-	-	[NotForSale] Boarding Halter (30 Days)
@@ -19808,7 +19808,7 @@ item	r	101110	box-ammo	-	-	Flare Cannon Ball Box
 item	r	101111	box-ammo	-	-	Poisoning Cannon Ball Box
 item	r	101112	box-ammo	-	-	Kunai Summon Scroll
 item	r	101113	box-ammo	-	-	Formless Kunai Summon Scroll
-item	r	101114	box-shadow	-	-	Shadow Kunai Summon Scroll
+item	r	101114	box-ammo	-	-	Shadow Kunai Summon Scroll
 item	r	101115	box-ammo	-	-	Hamaya Kunai Summon Scroll
 item	r	101116	box-other	-	-	Throwing Grenade Box
 item	r	101117	box-other	-	-	Soul Talisman Bundle
@@ -20168,7 +20168,7 @@ item	r	102124	use-upgrade	-	-	Flush Weapon Smelting Hammer
 item	r	102125	box-other	-	-	Smelting Hammer Random Set
 item	r	102126	use-upgrade	-	-	Amplification Schematic (Metal Detector MK47-2)
 item	r	102128	use-battle	-	-	All-in-One Buff Potion
-item	r	102129	use-battle	-	-	All-in-one Healing Potion
+item	r	102129	use-hp	-	-	All-in-one Healing Potion
 item	r	102193	box-costume	-	-	Costume Enchant Stone Box 30
 item	r	102202	use-taming	-	-	Chubby Ice Steel Ball
 item	r	102213	use-other	-	-	Hero's Weapon Mod Selection Box
