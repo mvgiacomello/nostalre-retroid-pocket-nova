@@ -1,16 +1,19 @@
 //! HD frame: the scene draws into its own target, and one composite pass writes it to the output before the UI.
 
 pub mod bloom;
+pub mod dof;
 pub mod glow;
 pub mod lamp_glass;
 pub mod grade;
 
 use bloom::{Bloom, BloomPipelines};
+use dof::{Dof, Focus, LensUniform};
 use grade::{GradeFade, GradeParams};
 
-/// The composite pass, the shared full-screen vertex stage in front.
+/// The composite pass, the shared full-screen vertex stage and the lens in front.
 pub const COMPOSITE_WGSL: &str = concat!(
     include_str!("../shaders/fullscreen.wgsl"),
+    include_str!("../shaders/lens.wgsl"),
     include_str!("../shaders/post_composite.wgsl")
 );
 
@@ -26,6 +29,8 @@ pub struct HdOptions {
     /// Colour grade strength, 0 to 1
     pub grade: f32,
     pub vignette: bool,
+    /// The HD-2D look and its depth blur's strength, 0 to 1; none when off
+    pub hd2d: Option<f32>,
     /// World glow levels (lamp, pools, sun), 0 to 1 each
     pub glow: [f32; 3],
     /// Grass density, 0 to 1
@@ -93,37 +98,42 @@ impl Target {
 }
 
 fn composite_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let texture = |binding, filterable| wgpu::BindGroupLayoutEntry {
+    let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable },
+            sample_type,
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
         },
         count: None,
     };
+    let uniform = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    };
+    let color = wgpu::TextureSampleType::Float { filterable: true };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("post_composite"),
         entries: &[
-            texture(0, false),
-            texture(1, true),
+            texture(0, color),
+            texture(1, color),
             wgpu::BindGroupLayoutEntry {
                 binding: 2,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
-            wgpu::BindGroupLayoutEntry {
-                binding: 3,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
+            uniform(3),
+            uniform(4),
+            texture(5, color),
+            texture(6, wgpu::TextureSampleType::Depth),
         ],
     })
 }
@@ -135,14 +145,19 @@ pub struct PostChain {
     target: Target,
     composite_layout: wgpu::BindGroupLayout,
     composite: wgpu::RenderPipeline,
-    /// Remade with the target or the bloom mips
-    bind_group: Option<wgpu::BindGroup>,
+    /// With the depth view it was made for. Remade with the target, the bloom mips or the blur
+    bind_group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     effects: bool,
     bloom_levels: u32,
     bloom_intensity: f32,
     bloom_pipelines: Option<BloomPipelines>,
     bloom: Option<Bloom>,
-    /// Bound for the composite when there is no bloom
+    hd2d: Option<f32>,
+    dof: Option<Dof>,
+    lens: wgpu::Buffer,
+    /// What was last written to `lens`
+    lens_written: Option<LensUniform>,
+    /// Bound for the composite when there is no bloom, or no blur
     no_bloom: wgpu::TextureView,
     sampler: wgpu::Sampler,
     params: wgpu::Buffer,
@@ -167,6 +182,7 @@ impl PostChain {
             let mut chain = Self::new(device, scene_format, output_format, width, height);
             chain.set_bloom(device, hd.bloom_levels, hd.bloom_intensity);
             chain.set_grade(hd.grade, hd.vignette);
+            chain.set_hd2d(device, hd.hd2d);
             chain
         })
     }
@@ -206,6 +222,15 @@ impl PostChain {
             bloom_intensity: 0.0,
             bloom_pipelines: None,
             bloom: None,
+            hd2d: None,
+            dof: None,
+            lens: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("lens"),
+                size: std::mem::size_of::<LensUniform>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            lens_written: None,
             no_bloom: device
                 .create_texture(&wgpu::TextureDescriptor {
                     label: Some("no_bloom"),
@@ -240,6 +265,20 @@ impl PostChain {
     pub fn set_grade(&mut self, strength: f32, vignette: bool) {
         self.grade_strength = strength;
         self.vignette = vignette;
+    }
+
+    /// The HD-2D look with its depth blur's strength, or none. Its targets are only made once it is on.
+    pub fn set_hd2d(&mut self, device: &wgpu::Device, hd2d: Option<f32>) {
+        self.hd2d = hd2d;
+        let wanted = hd2d.is_some_and(|blur| blur > 0.0);
+        if wanted != self.dof.is_some() {
+            self.dof = wanted.then(|| Dof::new(device, self.format, (self.width, self.height)));
+            self.bind_group = None;
+        }
+    }
+
+    pub fn has_blur(&self) -> bool {
+        self.dof.is_some()
     }
 
     /// The new map's mood, faded to over a second.
@@ -297,6 +336,7 @@ impl PostChain {
             bloom_intensity: self.bloom_intensity,
             grade: self.grade_strength,
             vignette: self.vignette,
+            hd2d: self.hd2d,
             ..HdOptions::default()
         }
     }
@@ -323,6 +363,9 @@ impl PostChain {
         self.width = width;
         self.height = height;
         self.target = Target::new(device, self.format, width, height);
+        if let Some(dof) = &mut self.dof {
+            dof.resize(device, (width, height));
+        }
         self.rebuild_bloom(device);
     }
 
@@ -343,13 +386,17 @@ impl PostChain {
         self.effects
     }
 
-    /// Bloom, then the finished scene to `output`. `delta`: seconds since the last frame, for the grade's fade.
+    /// Bloom and the HD-2D blur, then the finished scene to `output`. `depth`: the scene's, the same size. `focus`: where
+    /// the player is, none without a map on screen. `delta`: seconds since the last frame, for the grade's fade.
+    #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         output: &wgpu::TextureView,
+        depth: &wgpu::TextureView,
+        focus: Option<Focus>,
         delta: f32,
     ) {
         self.grade_fade.advance(delta);
@@ -361,11 +408,29 @@ impl PostChain {
             bloom.prefilter(encoder, pipelines);
             bloom.filter(encoder, pipelines);
         }
+        let hd2d = self.hd2d.filter(|_| self.effects);
+        let lens = LensUniform::new(hd2d, focus.as_ref(), self.height);
+        if self.lens_written != Some(lens) {
+            queue.write_buffer(&self.lens, 0, bytemuck::bytes_of(&lens));
+            self.lens_written = Some(lens);
+        }
+        if lens.blurs()
+            && let Some(dof) = &self.dof
+        {
+            nostalre_profiling::profile_scope!("post-dof");
+            dof.run(device, encoder, &self.target.view, depth, &self.lens);
+        }
+        let mut mood = self.grade_fade.current();
+        let mut corners = grade::VIGNETTE;
+        if self.hd2d.is_some() {
+            mood = mood.with(&GradeParams::HD2D);
+            corners = grade::HD2D_VIGNETTE;
+        }
         let uniform = grade::composite_uniform(
             self.effects,
             if bloom_on { self.bloom_intensity } else { 0.0 },
-            &self.grade_fade.current().scaled(self.grade_strength),
-            if self.vignette { grade::VIGNETTE } else { 0.0 },
+            &mood.scaled(self.grade_strength),
+            if self.vignette { corners } else { 0.0 },
             self.curve_white(),
         );
         if self.written != Some(uniform) {
@@ -375,8 +440,13 @@ impl PostChain {
 
         nostalre_profiling::profile_scope!("post-composite");
         let bloom_view = self.bloom.as_ref().map_or(&self.no_bloom, Bloom::output);
-        let bind_group = self.bind_group.get_or_insert_with(|| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let blur_view = self.dof.as_ref().map_or(&self.no_bloom, Dof::output);
+        // the depth view is replaced on resize and when the surface comes back
+        if self.bind_group.as_ref().is_some_and(|(made_for, _)| made_for != depth) {
+            self.bind_group = None;
+        }
+        let (_, bind_group) = self.bind_group.get_or_insert_with(|| {
+            let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("post_composite"),
                 layout: &self.composite_layout,
                 entries: &[
@@ -396,8 +466,21 @@ impl PostChain {
                         binding: 3,
                         resource: self.params.as_entire_binding(),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: self.lens.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::TextureView(blur_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: wgpu::BindingResource::TextureView(depth),
+                    },
                 ],
-            })
+            });
+            (depth.clone(), bind_group)
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("post_composite"),

@@ -44,7 +44,9 @@ fn hd_rows_on_graphics_page() {
             Opt::DayCycle,
             Opt::SunShadows,
             Opt::Grade,
-            Opt::Vignette
+            Opt::Vignette,
+            Opt::Hd2d,
+            Opt::DepthBlur
         ]
     );
     assert!(rows.iter().all(|o| o.group() == Group::Graphics));
@@ -393,4 +395,33 @@ fn flora_slider_live() {
     assert_eq!(Opt::Flora.group(), Group::Graphics);
     assert!(!Opt::Flora.help().contains("restart"), "applies live");
     assert!(Opt::Flora.help().contains("0%: grass only"));
+}
+
+#[test]
+fn hd2d_toggle_and_blur_slider_live() {
+    let mut v = values();
+    let mut defaults = values();
+    assert!(
+        matches!(Opt::Hd2d.shown_value(&mut v), Shown::Toggle(false)),
+        "off by default"
+    );
+    assert!(Opt::Hd2d.change(&mut v, Change::Flip));
+    assert!(v.graphics.hd.hd2d);
+    assert!(matches!(
+        Opt::DepthBlur.shown_value(&mut v),
+        Shown::Slider(60)
+    ));
+    for _ in 0..20 {
+        Opt::DepthBlur.change(&mut v, Change::Prev);
+    }
+    assert_eq!(
+        v.graphics.hd.hd2d_blur(),
+        Some(0.0),
+        "0 %: its colours alone"
+    );
+    assert!(Opt::DepthBlur.reset(&mut v, &mut defaults));
+    assert_eq!(v.graphics.hd.hd2d_blur(), Some(0.6));
+    assert!(Opt::Hd2d.reset(&mut v, &mut defaults));
+    assert_eq!(v.graphics.hd.hd2d_blur(), None);
+    assert_eq!(Opt::DepthBlur.verb(), None);
 }

@@ -1,8 +1,7 @@
 //! The connection was lost in the game and the client goes back in by itself: what it is doing, and the way out.
-use super::draw_background;
 use crate::game::panel::{self, BAR_GAP, BAR_H, Button, PAD, Press};
 use crate::hud::style;
-use nostalre_ui::draw::TexturePath;
+use crate::loading;
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
 
@@ -20,12 +19,8 @@ pub struct ReconnectView {
 }
 
 /// Returns whether the player leaves: the button, Escape (Android's Back) or a controller's B
-pub fn draw_reconnecting(
-    ui: &mut UiFrame,
-    texture: Option<TexturePath>,
-    view: &ReconnectView,
-) -> bool {
-    draw_background(ui, texture);
+pub fn draw_reconnecting(ui: &mut UiFrame, view: &ReconnectView) -> bool {
+    loading::draw_backdrop(ui);
     let line = style::line(ui);
     let note = style::wrap(ui, &view.note, panel::width(ui) - 2.0 * PAD);
     let text_h = (2 + note.len()) as f32 * line + PAD / 2.0;
@@ -86,7 +81,7 @@ mod tests {
             let mut leave = None;
             for _ in 0..2 {
                 let mut ui = frame_at(&mut ctx, &mut state, atlas);
-                assert!(!draw_reconnecting(&mut ui, None, &view()));
+                assert!(!draw_reconnecting(&mut ui, &view()));
                 let shot = Shot::take(ui, atlas);
                 shot.check(&format!("reconnecting-{}x{}", w as u32, h as u32));
                 leave = shot.widget(LEAVE_ID);
@@ -96,7 +91,7 @@ mod tests {
             (ctx.mouse_x, ctx.mouse_y) = (leave.x + 10.0, leave.y + 10.0);
             ctx.mouse_clicked = true;
             let mut ui = frame_at(&mut ctx, &mut state, atlas);
-            assert!(draw_reconnecting(&mut ui, None, &view()), "{w}x{h}");
+            assert!(draw_reconnecting(&mut ui, &view()), "{w}x{h}");
         }
     }
 
@@ -110,8 +105,8 @@ mod tests {
         let mut early = view();
         early.can_leave = false;
         let mut ui = frame_at(&mut ctx, &mut state, atlas);
-        assert!(!draw_reconnecting(&mut ui, None, &early));
+        assert!(!draw_reconnecting(&mut ui, &early));
         assert!(!ui.ctx.panel_up, "the game's keys do not go to it");
-        assert!(draw_reconnecting(&mut ui, None, &view()));
+        assert!(draw_reconnecting(&mut ui, &view()));
     }
 }

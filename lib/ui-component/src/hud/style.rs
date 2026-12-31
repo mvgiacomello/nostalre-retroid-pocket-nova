@@ -6,7 +6,7 @@ use nostalre_ui::draw::{self, DrawCall, TextOutline, TextureRef};
 use nostalre_ui::frame::UiFrame;
 use nostalre_ui::rect::Rect;
 
-const fn rgba(r: u8, g: u8, b: u8, a: f32) -> [f32; 4] {
+pub(crate) const fn rgba(r: u8, g: u8, b: u8, a: f32) -> [f32; 4] {
     [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a]
 }
 

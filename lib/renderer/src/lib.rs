@@ -777,6 +777,13 @@ impl Renderer {
         }
     }
 
+    /// The HD-2D look while HD runs, with its depth blur's strength (0 to 1); none: off (Settings).
+    pub fn set_hd_hd2d(&mut self, hd2d: Option<f32>) {
+        if let Some(post) = &mut self.post {
+            post.set_hd2d(&self.device.device, hd2d);
+        }
+    }
+
     /// The map's colour grade; HD fades to it.
     pub fn set_map_grade(&mut self, map_name: &str) {
         if let Some(post) = &mut self.post {
@@ -1898,12 +1905,17 @@ impl Renderer {
             );
         }
 
+        // without a map there is nobody to focus on
+        let focus = (self.background_mode == BackgroundMode::RswMap && self.ground_renderer.is_some())
+            .then(|| post::dof::Focus::on_player(&self.camera));
         if let Some(post) = &mut self.post {
             post.run(
                 &self.device.device,
                 &self.device.queue,
                 &mut encoder,
                 ui_view,
+                depth_view,
+                focus,
                 delta,
             );
         }

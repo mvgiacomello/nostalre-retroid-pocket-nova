@@ -9,6 +9,8 @@ pub const EXPOSURE: f32 = 1.05;
 pub const FADE_SECONDS: f32 = 1.0;
 /// How dark the vignette makes the corners.
 pub const VIGNETTE: f32 = 0.35;
+/// The same with HD-2D on.
+pub const HD2D_VIGNETTE: f32 = 0.45;
 /// The light the curve maps to white on a half-float target; an 8-bit one is never above 1, so gets no curve.
 pub const FLOAT_WHITE: f32 = 2.5;
 
@@ -127,6 +129,31 @@ impl GradeParams {
         lift: [0.0; 3],
         gain: [1.0; 3],
     };
+
+    /// HD-2D's own mood, on top of the map's: warm light, deep but not black shadows
+    pub const HD2D: Self = Self {
+        temperature: 0.12,
+        tint: 0.0,
+        saturation: 1.06,
+        contrast: 1.12,
+        gamma: 1.0,
+        lift: [0.016, 0.008, 0.0],
+        gain: [1.06, 1.04, 1.01],
+    };
+
+    /// Both grades in one
+    pub fn with(&self, other: &Self) -> Self {
+        let each = |a: [f32; 3], b: [f32; 3], f: fn(f32, f32) -> f32| [f(a[0], b[0]), f(a[1], b[1]), f(a[2], b[2])];
+        Self {
+            temperature: self.temperature + other.temperature,
+            tint: self.tint + other.tint,
+            saturation: self.saturation * other.saturation,
+            contrast: self.contrast * other.contrast,
+            gamma: self.gamma * other.gamma,
+            lift: each(self.lift, other.lift, |a, b| a + b),
+            gain: each(self.gain, other.gain, |a, b| a * b),
+        }
+    }
 
     pub fn for_family(family: Family) -> Self {
         let grade = |temperature, tint, saturation, contrast, gamma, lift, gain| Self {
