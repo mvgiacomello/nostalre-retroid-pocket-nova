@@ -12,19 +12,19 @@ pub enum HudLayout {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(from = "String")]
 pub enum UiTheme {
-    #[default]
     Plain,
     /// Black iron and embers
+    #[default]
     Forge,
 }
 
-/// One it does not know is the plain one: as an error it would cost the player every other setting
+/// One it does not know is the default: as an error it would cost the player every other setting
 impl From<String> for UiTheme {
     fn from(name: String) -> Self {
-        if name.eq_ignore_ascii_case("forge") {
-            Self::Forge
-        } else {
+        if name.eq_ignore_ascii_case("plain") {
             Self::Plain
+        } else {
+            Self::default()
         }
     }
 }

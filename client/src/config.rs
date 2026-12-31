@@ -1173,13 +1173,15 @@ mod tests {
     }
 
     #[test]
-    fn a_config_from_before_the_looks_keeps_the_plain_one() {
+    fn a_config_from_before_the_looks_starts_in_the_forges() {
         let theme = |json: &str| serde_json::from_str::<Config>(json).unwrap().ui_theme;
-        assert_eq!(theme("{}"), UiTheme::Plain);
+        assert_eq!(theme("{}"), UiTheme::Forge);
+        assert_eq!(theme(r#"{"ui_theme": "Plain"}"#), UiTheme::Plain);
+        assert_eq!(theme(r#"{"ui_theme": "plain"}"#), UiTheme::Plain);
         assert_eq!(theme(r#"{"ui_theme": "Forge"}"#), UiTheme::Forge);
         assert_eq!(theme(r#"{"ui_theme": "forge"}"#), UiTheme::Forge);
         // one of a later version, or a slip: no reason to lose every other setting
-        assert_eq!(theme(r#"{"ui_theme": "Gilded"}"#), UiTheme::Plain);
+        assert_eq!(theme(r#"{"ui_theme": "Gilded"}"#), UiTheme::Forge);
         let written = serde_json::to_string(&UiTheme::Forge).unwrap();
         assert_eq!(written, r#""Forge""#);
     }

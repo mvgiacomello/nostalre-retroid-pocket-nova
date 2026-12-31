@@ -2319,9 +2319,12 @@ mod tests {
         let mut s = on_page(Page::Display);
         let theme = |o| o == Opt::Theme;
         s.picked = Page::Display.opts().position(theme).unwrap();
-        let events = frame_on(&mut s, enter(), |_| {});
-        let forge = |e: &GameEvent| matches!(e, GameEvent::UiThemeChanged(UiTheme::Forge));
-        assert!(events.len() == 1 && events.iter().all(forge));
+        // it starts in the forge's: to the plain one, and back
+        for look in [UiTheme::Plain, UiTheme::Forge] {
+            let events = frame_on(&mut s, enter(), |_| {});
+            let sent = matches!(events.as_slice(), [GameEvent::UiThemeChanged(to)] if *to == look);
+            assert!(sent, "{look:?}");
+        }
     }
 
     #[test]
