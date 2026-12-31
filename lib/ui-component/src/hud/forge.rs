@@ -124,12 +124,14 @@ pub(crate) fn panel(ui: &mut UiFrame, r: Rect) {
     piece(ui, Piece::PanelHot, r, WHITE);
 }
 
+/// The wall is painted brighter than a page wants it
+pub(crate) const WALL_DIM: [f32; 4] = [0.62, 0.62, 0.62, 1.0];
+
 /// The ground of a page over the whole screen: a wall of iron sheets, framed
 pub(crate) fn page(ui: &mut UiFrame) {
-    const DIM: [f32; 4] = [0.62, 0.62, 0.62, 1.0];
     let screen = Rect::new(0.0, 0.0, ui.ctx.screen_width, ui.ctx.screen_height);
     style::fill(ui, screen, style::shade(1.0));
-    piece(ui, Piece::Wall, screen, DIM);
+    piece(ui, Piece::Wall, screen, WALL_DIM);
     piece(ui, Piece::Panel, inset(screen, 2.0), WHITE);
 }
 
@@ -194,7 +196,7 @@ pub(crate) fn cap(ui: &mut UiFrame, x: f32, top: f32, w: f32, alpha: f32) {
 }
 
 /// The rim of a bar stands this far out of it
-const RIM: f32 = 2.7;
+pub(crate) const RIM: f32 = 2.7;
 /// A thin bar under a name has no room for that: its rim takes some of the bar's own
 const THIN: f32 = 10.0;
 

@@ -157,6 +157,7 @@ impl App {
             &renderer.font_atlas,
             &texture_size,
         );
+        canvas.theme = ui_ctx.theme.as_deref();
         let view = LoadingView {
             cover: state.cover(),
             loading_map: state.kind() == TransitionKind::NewMap,

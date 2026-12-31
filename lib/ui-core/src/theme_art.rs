@@ -48,33 +48,37 @@ fn spans(cut: [u32; 4], from: i32, to: i32) -> Vec<Span> {
     out
 }
 
-/// What of `spans` lies before `end`
-fn cut_off(spans: Vec<Span>, end: i32) -> Vec<Span> {
+/// What of `spans` lies from `start` to `end`
+fn cut_off(spans: Vec<Span>, start: i32, end: i32) -> Vec<Span> {
     spans
         .into_iter()
-        .filter(|s| s.to.0 < end)
+        .filter(|s| s.to.0 < end && s.to.1 > start)
         .map(|mut s| {
-            let over = (s.to.1 - end).max(0);
-            s.to.1 -= over;
-            s.from.1 -= over as u32;
+            let (under, over) = ((start - s.to.0).max(0), (s.to.1 - end).max(0));
+            s.to = (s.to.0 + under, s.to.1 - over);
+            s.from = (s.from.0 + under as u32, s.from.1 - over as u32);
             s
         })
         .collect()
 }
 
-/// `shown`: how much of its width there is of it, from the left
+/// `shown`: the part of its width there is of it, from and to
 fn mesh(
     art: &ThemeArt,
     cut: Cut,
     r: Rect,
-    shown: f32,
+    shown: (f32, f32),
     tint: [f32; 4],
 ) -> (Vec<UiVertex>, Vec<u32>) {
     let dpi = art.dpi_scale;
     let px = |v: f32| (v * dpi).round() as i32;
     let margin = cut.margin as i32;
     let across = spans(cut.x, px(r.x) - margin, px(r.x + r.w) + margin);
-    let across = cut_off(across, px(r.x + shown) + margin);
+    let across = cut_off(
+        across,
+        px(r.x + shown.0) - margin,
+        px(r.x + shown.1) + margin,
+    );
     let down = spans(cut.y, px(r.y) - margin, px(r.y + r.h) + margin);
     let (mut vertices, mut indices) = (Vec::new(), Vec::new());
     let (w, h) = (art.size.0 as f32, art.size.1 as f32);
@@ -106,17 +110,25 @@ pub fn piece(ui: &mut UiFrame, piece: Piece, r: Rect, tint: [f32; 4]) {
 
 /// [`piece`] with only its first `shown` units across there: a bar's fill, which stays in place as it drains
 pub fn filled(ui: &mut UiFrame, piece: Piece, r: Rect, shown: f32, tint: [f32; 4]) {
-    let Some(art) = &ui.ctx.theme else {
-        return;
-    };
+    let art = ui.ctx.theme.as_ref();
+    let call = art.and_then(|art| piece_call(art, piece, r, (0.0, shown), tint));
+    ui.draw_calls.extend(call);
+}
+
+/// [`filled`] for what is drawn outside a [`UiFrame`], `shown` from and to
+pub fn piece_call(
+    art: &ThemeArt,
+    piece: Piece,
+    r: Rect,
+    shown: (f32, f32),
+    tint: [f32; 4],
+) -> Option<DrawCall> {
     let (vertices, indices) = mesh(art, art.cut(piece), r, shown, tint);
-    if !vertices.is_empty() {
-        ui.draw_calls.push(DrawCall {
-            vertices: vertices.into(),
-            indices: indices.into(),
-            texture: TextureRef::Named(TEXTURE.into()),
-        });
-    }
+    (!vertices.is_empty()).then(|| DrawCall {
+        vertices: vertices.into(),
+        indices: indices.into(),
+        texture: TextureRef::Named(TEXTURE.into()),
+    })
 }
 
 /// All of `piece` once over `r`, larger or smaller than it was painted: one that is round
@@ -144,9 +156,12 @@ pub fn picture(ui: &mut UiFrame, piece: Piece, x: f32, y: f32, tint: [f32; 4]) {
 
 /// The size `piece` was painted at, without its shadow, in UI units
 pub fn size(ui: &UiFrame, piece: Piece) -> (f32, f32) {
-    let Some(art) = &ui.ctx.theme else {
-        return (0.0, 0.0);
-    };
+    let art = ui.ctx.theme.as_ref();
+    art.map_or((0.0, 0.0), |art| size_in(art, piece))
+}
+
+/// [`size`] for what is drawn outside a [`UiFrame`]
+pub fn size_in(art: &ThemeArt, piece: Piece) -> (f32, f32) {
     let cut = art.cut(piece);
     let units = |at: [u32; 4]| (at[3] - at[0] - 2 * cut.margin) as f32 / art.dpi_scale;
     (units(cut.x), units(cut.y))
@@ -180,11 +195,21 @@ mod tests {
     #[test]
     fn what_fills_a_bar_stays_in_place_as_it_drains() {
         let full = spans(CUT, 0, 50);
-        let half = cut_off(full.clone(), 30);
+        let half = cut_off(full.clone(), 0, 30);
         whole(&half, 0, 30);
         assert_eq!(half[..2], full[..2]);
         assert_eq!(half[2].from, (110, 115));
-        assert!(cut_off(full, 0).is_empty());
+        assert!(cut_off(full.clone(), 0, 0).is_empty());
+        // a light that runs along it: the picture stays where it is
+        for part in cut_off(full.clone(), 12, 33) {
+            assert!(part.to.0 >= 12 && part.to.1 <= 33);
+            let whole = full.iter().find(|s| s.to.1 > part.to.0).unwrap();
+            assert_eq!(
+                part.from.0 as i32 - part.to.0,
+                whole.from.0 as i32 - whole.to.0
+            );
+            assert_eq!(part.from.1 - part.from.0, (part.to.1 - part.to.0) as u32);
+        }
     }
 
     #[test]

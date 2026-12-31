@@ -177,6 +177,10 @@ impl Closing {
 }
 
 impl Wheel {
+    pub fn shows(&self) -> bool {
+        self.shown.is_some()
+    }
+
     /// One frame: `view` while the wheel is open, `chosen` the frame Select let go on an entry
     pub fn build(&mut self, ui: &mut UiFrame, view: Option<&WheelView>, chosen: Option<usize>) {
         let now = ui.ctx.now_ms;

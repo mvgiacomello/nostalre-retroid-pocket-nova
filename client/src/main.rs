@@ -572,6 +572,8 @@ impl App {
         if self.solo_entering && self.game.session.app_state != AppState::InGame {
             return match (&mut self.ui_context, &self.renderer) {
                 (Some(ui_ctx), Some(renderer)) => {
+                    // the way out is the frameless HUD's panel, in the look the player chose
+                    ui_ctx.frameless |= ui_ctx.theme.is_some() && reconnecting.is_some();
                     let mut ui = UiFrame::new(
                         ui_ctx,
                         &renderer.font_atlas,

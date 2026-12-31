@@ -200,6 +200,11 @@ impl Hud {
         self.touch.zones()
     }
 
+    /// The controller's wheel is on the screen: open, or fading away
+    pub fn wheel_shows(&self) -> bool {
+        self.wheel.shows()
+    }
+
     /// The controller's wheel (`HudInput::wheel`), over every window: open, following the stick, or still
     /// closing
     pub fn build_wheel(&mut self, ui: &mut UiFrame) {

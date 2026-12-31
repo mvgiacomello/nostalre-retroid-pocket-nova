@@ -367,7 +367,7 @@ pub fn build_in_game_ui(
 
     // not over a page or the wheel, nor in the way of a dialog
     let info = info_up || windows.item_info_window.takes_keys();
-    let wheel_up = windows.hud.input.wheel.is_some();
+    let wheel_up = windows.hud.wheel_shows();
     let covered = full_page
         || wheel_up
         || other_modal
@@ -1174,12 +1174,14 @@ mod tests {
     /// The wheel lies over all of the HUD: its labels reach down to the skill rows, and to the "up" buttons
     #[test]
     fn nothing_of_the_hud_is_drawn_over_the_wheel() {
+        use nostalre_resources::ui::basic::LV_UP_OFF;
         use nostalre_ui::draw::TextureRef;
         use nostalre_ui_component::hud::WheelView;
         let (mut game, mut windows, mut state) =
             (GameState::new(), Windows::new(), StateCache::new());
-        let mut calls = |game: &mut GameState, windows: &mut Windows| {
+        let mut calls = |game: &mut GameState, windows: &mut Windows, now_ms: u64| {
             let mut ctx = UiContext::new(853.0, 640.0);
+            ctx.now_ms = now_ms;
             ctx.pad_labels = true;
             let mut ui = test_frame(&mut ctx, &mut state);
             build_in_game_ui(game, windows, &mut ui, &|_| None, &[]);
@@ -1187,11 +1189,13 @@ mod tests {
                 let mut at = c.vertices.iter().map(|v| v.position);
                 matches!(c.texture, TextureRef::White) && at.any(|p| p == [853.0, 640.0])
             });
-            (ui.draw_calls.len(), veil)
+            let up = |t: &TextureRef| matches!(t, TextureRef::Named(n) if &**n == LV_UP_OFF);
+            let button = ui.draw_calls.iter().any(|c| up(&c.texture));
+            (ui.draw_calls.len(), veil, button)
         };
-        calls(&mut game, &mut windows);
-        let (hud, none) = calls(&mut game, &mut windows);
-        assert_eq!(none, None);
+        calls(&mut game, &mut windows, 0);
+        let (hud, veil, _) = calls(&mut game, &mut windows, 0);
+        assert_eq!(veil, None);
         game.character.skill_point = 1;
         windows.levelup_notification.notify_job_level_up();
         windows.hud.input.wheel = Some(WheelView {
@@ -1200,7 +1204,16 @@ mod tests {
             stick: (0.0, 0.0),
             release: "Select",
         });
-        assert_eq!(calls(&mut game, &mut windows).1, Some(hud));
+        let mut wheel_and_button = |windows: &mut Windows, now_ms| {
+            let (_, veil, button) = calls(&mut game, windows, now_ms);
+            (veil, button)
+        };
+        assert_eq!(wheel_and_button(&mut windows, 1000), (Some(hud), false));
+        // let go: it fades away, and is over everything until it has
+        windows.hud.input.wheel = None;
+        assert_eq!(wheel_and_button(&mut windows, 2000), (Some(hud), false));
+        assert_eq!(wheel_and_button(&mut windows, 2050), (Some(hud), false));
+        assert_eq!(wheel_and_button(&mut windows, 3000), (None, true));
     }
 
     /// The world map is a page over the whole screen: nothing of the HUD, nor the chat, is drawn on it

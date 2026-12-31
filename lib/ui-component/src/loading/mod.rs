@@ -3,10 +3,13 @@
 //! take the place of [`ThemedLoadingScreen`], the menus' look. The world keeps rendering under it, so a
 //! screen that leaves some of it uncovered (a live view of the map behind a veil) needs nothing more from the game.
 
-use crate::hud::style;
+use crate::hud::{forge, style};
 use nostalre_renderer::font_atlas::{FontAtlas, hud_char};
+use nostalre_renderer::ui_theme::{Piece, ThemeArt};
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::UiFrame;
+use nostalre_ui::rect::Rect;
+use nostalre_ui::theme_art;
 
 /// What the transition tells the loading screen each frame
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +34,8 @@ pub struct LoadingCanvas<'a> {
     pub atlas: &'a FontAtlas,
     /// A loaded texture's size, None when it is not loaded
     pub texture_size: &'a dyn Fn(&str) -> Option<(u32, u32)>,
+    /// The windows' look, when it is a themed one
+    pub theme: Option<&'a ThemeArt>,
     pub draw_calls: Vec<DrawCall>,
 }
 
@@ -46,6 +51,7 @@ impl<'a> LoadingCanvas<'a> {
             height,
             atlas,
             texture_size,
+            theme: None,
             draw_calls: Vec::new(),
         }
     }
@@ -66,6 +72,18 @@ impl<'a> LoadingCanvas<'a> {
             indices: indices.into(),
             texture: TextureRef::Named(path.to_string().into()),
         });
+    }
+
+    /// The theme's `piece` over `r`; nothing without a theme
+    fn piece(&mut self, piece: Piece, r: Rect, tint: [f32; 4]) {
+        self.part(piece, r, (0.0, r.w), tint);
+    }
+
+    /// [`Self::piece`] with only what of it is `shown`, from and to: that moves, the picture does not
+    fn part(&mut self, piece: Piece, r: Rect, shown: (f32, f32), tint: [f32; 4]) {
+        let theme = self.theme;
+        let call = theme.and_then(|art| theme_art::piece_call(art, piece, r, shown, tint));
+        self.draw_calls.extend(call);
     }
 
     /// `text` centred on `center_x`, its top at `y`
@@ -103,7 +121,8 @@ pub trait LoadingScreen {
 }
 
 /// The app's own: "LOADING" as the menus write a heading, over a thin bar, on the hub's dark blue, so nothing jumps
-/// from the hub through the login to the map. A warp within the map is a blink to that blue.
+/// from the hub through the login to the map. A warp within the map is a blink to that blue. In the Dwarven Forge look
+/// the ground is its wall of iron, as the app's is then, with the mask over the heading and embers in the bar.
 pub struct ThemedLoadingScreen;
 
 const TITLE: &str = "LOADING";
@@ -112,6 +131,9 @@ const BAR_WIDTH: f32 = 200.0;
 const BAR_HEIGHT: f32 = 2.0;
 const BAR_GAP: f32 = 12.0;
 const BAR_TRACK: [f32; 4] = style::faded(style::ACCENT, 0.2);
+const FORGE_BAR_WIDTH: f32 = 380.0;
+const FORGE_BAR_HEIGHT: f32 = 12.0;
+const CREST_GAP: f32 = 20.0;
 /// While how far the wait is isn't known, a piece this long (of the bar) runs along it in this many seconds
 const SWEEP: f32 = 0.3;
 const SWEEP_SECS: f32 = 1.4;
@@ -124,6 +146,14 @@ const BACKDROP: [[f32; 4]; 3] = [
 
 fn backdrop(canvas: &mut LoadingCanvas) {
     let (w, half) = (canvas.width, canvas.height / 2.0);
+    if canvas.theme.is_some() {
+        // `forge::page`, without a frame of the UI
+        let screen = Rect::new(0.0, 0.0, w, canvas.height);
+        canvas.rect(0.0, 0.0, w, canvas.height, [0.0, 0.0, 0.0, 1.0]);
+        canvas.piece(Piece::Wall, screen, forge::WALL_DIM);
+        canvas.piece(Piece::Panel, forge::inset(screen, 2.0), [1.0; 4]);
+        return;
+    }
     for (i, y) in [0.0, half].into_iter().enumerate() {
         let (verts, indices) =
             draw::quad_vertices_vgrad(0.0, y, w, half, BACKDROP[i], BACKDROP[i + 1]);
@@ -145,13 +175,26 @@ fn title_and_bar(canvas: &mut LoadingCanvas, (from, to): (f32, f32)) {
     let atlas = canvas.atlas;
     let advance = |c: char| atlas.glyph(hud_char(c)).advance + TITLE_SPACING;
     let title_w = TITLE.chars().map(advance).sum::<f32>() - TITLE_SPACING;
-    let height = atlas.hud_line_height + BAR_GAP + BAR_HEIGHT;
-    let top = ((canvas.height - height) / 2.0).floor();
+    let (ink, bar_width, bar_height) = match canvas.theme {
+        Some(_) => (forge::AMBER, FORGE_BAR_WIDTH, FORGE_BAR_HEIGHT),
+        None => (style::ACCENT, BAR_WIDTH, BAR_HEIGHT),
+    };
+    let crest = canvas
+        .theme
+        .map(|art| theme_art::size_in(art, Piece::Crest));
+    let over = crest.map_or(0.0, |(_, h)| h + CREST_GAP);
+    let height = over + atlas.hud_line_height + BAR_GAP + bar_height;
+    let mut top = ((canvas.height - height) / 2.0).floor();
+    if let Some((w, h)) = crest {
+        let x = ((canvas.width - w) / 2.0).floor();
+        canvas.piece(Piece::Crest, Rect::new(x, top, w, h), [1.0; 4]);
+        top += over;
+    }
     let mut x = ((canvas.width - title_w) / 2.0).floor();
     for c in TITLE.chars() {
         let glyph = hud_char(c).to_string();
         let baseline = top + atlas.hud_ascent;
-        let (verts, indices) = draw::text_vertices(&glyph, x, baseline, style::ACCENT, atlas);
+        let (verts, indices) = draw::text_vertices(&glyph, x, baseline, ink, atlas);
         canvas.draw_calls.push(DrawCall {
             vertices: verts.into(),
             indices: indices.into(),
@@ -159,9 +202,17 @@ fn title_and_bar(canvas: &mut LoadingCanvas, (from, to): (f32, f32)) {
         });
         x += advance(c);
     }
-    let bar_w = BAR_WIDTH.min(canvas.width * 0.8);
+    let bar_w = bar_width.min(canvas.width * 0.8);
     let bar_x = ((canvas.width - bar_w) / 2.0).floor();
     let bar_y = top + atlas.hud_line_height + BAR_GAP;
+    if canvas.theme.is_some() {
+        let bar = Rect::new(bar_x, bar_y, bar_w, bar_height);
+        canvas.piece(Piece::Trough, forge::inset(bar, -forge::RIM), [1.0; 4]);
+        if to > from {
+            canvas.part(Piece::FluidXp, bar, (bar_w * from, bar_w * to), [1.0; 4]);
+        }
+        return;
+    }
     canvas.rect(bar_x, bar_y, bar_w, BAR_HEIGHT, BAR_TRACK);
     if to > from {
         let (x, w) = (bar_x + bar_w * from, bar_w * (to - from));
@@ -171,7 +222,9 @@ fn title_and_bar(canvas: &mut LoadingCanvas, (from, to): (f32, f32)) {
 
 fn on_frame(ui: &mut UiFrame, draw: impl FnOnce(&mut LoadingCanvas)) {
     let (w, h) = (ui.ctx.screen_width, ui.ctx.screen_height);
+    let theme = ui.ctx.theme.clone();
     let mut canvas = LoadingCanvas::new(w, h, ui.atlas, &|_| None);
+    canvas.theme = theme.as_deref();
     draw(&mut canvas);
     let calls = canvas.draw_calls;
     ui.draw_calls.extend(calls);
@@ -215,12 +268,25 @@ impl LoadingScreen for ThemedLoadingScreen {
 mod tests {
     use super::*;
     use nostalre_ui::context::UiContext;
+    use nostalre_ui::layout_check::forge_at;
     use nostalre_ui::state::StateCache;
     use nostalre_ui::test_support::{atlas, test_frame};
 
     fn draw_at(w: f32, h: f32, cover: f32, loading_map: bool, progress: f32) -> Vec<DrawCall> {
+        draw_in(None, w, h, cover, loading_map, progress)
+    }
+
+    fn draw_in(
+        theme: Option<&ThemeArt>,
+        w: f32,
+        h: f32,
+        cover: f32,
+        loading_map: bool,
+        progress: f32,
+    ) -> Vec<DrawCall> {
         let size = |_: &str| None;
         let mut canvas = LoadingCanvas::new(w, h, atlas(), &size);
+        canvas.theme = theme;
         let view = LoadingView {
             cover,
             loading_map,
@@ -323,6 +389,47 @@ mod tests {
             for (a, b) in a.vertices.iter().zip(b.vertices.iter()) {
                 assert_eq!((a.position, a.color), (b.position, b.color));
             }
+        }
+    }
+
+    /// In the forge's look: the mask, the heading and the bar one under the other within the frame, and the bar as full
+    /// as the load is; the login's the same screen
+    #[test]
+    fn the_forges_loading_screen_is_one_too() {
+        let theme = forge_at(1.0);
+        for (w, h) in [(640.0, 853.0), (853.0, 640.0), (1280.0, 720.0)] {
+            let calls = draw_in(Some(&theme), w, h, 0.25, true, 0.5);
+            let faded = calls.iter().flat_map(|c| c.vertices.iter());
+            assert!(faded.map(|v| v.color[3]).all(|a| a <= 0.25 + 1e-6));
+            let mut named = calls
+                .iter()
+                .filter(|c| matches!(c.texture, TextureRef::Named(_)));
+            let mut next = || bounds(named.next());
+            let (_wall, frame, mask, trough, lit) = (next(), next(), next(), next(), next());
+            let title = bounds(letters(&calls));
+            assert!(
+                mask[1] > frame[1] + 14.0 && mask[3] <= title[1] + 1.0,
+                "{w}x{h}"
+            );
+            assert!(
+                title[3] < trough[1] && trough[3] < frame[3] - 14.0,
+                "{w}x{h}"
+            );
+            for [x0, _, x1, _] in [mask, title, trough] {
+                assert!(((x0 + x1) / 2.0 - w / 2.0).abs() < 3.0, "centred on {w}");
+            }
+            let (whole, half) = (trough[2] - trough[0], lit[2] - lit[0]);
+            assert!((half / whole - 0.5).abs() < 0.02, "{half} of {whole}");
+            assert!(lit[0] >= trough[0] && lit[3] <= trough[3]);
+
+            let mut ctx = UiContext::new(w, h);
+            ctx.theme = Some(theme.clone());
+            let mut state = StateCache::new();
+            let mut ui = test_frame(&mut ctx, &mut state);
+            draw_entering(&mut ui);
+            let map = draw_in(Some(&theme), w, h, 1.0, true, 0.0);
+            assert_eq!(bounds(&ui.draw_calls), bounds(&map));
+            assert_eq!(ui.draw_calls.len(), map.len());
         }
     }
 
