@@ -18,8 +18,6 @@ const LIST_SHARE: f32 = 0.42;
 const CHOICE_ROW_BASE: u32 = ROW_BASE_ID + 100;
 /// The items' rows, past the choices'
 const ITEM_ROW_BASE: u32 = ROW_BASE_ID + 200;
-/// Over the bag, as the skill-bar picker shades the page
-const SHADE: [f32; 4] = style::shade(0.88);
 /// The chooser's widest, centred over the page
 const PANEL_MAX_W: f32 = 1100.0;
 const PANEL_PAD: f32 = 16.0;
@@ -147,7 +145,7 @@ impl Chooser {
         }
 
         // the bag shaded under it, the chooser centred: the box's name, what to do, then the choices
-        style::fill(ui, area, SHADE);
+        frame::shade(ui, area);
         let w = (area.w - 2.0 * PANEL_PAD).clamp(0.0, PANEL_MAX_W);
         let area = Rect::new(
             area.x + ((area.w - w) / 2.0).floor(),

@@ -57,6 +57,7 @@ use nostalre_ui::context::UiContext;
 use nostalre_ui::frame::{UiFrame, UiOutput};
 use nostalre_ui::state::StateCache;
 use nostalre_ui_component::account::char_create_window::CharCreateWindow;
+use nostalre_ui_component::hud::papered;
 use nostalre_ui_component::account::char_select_window::CharSelectWindow;
 use nostalre_ui_component::account::login_server_list_window::{
     LoginServerEntry, LoginServerListWindow,
@@ -553,7 +554,8 @@ impl App {
         let now_ms = self.start_time.elapsed().as_millis() as u64;
         if let Some(ui_ctx) = &mut self.ui_context {
             ui_ctx.now_ms = now_ms;
-            ui_ctx.theme = self.renderer.as_ref().and_then(|r| r.ui_theme.clone());
+            let theme = self.renderer.as_ref().and_then(|r| r.ui_theme.clone());
+            ui_ctx.theme = theme.filter(|_| self.windows.hud.is_modern());
             if self.game.session.app_state != AppState::InGame {
                 // the account screens are kRO's windows; the messages over them are the frameless HUD's
                 ui_ctx.frameless =
@@ -625,7 +627,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    let events = self.account_dialog.over(&mut ui, |ui| server_win.build(ui));
+                    let events = self.account_dialog.over(&mut ui, |ui| papered(ui, |ui| server_win.build(ui)));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -652,7 +654,7 @@ impl App {
                     );
                     let events = self
                         .account_dialog
-                        .over(&mut ui, |ui| self.login_window.build(ui));
+                        .over(&mut ui, |ui| papered(ui, |ui| self.login_window.build(ui)));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -677,7 +679,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    let events = self.account_dialog.over(&mut ui, |ui| server_win.build(ui));
+                    let events = self.account_dialog.over(&mut ui, |ui| papered(ui, |ui| server_win.build(ui)));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -702,7 +704,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    let events = self.account_dialog.over(&mut ui, |ui| char_win.build(ui));
+                    let events = self.account_dialog.over(&mut ui, |ui| papered(ui, |ui| char_win.build(ui)));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -727,7 +729,7 @@ impl App {
                         &mut ui,
                         account_bg.clone().map(Into::into),
                     );
-                    let events = self.account_dialog.over(&mut ui, |ui| create_win.build(ui));
+                    let events = self.account_dialog.over(&mut ui, |ui| papered(ui, |ui| create_win.build(ui)));
                     (ui.finish(), events)
                 } else {
                     (UiOutput::default(), Vec::new())
@@ -1141,6 +1143,9 @@ impl ApplicationHandler for App {
                     let covered = self.soft_keyboard.covered_px();
                     if let Some(ui) = &mut self.ui_context {
                         ui.keyboard_h = covered / ui.dpi_scale;
+                    }
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.drop_unused_theme();
                     }
                     self.build_ui(elapsed)
                 };

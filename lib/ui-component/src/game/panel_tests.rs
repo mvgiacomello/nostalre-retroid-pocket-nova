@@ -9,7 +9,7 @@ use crate::game::npc_dialog::NpcDialog;
 use crate::game::npc_shop::NpcShop;
 use crate::game::storage_window::StorageWindow;
 use crate::game::system_menu::SystemMenu;
-use crate::menu::layouts::SCREENS;
+use crate::menu::layouts::{SCREENS, forge_too, look};
 use crate::{BuildCtx, InGameWindow};
 use nostalre_game::character::Character;
 use nostalre_game::data_table::DataTable;
@@ -41,6 +41,7 @@ impl Stage {
     fn at((w, h, dpi): (f32, f32, f32)) -> Self {
         let mut ctx = UiContext::new(w, h);
         ctx.frameless = true;
+        ctx.theme = look(dpi);
         ctx.pad_labels = true;
         Self {
             ctx,
@@ -951,3 +952,33 @@ fn a_panel_opens_over_the_window_pressed_last() {
     let (events, _) = stage.tap(row, |s| show(s, &mut dialog));
     assert_eq!(events.len(), 1, "the choice, not the hotbar, is pressed");
 }
+
+forge_too!(
+    a_talk_fits_every_screen_whatever_it_asks,
+    the_talk_is_a_wide_panel_low_on_the_screen_with_the_buttons_glyphs,
+    one_tap_on_a_choice_takes_it,
+    the_keys_reach_the_last_of_many_choices,
+    a_long_talk_scrolls_to_its_end_and_the_next_page_starts_at_its_top,
+    buying_from_an_npc_is_a_choice_of_rows,
+    an_amount_needs_no_keyboard,
+    what_is_typed_in_a_dialog_shows_over_the_on_screen_keyboard,
+    a_shop_fits_every_screen,
+    a_shop_line_is_bought_with_taps_alone,
+    the_keys_scroll_a_shop_by_the_rows_its_panel_shows,
+    the_storage_fits_every_screen,
+    a_controller_moves_items_between_storage_bag_and_cart,
+    a_tap_stores_an_item_and_the_tabs_turn,
+    the_cart_fits_and_a_controller_moves_items_both_ways,
+    the_carts_panel_waits_while_the_storage_is_open,
+    a_controller_reads_what_the_picked_line_is,
+    a_finger_drags_the_storages_lists,
+    a_controller_walks_the_death_menu,
+    a_question_covers_the_death_menu_for_a_finger,
+    a_new_death_asks_nothing_yet,
+    a_message_over_the_account_screens_is_answered_alone,
+    messages_and_questions_fit_every_screen,
+    a_controller_answers_for_a_missing_map,
+    leaving_the_storage_leaves_no_inventory_window,
+    the_classic_hud_keeps_its_windows,
+    a_panel_opens_over_the_window_pressed_last,
+);

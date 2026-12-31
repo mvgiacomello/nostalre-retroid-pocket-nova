@@ -3,7 +3,7 @@
 use super::*;
 use crate::game::hotkey_bar::{HotkeyBarWindow, dock_height};
 use crate::game::levelup_notification_window::LevelUpNotificationWindow;
-use crate::menu::layouts::SCREENS;
+use crate::menu::layouts::{SCREENS, forge_too, look};
 use crate::{InGameWindow, Window};
 use nostalre_game::character::Character;
 use nostalre_game::data_table::DataTable;
@@ -57,8 +57,10 @@ impl Stage {
             },
             ..Default::default()
         };
+        let mut ctx = UiContext::new(w, h);
+        (ctx.frameless, ctx.theme) = (true, look(dpi));
         Self {
-            ctx: UiContext::new(w, h),
+            ctx,
             state: StateCache::new(),
             character,
             hud,
@@ -524,3 +526,38 @@ fn the_chat_keeps_above_the_turn_buttons() {
         assert!(screen.1 - stage.hud.touch_left_column_h(&ui) <= turn.y);
     }
 }
+
+/// Upright, the SP bar already meets the wallet in the plain look: the plates are to cover no more than that
+#[test]
+fn the_forges_plates_cover_none_of_the_huds_text() {
+    for screen in SCREENS.into_iter().chain([(640.0, 853.0, 1.5)]) {
+        let covered = |theme| {
+            let mut stage = Stage::at(screen);
+            stage.ctx.pad_labels = true;
+            stage.ctx.theme = theme;
+            let shot = stage.frame();
+            shot.save(&format!("hud-plates-{}x{}", screen.0, screen.1));
+            shot.covered()
+                .into_iter()
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        let forge = nostalre_ui::layout_check::forge_at(screen.2);
+        assert_eq!(covered(Some(forge)), covered(None), "{screen:?}");
+    }
+}
+
+forge_too!(
+    the_on_screen_controls_stand_clear_of_the_hotbar_and_the_gauges,
+    the_up_buttons_cover_nothing,
+    the_party_the_attackers_and_the_chat_share_the_left_side,
+    a_long_map_name_stays_clear_of_the_buttons_beside_the_minimap,
+    the_chat_over_the_keyboard_stands_under_the_party,
+    the_announcements_have_a_place_of_their_own,
+    an_announcement_is_no_tower_at_the_largest_scale,
+    a_tap_on_the_controllers_row_is_not_the_hidden_sticks,
+    the_auto_fight_pill_shows_and_a_tap_on_it_is_told,
+    touch_controls_switched_off_are_gone_with_either_hints,
+    a_dialogs_panel_takes_the_controls_away,
+    the_chat_keeps_above_the_turn_buttons,
+);

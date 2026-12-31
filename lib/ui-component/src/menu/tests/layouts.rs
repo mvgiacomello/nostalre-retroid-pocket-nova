@@ -30,6 +30,38 @@ pub(crate) const SCREENS: [(f32, f32, f32); 3] = [
     (1280.0 / 1.75, 960.0 / 1.75, 1.75),
 ];
 
+thread_local! {
+    static FORGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The look's art for a test's frame: the Dwarven Forge's inside [`in_forge`], else none
+pub(crate) fn look(dpi: f32) -> Option<std::sync::Arc<nostalre_renderer::ui_theme::ThemeArt>> {
+    FORGE
+        .get()
+        .then(|| nostalre_ui::layout_check::forge_at(dpi))
+}
+
+/// Runs a test of the plain look in the Dwarven Forge: each test has a thread of its own
+pub(crate) fn in_forge(test: fn()) {
+    FORGE.set(true);
+    test();
+}
+
+/// The named tests of the plain look once more, in the Dwarven Forge
+macro_rules! forge_too {
+    ($($test:ident),* $(,)?) => {
+        mod forge {
+            $(
+                #[test]
+                fn $test() {
+                    $crate::menu::layouts::in_forge(super::$test);
+                }
+            )*
+        }
+    };
+}
+pub(crate) use forge_too;
+
 const DRAGON_KNIGHT: u16 = 4252;
 const LONG_NAMES: [&str; 11] = [
     "Celestial Valkyrie Helm of the Seventh Heaven",
@@ -290,6 +322,8 @@ impl Stage {
         ctx.local_aid = 1;
         let mut state = StateCache::new();
         let mut ui_ctx = UiContext::new(w, h);
+        ui_ctx.frameless = true;
+        ui_ctx.theme = look(dpi);
         ui_ctx.pad_labels = true;
         set(&mut ui_ctx);
         let atlas = atlas_at(dpi);
@@ -590,3 +624,46 @@ fn every_settings_page_fits_from_top_to_bottom() {
         }
     });
 }
+
+/// The menu in the Dwarven Forge, its bag open
+fn forged_bag() -> Stage {
+    FORGE.set(true);
+    let mut stage = Stage::new(SCREENS[1]);
+    stage.menu.open_on(HotkeyAction::ToggleInventory);
+    stage
+}
+
+#[test]
+fn a_tabs_whole_plate_takes_the_finger() {
+    let mut stage = forged_bag();
+    let shot = stage.frame(|_| {});
+    let tab = shot.widget(WidgetId(TAB_BASE_ID + 2)).unwrap();
+    let label = shot.text("Etc").unwrap().rect;
+    assert!(tab.x <= label.x - 10.0 && tab.x + tab.w >= label.x + label.w + 10.0);
+}
+
+#[test]
+fn the_slot_picked_with_the_controller_is_lit() {
+    let mut stage = forged_bag();
+    stage.frame(|ui| ui.pressed_codes.push(Code::KeyS));
+    let shot = stage.frame(|_| {});
+    let slot = |i: u32| shot.widget(WidgetId(SLOT_BASE_ID + i)).unwrap();
+    // its embers lie on the slot
+    assert_eq!((shot.pieces_on(slot(0)), shot.pieces_on(slot(1))), (2, 1));
+}
+
+forge_too!(
+    the_first_page_fits,
+    a_question_fits_its_line,
+    items_fit,
+    the_choosers_over_the_bag_fit,
+    equipment_fits_and_its_names_can_be_read,
+    skills_and_the_skill_bar_picker_fit,
+    classic_shows_no_traits_and_its_own_skill_tree,
+    status_fits_or_scrolls_to_the_picked_row,
+    quests_and_party_fit,
+    the_friends_fit,
+    the_commands_fit,
+    the_controller_page_fits_from_top_to_bottom,
+    every_settings_page_fits_from_top_to_bottom,
+);

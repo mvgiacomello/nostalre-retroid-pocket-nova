@@ -1,5 +1,5 @@
 //! Draws a themed look's pieces ([`ThemeArt`]) on whole pixels: a frame's ends keep their size, its middle repeats.
-use crate::draw::{DrawCall, TextureRef};
+use crate::draw::{self, DrawCall, TextureRef};
 use crate::frame::UiFrame;
 use crate::rect::Rect;
 use nostalre_renderer::ui_renderer::UiVertex;
@@ -48,11 +48,33 @@ fn spans(cut: [u32; 4], from: i32, to: i32) -> Vec<Span> {
     out
 }
 
-fn mesh(art: &ThemeArt, cut: Cut, r: Rect, tint: [f32; 4]) -> (Vec<UiVertex>, Vec<u32>) {
+/// What of `spans` lies before `end`
+fn cut_off(spans: Vec<Span>, end: i32) -> Vec<Span> {
+    spans
+        .into_iter()
+        .filter(|s| s.to.0 < end)
+        .map(|mut s| {
+            let over = (s.to.1 - end).max(0);
+            s.to.1 -= over;
+            s.from.1 -= over as u32;
+            s
+        })
+        .collect()
+}
+
+/// `shown`: how much of its width there is of it, from the left
+fn mesh(
+    art: &ThemeArt,
+    cut: Cut,
+    r: Rect,
+    shown: f32,
+    tint: [f32; 4],
+) -> (Vec<UiVertex>, Vec<u32>) {
     let dpi = art.dpi_scale;
     let px = |v: f32| (v * dpi).round() as i32;
     let margin = cut.margin as i32;
     let across = spans(cut.x, px(r.x) - margin, px(r.x + r.w) + margin);
+    let across = cut_off(across, px(r.x + shown) + margin);
     let down = spans(cut.y, px(r.y) - margin, px(r.y + r.h) + margin);
     let (mut vertices, mut indices) = (Vec::new(), Vec::new());
     let (w, h) = (art.size.0 as f32, art.size.1 as f32);
@@ -79,10 +101,15 @@ fn mesh(art: &ThemeArt, cut: Cut, r: Rect, tint: [f32; 4]) -> (Vec<UiVertex>, Ve
 
 /// `piece` filling `r`, its shadow outside it. Nothing without a theme
 pub fn piece(ui: &mut UiFrame, piece: Piece, r: Rect, tint: [f32; 4]) {
+    filled(ui, piece, r, r.w, tint);
+}
+
+/// [`piece`] with only its first `shown` units across there: a bar's fill, which stays in place as it drains
+pub fn filled(ui: &mut UiFrame, piece: Piece, r: Rect, shown: f32, tint: [f32; 4]) {
     let Some(art) = &ui.ctx.theme else {
         return;
     };
-    let (vertices, indices) = mesh(art, art.cut(piece), r, tint);
+    let (vertices, indices) = mesh(art, art.cut(piece), r, shown, tint);
     if !vertices.is_empty() {
         ui.draw_calls.push(DrawCall {
             vertices: vertices.into(),
@@ -90,6 +117,22 @@ pub fn piece(ui: &mut UiFrame, piece: Piece, r: Rect, tint: [f32; 4]) {
             texture: TextureRef::Named(TEXTURE.into()),
         });
     }
+}
+
+/// All of `piece` once over `r`, larger or smaller than it was painted: one that is round
+pub fn stretched(ui: &mut UiFrame, piece: Piece, r: Rect, tint: [f32; 4]) {
+    let Some(art) = &ui.ctx.theme else {
+        return;
+    };
+    let (cut, (w, h)) = (art.cut(piece), art.size);
+    let uv = |x: u32, y: u32| [x as f32 / w as f32, y as f32 / h as f32];
+    let (from, to) = (uv(cut.x[0], cut.y[0]), uv(cut.x[3], cut.y[3]));
+    let (vertices, indices) = draw::quad_vertices_uv(r.x, r.y, r.w, r.h, from, to, tint);
+    ui.draw_calls.push(DrawCall {
+        vertices: vertices.into(),
+        indices: indices.into(),
+        texture: TextureRef::Named(TEXTURE.into()),
+    });
 }
 
 /// `piece` as it was painted, its top left corner at (x, y)
@@ -132,6 +175,16 @@ mod tests {
         let s = spans(CUT, 0, 50);
         whole(&s, 0, 50);
         assert_eq!((s[1].from, s[2].from), ((115, 130), (110, 125)));
+    }
+
+    #[test]
+    fn what_fills_a_bar_stays_in_place_as_it_drains() {
+        let full = spans(CUT, 0, 50);
+        let half = cut_off(full.clone(), 30);
+        whole(&half, 0, 30);
+        assert_eq!(half[..2], full[..2]);
+        assert_eq!(half[2].from, (110, 115));
+        assert!(cut_off(full, 0).is_empty());
     }
 
     #[test]

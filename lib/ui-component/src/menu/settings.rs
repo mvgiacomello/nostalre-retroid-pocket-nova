@@ -228,7 +228,7 @@ impl Opt {
             Self::Hud => {
                 "Frameless: nostalRE's HUD and this menu. Classic: kRO's windows (closes this menu)."
             }
-            Self::Theme => "Dwarven Forge: black iron and embers, on an item's details so far.",
+            Self::Theme => "Dwarven Forge: black iron and embers, on the menu, the HUD and every window.",
             Self::TouchControls => {
                 "The on-screen stick and buttons. Off: a finger can only tap, not turn the camera."
             }

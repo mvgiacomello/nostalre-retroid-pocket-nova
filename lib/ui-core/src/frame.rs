@@ -32,6 +32,8 @@ pub struct UiFrame<'a> {
     saved_positions: &'a HashMap<u32, [f32; 2]>,
     drag_started_this_frame: Option<WidgetId>,
     current_window: Option<WidgetId>,
+    /// Between `reserve_frames` and `take_frames`: the windows entered, each with the draw call kept free under it
+    entered: Option<Vec<(Rect, usize)>>,
     hovered_window: Option<WidgetId>,
     z_order_snapshot: Vec<WidgetId>,
     modal_layers: Vec<WidgetId>,
@@ -342,6 +344,7 @@ impl<'a> UiFrame<'a> {
             saved_positions,
             drag_started_this_frame: None,
             current_window: None,
+            entered: None,
             hovered_window: None,
             z_order_snapshot: Vec::new(),
             modal_layers: Vec::new(),
@@ -461,10 +464,29 @@ impl<'a> UiFrame<'a> {
 
     pub fn enter_window(&mut self, id: WidgetId, rect: Rect) {
         self.current_window = Some(id);
+        if let Some(entered) = &mut self.entered {
+            entered.push((rect, self.draw_calls.len()));
+            self.draw_calls.push(DrawCall {
+                vertices: Vec::new().into(),
+                indices: Vec::new().into(),
+                texture: TextureRef::White,
+            });
+        }
         let wr = self
             .state
             .get_or_default::<WindowRects>(WINDOW_RECTS_STATE_ID);
         wr.current_rects.insert(id, rect);
+    }
+
+    /// Keeps a draw call free under each window entered from now on, for a frame around it. Put in afterwards it
+    /// would move the calls that windows note as the place of their sprites
+    pub fn reserve_frames(&mut self) {
+        self.entered = Some(Vec::new());
+    }
+
+    /// The windows entered since, and which call is free under each
+    pub fn take_frames(&mut self) -> Vec<(Rect, usize)> {
+        self.entered.take().unwrap_or_default()
     }
 
     pub fn enter_window_passthrough(&mut self, id: WidgetId, rect: Rect) {

@@ -3,7 +3,7 @@ use crate::helper::window_chrome::fill;
 use crate::helper::window_chrome::{
     SYS_BASE_OFF_TEX, SYS_BASE_ON_TEX, TITLEBAR_TEX, draw_sys_button, draw_titlebar, text_color,
 };
-use crate::hud::{place_name, style};
+use crate::hud::{forge, place_name, style};
 use crate::{BuildCtx, InGameWindow, Window};
 use nostalre_game::data_table::DataTable;
 use nostalre_game::data_table::map_position_table::WorldMapRect;
@@ -266,7 +266,11 @@ impl WorldMapWindow {
         {
             ui.any_interactive_hovered = true;
         }
-        style::fill(ui, Rect::new(0.0, 0.0, w, h), PAGE_VEIL);
+        if forge::chosen(ui) {
+            forge::page(ui);
+        } else {
+            style::fill(ui, Rect::new(0.0, 0.0, w, h), PAGE_VEIL);
+        }
 
         let line = style::line(ui);
         let baseline = style::baseline(ui, PAGE_EDGE);
@@ -669,8 +673,12 @@ impl InGameWindow for WorldMapWindow {
             let panel_h = PREVIEW_SIZE + PREVIEW_LABEL_H + PREVIEW_MARGIN * 2.0;
             let panel_x = map_x + map_w - panel_w - PREVIEW_MARGIN;
             let panel_y = map_y + map_h - panel_h - PREVIEW_MARGIN;
-            fill(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BG);
-            Self::outline(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BORDER);
+            if forge::chosen(ui) {
+                forge::plate(ui, Rect::new(panel_x, panel_y, panel_w, panel_h), 1.0);
+            } else {
+                fill(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BG);
+                Self::outline(ui, panel_x, panel_y, panel_w, panel_h, PANEL_BORDER);
+            }
 
             let img_x = panel_x + PREVIEW_MARGIN;
             let img_y = panel_y + PREVIEW_MARGIN;

@@ -1,6 +1,7 @@
 //! Top left, down the screen: the party's other members, the companions (homunculus, mercenary, pet
 //! last), what is attacking you. The chat stands under it, so on a small screen the rows get smaller.
 use super::Unit;
+use super::forge;
 use super::style::{self, Fill};
 use crate::BuildCtx;
 use nostalre_game::character::job_class_name;
@@ -156,7 +157,9 @@ pub fn build(ui: &mut UiFrame, ctx: &BuildCtx, lowest: f32) -> Option<f32> {
     let small = TOP - SECTION_GAP + tall > lowest;
     let mut y = TOP - SECTION_GAP;
     for (heading, rows) in &sections {
-        y = section(ui, y + SECTION_GAP, heading, rows, small);
+        let (from, top) = (ui.draw_calls.len(), y + SECTION_GAP);
+        y = section(ui, top, heading, rows, small);
+        forge::plate_behind(ui, from, Rect::new(LEFT, top, WIDTH, y - top));
     }
     Some(y)
 }
@@ -194,10 +197,17 @@ pub fn attackers(ui: &mut UiFrame, attackers: &[Unit], place: AttackersPlace) ->
     let line = style::line(ui);
     let (x, mut y, w, shown) = place.list(line, attackers.len());
     let heading = if shown < attackers.len() {
-        format!("Attacking you · {}", attackers.len())
+        let all = format!("Attacking you · {}", attackers.len());
+        // this look cuts what does not fit, and how many there are is at the end
+        if forge::chosen(ui) && style::heading_width(ui, &all) > w {
+            format!("Foes · {}", attackers.len())
+        } else {
+            all
+        }
     } else {
         "Attacking you".to_string()
     };
+    let (from, top) = (ui.draw_calls.len(), y);
     style::heading_rule(ui, x, y, w, &heading);
     y += line + HEADING_GAP;
     for unit in attackers.iter().take(shown) {
@@ -213,6 +223,7 @@ pub fn attackers(ui: &mut UiFrame, attackers: &[Unit], place: AttackersPlace) ->
         }
         y += line;
     }
+    forge::plate_behind(ui, from, Rect::new(x, top, w, y - top));
     (x > LEFT).then_some(y)
 }
 

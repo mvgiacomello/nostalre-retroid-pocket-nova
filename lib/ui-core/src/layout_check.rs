@@ -237,6 +237,29 @@ impl Shot {
         self.texts.iter().find(|t| t.text.contains(part))
     }
 
+    /// How many of the look's painted pieces are centred on `r`
+    pub fn pieces_on(&self, r: Rect) -> usize {
+        let art =
+            |c: &&DrawCall| matches!(&c.texture, TextureRef::Named(n) if n == ui_theme::TEXTURE);
+        let centred = |c: &DrawCall| {
+            let b = bounds(&c.vertices);
+            (b.x + b.w / 2.0 - r.x - r.w / 2.0).hypot(b.y + b.h / 2.0 - r.y - r.h / 2.0) < 2.0
+        };
+        self.calls.iter().filter(art).filter(|c| centred(c)).count()
+    }
+
+    /// The texts something drawn after them lies on
+    pub fn covered(&self) -> Vec<&str> {
+        let under = |t: &TextBox| {
+            let over = |s: &Shape| {
+                s.order > t.order && s.alpha > FAINT && meet(s.rect, grown(t.rect, -SLACK))
+            };
+            self.shapes.iter().any(over)
+        };
+        let texts = self.texts.iter().filter(|t| under(t));
+        texts.map(|t| t.text.as_str()).collect()
+    }
+
     pub fn widget(&self, id: WidgetId) -> Option<Rect> {
         self.widgets.iter().find(|w| w.0 == id).map(|w| w.1)
     }
@@ -248,7 +271,10 @@ impl Shot {
         };
         let dir = std::path::PathBuf::from(dir);
         std::fs::create_dir_all(&dir).expect("the shots' folder");
-        let file = dir.join(format!("{name}.png"));
+        // the same picture in two looks
+        let forge = self.theme.is_some() && !name.starts_with("forge-");
+        let look = if forge { "forge-" } else { "" };
+        let file = dir.join(format!("{look}{name}.png"));
         self.picture().save(&file).expect("a shot written");
     }
 

@@ -1,6 +1,6 @@
 // Bakes the Dwarven Forge look's pieces: `node tools/forge-theme/bake.js [piece...]`. Where each may stretch is in
 // lib/renderer/src/ui_theme.rs, which cuts them.
-const { C, S, ngon, cham, mir, edt } = require("./forge.js");
+const { C, S, P, PN, cells, fnoise, png, ngon, cham, mir, edt } = require("./forge.js");
 const T = {};
 // The window's frame, with the embers in its seam lit and gone cold
 const slab = (name, pw, bl, cold) => {
@@ -523,5 +523,268 @@ const mask = (name, k) => {
   c.render(name, { shadow: 8, bloom: 0.9 });
 };
 T.crest = () => mask("crest", 0.74);
+// The slimmer frame of a dialog, with embers in its seam and without
+const panel = (n, hot) => {
+  const Z = 272,
+    c = new C(Z, Z),
+    m = 14,
+    w = Z - 2 * m;
+  const at = (d, k) => c.poly(cham(m + d, m + d, w - 2 * d, w - 2 * d, k));
+  const o = at(0, 22),
+    a = at(11, 16),
+    b = at(14, 15),
+    i = at(18, 13);
+  c.lay(c.not(o, i), "dark", 0, 2, 1);
+  c.lay(c.not(o, a), "iron", 1.5, 3.4, 4, 1.1);
+  if (hot) c.ember(c.not(a, b), { dep: 1, pow: 0.9 });
+  c.lay(c.not(b, i), hot ? "brass" : "copper", 1.5, 1.8, 2, hot ? 0.85 : 0.6);
+  const g = [
+    [-5, 30],
+    [-5, 7],
+    [7, -5],
+    [30, -5],
+    [40, -5],
+    [44, 0],
+    [39, 12],
+    [27, 13],
+    [13, 27],
+    [12, 39],
+    [0, 44],
+    [-5, 40],
+  ];
+  for (const [x, y, p, q] of [
+    [m, m, 1, 1],
+    [m + w, m, -1, 1],
+    [m, m + w, 1, -1],
+    [m + w, m + w, -1, -1],
+  ]) {
+    c.lay(c.poly(g.map(([u, v]) => [x + u * p, y + v * q])), "iron", 5, 2.8, 4, 1.25);
+    c.bolt(x + 9 * p, y + 9 * q, 4.6, "steel");
+    c.rivet(x + 31 * p, y + 4 * q, 2.4);
+    c.rivet(x + 4 * p, y + 31 * q, 2.4);
+  }
+  c.render(n, { shadow: 9 });
+};
+T.panel = () => panel("panel", 0);
+T.panel_hot = () => panel("panel_hot", 1);
+// The frame of a small plate on the world: names, the party, a quest
+T.panel_s = () => {
+  const Z = 224,
+    c = new C(Z, Z),
+    m = 10,
+    w = Z - 2 * m;
+  const at = (d, k) => c.poly(cham(m + d, m + d, w - 2 * d, w - 2 * d, k));
+  const o = at(0, 12),
+    a = at(6, 9),
+    i = at(8.5, 8);
+  c.lay(c.not(o, i), "dark", 0, 2, 1);
+  c.lay(c.not(o, a), "iron", 1.5, 2.4, 3, 1.1);
+  c.lay(c.not(a, i), "copper", 1.5, 1.4, 1.6, 0.68);
+  const g = [
+    [-3, 14],
+    [-3, 4],
+    [4, -3],
+    [14, -3],
+    [20, -3],
+    [22, 0],
+    [18, 6],
+    [13, 7],
+    [7, 13],
+    [6, 18],
+    [0, 22],
+    [-3, 20],
+  ];
+  for (const [x, y, p, q] of [
+    [m, m, 1, 1],
+    [m + w, m, -1, 1],
+    [m, m + w, 1, -1],
+    [m + w, m + w, -1, -1],
+  ]) {
+    c.lay(c.poly(g.map(([u, v]) => [x + u * p, y + v * q])), "iron", 5, 2.2, 3, 1.3);
+    c.bolt(x + 5 * p, y + 5 * q, 3.2, "steel");
+  }
+  c.render("panel_s", { shadow: 7 });
+};
+// The round map's collar
+T.collar = () => {
+  const Z = 300,
+    q = Z / 2,
+    c = new C(Z, Z);
+  const hole = c.circ(q, q, 126),
+    rim = c.circ(q, q, 144);
+  c.lay(c.not(rim, hole), "iron", 0, 4, 5, 1.05);
+  c.ember(c.ring(q, q, 134.5, 132), { dep: 2 });
+  c.lay(c.ring(q, q, 132, 126), "brass", 4, 2, 2.6);
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4 + Math.PI / 8;
+    const t = (r, d) => [q + r * Math.cos(a) - d * Math.sin(a), q + r * Math.sin(a) + d * Math.cos(a)];
+    c.lay(c.not(c.poly([t(130, -15), t(146, -12), t(146, 12), t(130, 15)]), hole), "iron", 5, 2.8, 4, 1.3);
+    c.bolt(...t(139, 0), 4.4, "steel", k);
+  }
+  c.render("collar", { shadow: 5 });
+};
+// The ground of a full-screen page: courses of big riveted sheets
+T.wall = () => {
+  const c = new C(384, 384);
+  c.put(
+    c.fn(() => 1),
+    "plate",
+    () => 0,
+    0.5,
+  );
+  for (let r = -1; r < 3; r++)
+    for (let k = -1; k < 3; k++)
+      c.lay(c.poly(cham(k * 256 + (r & 1 ? 128 : 0) + 2, r * 128 + 2, 252, 124, 8)), "plate", 1, 3, 3, 1.0);
+  for (let r = -1; r < 3; r++)
+    for (let k = -1; k < 3; k++)
+      for (const [x, z] of [
+        [14, 14],
+        [14, 110],
+        [242, 14],
+        [242, 110],
+      ]) {
+        const X = k * 256 + (r & 1 ? 128 : 0) + x,
+          Y = r * 128 + z;
+        if (X > 8 && Y > 8 && X < 376 && Y < 376) c.rivet(X, Y, 4, "dark");
+      }
+  c.render("wall");
+};
+// A skill's or an item's slot, and the one the keys are on
+const slot = (n, pick) => {
+  const w = 160,
+    m = 8,
+    c = new C(w + 16, w + 16);
+  const at = (d, k) => c.poly(cham(m + d, m + d, w - 2 * d, w - 2 * d, k));
+  const o = at(0, 8),
+    b = at(2.6, 7),
+    i = at(4.4, 6);
+  c.lay(c.not(o, i), pick ? "brass" : "iron", 2, 2.2, 3, pick ? 1.1 : 1.15);
+  if (pick) c.ember(c.not(b, i), { dep: 3 });
+  else c.lay(c.not(b, i), "copper", 1.5, 1, 1, 0.8);
+  c.put(i, "plate", () => -3, 0.85);
+  const g = [
+    [-2, 8],
+    [-2, 3],
+    [3, -2],
+    [8, -2],
+    [15, -2],
+    [13, 4],
+    [7, 5],
+    [5, 7],
+    [4, 13],
+    [-2, 15],
+  ];
+  for (const [x, y, p, q] of [
+    [m, m, 1, 1],
+    [m + w, m, -1, 1],
+    [m, m + w, 1, -1],
+    [m + w, m + w, -1, -1],
+  ])
+    c.lay(c.poly(g.map(([u, v]) => [x + u * p, y + v * q])), pick ? "brass" : "iron", 5, 1.8, 2.4, pick ? 1.15 : 1.35);
+  c.render(n, { shadow: 5, bloom: 0.9 });
+};
+T.slot = () => slot("slot", 0);
+T.slot_pick = () => slot("slot_pick", 1);
+// A small brass-rimmed plate for a word or two
+T.tag = () => {
+  const c = new C(160, 40);
+  c.lay(c.poly(cham(4, 4, 152, 32, 9)), "brass", 1, 2.4, 3);
+  c.lay(c.poly(cham(7, 7, 146, 26, 7)), "plate", 2, 1.4, -1.4, 0.8);
+  c.render("tag", { shadow: 4 });
+};
+// The rim of a bar, and what fills one
+T.trough = () => {
+  const c = new C(160, 36),
+    o = c.poly(cham(4, 4, 152, 28, 6)),
+    i = c.poly(cham(8, 8, 144, 20, 3));
+  c.lay(c.not(o, i), "iron", 2, 1.8, 2.6, 1.3);
+  c.lay(c.not(c.poly(cham(6.4, 6.4, 147.2, 23.2, 4.4)), i), "brass", 2, 0.9, 0.9, 0.75);
+  c.put(i, "plate", () => -3, 0.55);
+  c.render("trough", { shadow: 4 });
+};
+const fluid = (n, ramp, kind, seed) => {
+  const W = PN,
+    a = cells(19, seed, 1),
+    b = fnoise(6, seed + 1),
+    e = fnoise(1.8, seed + 2);
+  const u = fnoise(7, seed + 3),
+    v = fnoise(7, seed + 4),
+    f = fnoise(9, seed + 5),
+    px = Buffer.alloc(P * P * 4);
+  const R = (t) => {
+    t = Math.max(0, Math.min(0.999, t)) * (ramp.length - 1);
+    const i = t | 0,
+      f = t - i;
+    return ramp[i].map((v, k) => v + (ramp[i + 1][k] - v) * f);
+  };
+  const w = (a, x, y) => a[((((y | 0) % W) + W) % W) * W + ((((x | 0) % W) + W) % W)];
+  for (let y = 0; y < P; y++)
+    for (let x = 0; x < P; x++) {
+      const s = [0, 0, 0];
+      for (let j = 0; j < S; j++)
+        for (let i = 0; i < S; i++) {
+          const X = x * S + i,
+            Y = y * S + j,
+            q = Y * W + X,
+            dx = u[q] * 15,
+            dy = v[q] * 15;
+          let t;
+          if (kind === "lava") {
+            const g = Math.exp(-w(a, X + dx, Y + dy) * 5.5),
+              m = 1 / (1 + Math.exp(-2.2 * (f[q] + 0.1)));
+            t = 0.34 + 0.5 * g * (0.25 + 0.9 * m) + 0.13 * m + 0.055 * b[q] + 0.02 * e[q];
+          } else {
+            const r = Math.exp(-Math.abs(w(b, X + dx * 1.6, Y + dy * 1.6)) * 5);
+            const r2 = Math.exp(-Math.abs(w(u, X - dy, Y + dx)) * 8);
+            t = 0.34 + 0.36 * r + 0.2 * r2 + 0.07 * f[q];
+          }
+          const c = R(t);
+          for (let k = 0; k < 3; k++) s[k] += c[k] / (S * S);
+        }
+      const o = (y * P + x) * 4;
+      for (let k = 0; k < 3; k++) px[o + k] = Math.min(255, s[k]);
+      px[o + 3] = 255;
+    }
+  png(n, P, P, px);
+};
+T.fluid_hp = () =>
+  fluid(
+    "fluid_hp",
+    [
+      [38, 0, 8],
+      [92, 2, 18],
+      [146, 8, 30],
+      [196, 22, 48],
+      [240, 104, 122],
+    ],
+    "lava",
+    21,
+  );
+T.fluid_sp = () =>
+  fluid(
+    "fluid_sp",
+    [
+      [4, 20, 66],
+      [10, 52, 140],
+      [22, 100, 206],
+      [70, 176, 250],
+      [214, 246, 255],
+    ],
+    "plasma",
+    31,
+  );
+T.fluid_xp = () =>
+  fluid(
+    "fluid_xp",
+    [
+      [110, 44, 4],
+      [184, 92, 10],
+      [232, 146, 24],
+      [255, 200, 80],
+      [255, 244, 190],
+    ],
+    "lava",
+    41,
+  );
 const only = process.argv.slice(2);
 for (const k of only.length ? only : Object.keys(T)) T[k]();

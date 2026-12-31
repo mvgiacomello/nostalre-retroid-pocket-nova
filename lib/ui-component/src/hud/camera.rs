@@ -1,7 +1,6 @@
 //! The camera's readout while a controller or the on-screen controls move it (the design canvas, "Camera on
 //! controller and touch").
 use super::style;
-use nostalre_ui::draw;
 use nostalre_ui::frame::{UiFrame, WidgetId};
 use nostalre_ui::rect::Rect;
 
@@ -33,8 +32,7 @@ pub(super) fn readout(ui: &mut UiFrame, r: &CameraReadout, plate: Option<f32>) -
     let h = style::line(ui) + 10.0;
     let x = ((ui.ctx.screen_width - w) / 2.0).floor();
     let top = plate.map_or(TOP, |bottom| bottom + UNDER_PLATE);
-    let back = draw::rounded_rect(x, top, w, h, h * 0.5, style::shade(0.55));
-    style::push_white(ui, back);
+    style::pill_ground(ui, Rect::new(x, top, w, h));
     let baseline = style::baseline(ui, top + 5.0);
     style::heading(ui, x + PILL_PAD, baseline, "Camera");
     style::text(
@@ -71,8 +69,7 @@ pub(super) fn auto_fight(
         && ui
             .interact(AUTO_FIGHT_ID, Rect::new(x, top, w, h))
             .clicked();
-    let back = draw::rounded_rect(x, top, w, h, h * 0.5, style::shade(0.55));
-    style::push_white(ui, back);
+    style::pill_ground(ui, Rect::new(x, top, w, h));
     let baseline = style::baseline(ui, top + 5.0);
     style::heading(ui, x + PILL_PAD, baseline, "Auto");
     let color = if pill.stopped {

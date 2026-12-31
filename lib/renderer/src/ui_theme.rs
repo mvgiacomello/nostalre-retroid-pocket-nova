@@ -32,6 +32,26 @@ pub enum Piece {
     SocketFull,
     /// The mask over a window
     Crest,
+    /// A dialog's slimmer frame, and the same with embers in its seam
+    Panel,
+    PanelHot,
+    /// The frame of a small plate over the world
+    PanelSmall,
+    /// The ground of a page over the whole screen
+    Wall,
+    /// A skill's or an item's place
+    Slot,
+    SlotPicked,
+    /// A small plate for a word or two
+    Tag,
+    /// A bar's rim and its empty inside
+    Trough,
+    /// What fills a bar
+    FluidHp,
+    FluidSp,
+    FluidXp,
+    /// Around the round map
+    Collar,
 }
 
 /// A piece as painted: how its columns and rows divide into an end, a middle that repeats and an end, and the width
@@ -55,7 +75,7 @@ macro_rules! painted {
 }
 
 /// In [`Piece`]'s order
-const FORGE: [Painted; 14] = [
+const FORGE: [Painted; 26] = [
     painted!("slab", [320, 256, 320], [320, 256, 320], 40),
     painted!("slab_cold", [320, 256, 320], [320, 256, 320], 40),
     painted!("plate", [0, 512, 0], [0, 512, 0], 0),
@@ -70,6 +90,18 @@ const FORGE: [Painted; 14] = [
     painted!("socket", [0, 80, 0], [0, 80, 0], 0),
     painted!("socket_full", [0, 80, 0], [0, 80, 0], 0),
     painted!("crest", [0, 222, 0], [0, 236, 0], 0),
+    painted!("panel", [144, 256, 144], [144, 256, 144], 28),
+    painted!("panel_hot", [144, 256, 144], [144, 256, 144], 28),
+    painted!("panel_s", [96, 256, 96], [96, 256, 96], 20),
+    painted!("wall", [128, 512, 128], [128, 512, 128], 0),
+    painted!("slot", [56, 240, 56], [56, 240, 56], 16),
+    painted!("slot_pick", [56, 240, 56], [56, 240, 56], 16),
+    painted!("tag", [40, 240, 40], [30, 20, 30], 8),
+    painted!("trough", [32, 256, 32], [28, 16, 28], 8),
+    painted!("fluid_hp", [0, 128, 0], [0, 128, 0], 0),
+    painted!("fluid_sp", [0, 128, 0], [0, 128, 0], 0),
+    painted!("fluid_xp", [0, 128, 0], [0, 128, 0], 0),
+    painted!("collar", [0, 600, 0], [0, 600, 0], 0),
 ];
 
 /// Where a piece's end, middle and end lie in the packed texture, in its pixels

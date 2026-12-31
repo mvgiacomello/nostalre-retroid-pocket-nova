@@ -1,7 +1,8 @@
 //! The server's announcements: on dark plates between the party and the minimap, one under the other.
-use super::style;
+use super::{forge, style};
 use nostalre_ui::draw::{self, DrawCall, TextureRef};
 use nostalre_ui::frame::UiFrame;
+use nostalre_ui::rect::Rect;
 
 const PAD_X: f32 = 12.0;
 const PAD_Y: f32 = 6.0;
@@ -24,8 +25,12 @@ impl AnnouncePlace {
         let x = centred.min(self.right - w).max(self.left).floor();
         let y = self.top;
         self.top += h + GAP;
-        let back = draw::rounded_rect(x, y, w, h, RADIUS, style::shade(PLATE * alpha));
-        style::push_white(ui, back);
+        if forge::chosen(ui) {
+            forge::plate(ui, Rect::new(x, y, w, h), alpha);
+        } else {
+            let back = draw::rounded_rect(x, y, w, h, RADIUS, style::shade(PLATE * alpha));
+            style::push_white(ui, back);
+        }
         (x, y)
     }
 

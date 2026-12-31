@@ -1389,8 +1389,8 @@ impl Renderer {
 
     /// Turns the Dwarven Forge look's art on, at the UI's scale, or off
     pub fn set_forge_theme(&mut self, on: bool) {
+        // the frame being drawn still names the texture: `drop_unused_theme` takes it before the next one
         self.ui_theme = None;
-        self.texture_cache.remove(ui_theme::TEXTURE);
         let Some(mut art) = on.then(|| ui_theme::ThemeArt::forge(self.dpi_scale)).flatten() else {
             return;
         };
@@ -1410,6 +1410,13 @@ impl Renderer {
             .insert(ui_theme::TEXTURE, bind_group, art.size.0, art.size.1);
         art.release_image();
         self.ui_theme = Some(std::sync::Arc::new(art));
+    }
+
+    /// Frees the look's texture once it is off; before a frame's UI is built
+    pub fn drop_unused_theme(&mut self) {
+        if self.ui_theme.is_none() {
+            self.texture_cache.remove(ui_theme::TEXTURE);
+        }
     }
 
     /// Changes the UI scale at runtime. The font atlas is re-rasterized at the

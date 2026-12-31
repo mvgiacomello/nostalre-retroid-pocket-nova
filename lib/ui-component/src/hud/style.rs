@@ -1,4 +1,5 @@
 //! The frameless HUD's look (`docs/nostalre-hud.md`, "Look"): shadowed text, thin rounded bars, dark slots.
+use super::forge;
 use nostalre_renderer::font_atlas::{hud_bold_char, hud_char};
 use nostalre_renderer::ui_renderer::UiVertex;
 use nostalre_ui::draw::{self, DrawCall, TextOutline, TextureRef};
@@ -31,7 +32,7 @@ const OPEN_DOT: [f32; 4] = rgba(0xd2, 0xea, 0xfc, 0.55);
 const SHADOW: [f32; 4] = [0.0, 0.0, 0.0, 0.75];
 const TRACK: [f32; 4] = shade(0.6);
 const LIGHT_TRACK: [f32; 4] = rgba(0x3a, 0x46, 0x6e, 0.7);
-const SLOT_BG: [f32; 4] = rgba(10, 16, 38, 0.55);
+pub(crate) const SLOT_BG: [f32; 4] = rgba(10, 16, 38, 0.55);
 const SLOT_BORDER: [f32; 4] = rgba(0xd2, 0xea, 0xfc, 0.22);
 const SLOT_BORDER_HOVER: [f32; 4] = rgba(0xd2, 0xea, 0xfc, 0.8);
 const UNDERLINE: [f32; 4] = rgba(0xd2, 0xea, 0xfc, 0.35);
@@ -43,18 +44,18 @@ const BAR_OUTLINE: [f32; 4] = [0.0, 0.0, 0.0, 0.35];
 const GLOSS: [f32; 4] = [1.0, 1.0, 1.0, 0.35];
 const TRAIL: [f32; 4] = rgba(0xff, 0xe0, 0xd8, 0.7);
 const PILL_PAD: f32 = 6.0;
-const SLOT_TOP: [f32; 4] = rgba(46, 58, 96, 0.6);
+pub(crate) const SLOT_TOP: [f32; 4] = rgba(46, 58, 96, 0.6);
 const SLOT_GLOSS: [f32; 4] = [1.0, 1.0, 1.0, 0.12];
 const SLOT_RADIUS: f32 = 5.0;
 const PICKED: [f32; 4] = rgba(130, 148, 200, 0.75);
 /// The picked row's blue, opaque: the lines from a picked skill, the skills it needs
 pub(crate) const PICKED_LINE: [f32; 4] = rgba(130, 148, 200, 1.0);
-const KEY_RING: [f32; 4] = rgba(0x9a, 0xa6, 0xc8, 1.0);
+pub(crate) const KEY_RING: [f32; 4] = rgba(0x9a, 0xa6, 0xc8, 1.0);
 /// A switch turned on: the accent, deeper at the bottom
 pub(crate) const SWITCH_ON: Fill = Fill(rgba(0xee, 0xf7, 0xff, 1.0), rgba(0x9f, 0xc6, 0xe6, 1.0));
 
 /// A bar's fill, top to bottom
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Fill(pub [f32; 4], pub [f32; 4]);
 
 pub const HP: Fill = Fill(rgba(0x6e, 0xe8, 0x77, 1.0), rgba(0x1f, 0x9c, 0x2d, 1.0));
@@ -67,7 +68,10 @@ pub const ENEMY_HP: Fill = Fill(rgba(0xff, 0x84, 0x84, 1.0), rgba(0xc3, 0x21, 0x
 pub const HUNGER: Fill = Fill(rgba(0xff, 0xc4, 0x7a, 1.0), rgba(0xd9, 0x7a, 0x1c, 1.0));
 pub const CAST: Fill = Fill(rgba(0xff, 0xf2, 0xb0, 1.0), rgba(0xe3, 0xb2, 0x3c, 1.0));
 
-pub(crate) fn push_white(ui: &mut UiFrame, (vertices, indices): Mesh) {
+pub(crate) fn push_white(ui: &mut UiFrame, (mut vertices, indices): Mesh) {
+    for v in &mut vertices {
+        v.color = forge::tone(ui, v.color);
+    }
     ui.draw_calls.push(DrawCall {
         vertices: vertices.into(),
         indices: indices.into(),
@@ -76,7 +80,13 @@ pub(crate) fn push_white(ui: &mut UiFrame, (vertices, indices): Mesh) {
 }
 
 /// A quad of one colour, or shaded as `quad` was built; kept inline, unlike a [`Mesh`]
-pub(crate) fn push_quad(ui: &mut UiFrame, (vertices, indices): ([UiVertex; 4], &'static [u32])) {
+pub(crate) fn push_quad(
+    ui: &mut UiFrame,
+    (mut vertices, indices): ([UiVertex; 4], &'static [u32]),
+) {
+    for v in &mut vertices {
+        v.color = forge::tone(ui, v.color);
+    }
     ui.draw_calls.push(DrawCall {
         vertices: vertices.into(),
         indices: indices.into(),
@@ -101,6 +111,7 @@ fn bold(content: &str) -> String {
 
 /// Text at the atlas's own size with the HUD's outline: the chat's lines, which wrap at that size
 pub fn outlined(ui: &mut UiFrame, x: f32, baseline: f32, content: &str, color: [f32; 4]) {
+    let color = forge::ink(ui, color);
     ui.text_with_outline(x, baseline, content, color, &TextOutline::cross(SHADOW));
 }
 
@@ -128,6 +139,7 @@ pub fn text_fading(
         hud(content)
     };
     let outline = TextOutline::cross(faded(SHADOW, SHADOW[3] * color[3]));
+    let color = forge::ink(ui, color);
     ui.text_with_outline(x, baseline, &glyphs, color, &outline);
 }
 
@@ -192,6 +204,8 @@ pub fn heading_in(ui: &mut UiFrame, x: f32, baseline: f32, content: &str, color:
     let mut letters: Mesh = (Vec::new(), Vec::new());
     let mut cx = x;
     let mut buf = [0u8; 4];
+    let (forged, lit) = (forge::chosen(ui), color == ACCENT);
+    let color = forge::ink(ui, color);
     for ch in hud(&content.to_uppercase()).chars() {
         let glyph = ch.encode_utf8(&mut buf);
         for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
@@ -210,6 +224,9 @@ pub fn heading_in(ui: &mut UiFrame, x: f32, baseline: f32, content: &str, color:
         );
         cx += ui.atlas.measure_text(glyph) + HEADING_SPACING;
     }
+    if forged && lit {
+        forge::cast(&mut letters.0, baseline, ui.atlas.hud_ascent, forge::GOLD);
+    }
     for mesh in [outline, letters] {
         if !mesh.0.is_empty() {
             ui.draw_calls.push(DrawCall {
@@ -223,6 +240,16 @@ pub fn heading_in(ui: &mut UiFrame, x: f32, baseline: f32, content: &str, color:
 
 /// A heading with a thin rule running from it to `w`, as the menu's sections have
 pub fn heading_rule(ui: &mut UiFrame, x: f32, top: f32, w: f32, content: &str) {
+    let mut cut = content.to_string();
+    // this look has a frame at the column's end
+    if forge::chosen(ui) && heading_width(ui, content) > w {
+        while !cut.is_empty() && heading_width(ui, &format!("{cut}…")) > w {
+            cut.pop();
+        }
+        cut.truncate(cut.trim_end().len());
+        cut.push('…');
+    }
+    let content = cut.as_str();
     heading(ui, x, baseline(ui, top), content);
     let start = x + heading_width(ui, content) + 10.0;
     let rule_y = (top + line(ui) * 0.5).floor();
@@ -242,6 +269,10 @@ pub fn rule(ui: &mut UiFrame, x: f32, y: f32, w: f32) {
 
 /// The menu's picked row: a band that fades out to the right, a caret in front
 pub fn highlight(ui: &mut UiFrame, r: Rect) {
+    if forge::chosen(ui) {
+        forge::picked_row(ui, r);
+        return;
+    }
     let clear = [PICKED[0], PICKED[1], PICKED[2], 0.0];
     push_quad(
         ui,
@@ -306,10 +337,8 @@ pub fn switch(ui: &mut UiFrame, x: f32, top: f32, h: f32, on: bool) -> f32 {
     let inset = 3.0;
     let knob = h - 2.0 * inset;
     if on {
-        push_white(
-            ui,
-            draw::rounded_rect_vgrad(x, top, w, h, r, SWITCH_ON.0, SWITCH_ON.1),
-        );
+        let (above, below) = (forge::tone(ui, SWITCH_ON.0), forge::tone(ui, SWITCH_ON.1));
+        push_white(ui, draw::rounded_rect_vgrad(x, top, w, h, r, above, below));
     } else {
         push_white(ui, draw::rounded_rect(x, top, w, h, r, KEY_RING));
         push_white(
@@ -341,11 +370,15 @@ pub fn key_cap_fading(ui: &mut UiFrame, x: f32, top: f32, label: &str, alpha: f3
     let r = (h * 0.5).floor();
     let ring = faded(KEY_RING, KEY_RING[3] * alpha);
     let fill = faded(SLOT_BG, SLOT_BG[3] * alpha);
-    push_white(ui, draw::rounded_rect(x, top + 1.0, w, h, r, ring));
-    push_white(
-        ui,
-        draw::rounded_rect(x + 1.0, top + 2.0, w - 2.0, h - 2.0, r - 1.0, fill),
-    );
+    if forge::chosen(ui) {
+        forge::cap(ui, x, top, w, alpha);
+    } else {
+        push_white(ui, draw::rounded_rect(x, top + 1.0, w, h, r, ring));
+        push_white(
+            ui,
+            draw::rounded_rect(x + 1.0, top + 2.0, w - 2.0, h - 2.0, r - 1.0, fill),
+        );
+    }
     let tx = x + ((w - measure_bold(ui, label)) / 2.0).floor();
     text_fading(ui, tx, baseline(ui, top), label, faded(TEXT, alpha), true);
     w
@@ -387,12 +420,16 @@ fn append(into: &mut Mesh, (vertices, indices): Mesh) {
 
 /// A round badge with a short label: a job, a companion kind
 pub fn badge(ui: &mut UiFrame, x: f32, y: f32, size: f32, label: &str) {
-    let r = size * 0.5;
-    push_white(ui, draw::rounded_rect(x, y, size, size, r, BADGE_RING));
-    push_white(
-        ui,
-        draw::rounded_rect(x + 1.0, y + 1.0, size - 2.0, size - 2.0, r - 1.0, SLOT_BG),
-    );
+    if forge::chosen(ui) {
+        forge::stud(ui, Rect::new(x, y, size, size), 0.0);
+    } else {
+        let r = size * 0.5;
+        push_white(ui, draw::rounded_rect(x, y, size, size, r, BADGE_RING));
+        push_white(
+            ui,
+            draw::rounded_rect(x + 1.0, y + 1.0, size - 2.0, size - 2.0, r - 1.0, SLOT_BG),
+        );
+    }
     let w = measure(ui, label);
     let baseline = y + ((size - line(ui)) / 2.0).floor() + ui.atlas.hud_ascent;
     text(ui, (x + (size - w) / 2.0).floor(), baseline, label, ACCENT);
@@ -400,6 +437,10 @@ pub fn badge(ui: &mut UiFrame, x: f32, y: f32, size: f32, label: &str) {
 
 /// A badge's ring and fill, stretched to a pill: a button
 pub fn pill_button(ui: &mut UiFrame, r: Rect) {
+    if forge::chosen(ui) {
+        forge::plate(ui, r, 1.0);
+        return;
+    }
     let radius = r.h * 0.5;
     push_white(
         ui,
@@ -460,6 +501,10 @@ fn bar_with_trail(
     fill: Fill,
     track: [f32; 4],
 ) {
+    if forge::chosen(ui) {
+        forge::bar(ui, r, ratio, trail, fill);
+        return;
+    }
     let radius = (r.h * 0.5).min(BAR_RADIUS_MAX);
     push_white(
         ui,
@@ -497,8 +542,25 @@ pub fn pill(ui: &mut UiFrame, x: f32, top: f32, content: &str, fill: Fill) {
     let h = line(ui) - 2.0;
     let w = measure_bold(ui, content) + 2.0 * PILL_PAD;
     let tint = [fill.1[0], fill.1[1], fill.1[2], 0.45];
+    if forge::chosen(ui) {
+        forge::plate(ui, Rect::new(x, top + 1.0, w, h), 1.0);
+        text_bold(ui, x + PILL_PAD, baseline(ui, top), content, ACCENT);
+        return;
+    }
     push_white(ui, draw::rounded_rect(x, top + 1.0, w, h, h * 0.5, tint));
     text_bold(ui, x + PILL_PAD, baseline(ui, top), content, fill.0);
+}
+
+/// A dark pill over the world, for a line of text
+pub(crate) fn pill_ground(ui: &mut UiFrame, r: Rect) {
+    if forge::chosen(ui) {
+        forge::plate(ui, r, 1.0);
+    } else {
+        push_white(
+            ui,
+            draw::rounded_rect(r.x, r.y, r.w, r.h, r.h * 0.5, shade(0.55)),
+        );
+    }
 }
 
 pub fn pill_width(ui: &UiFrame, content: &str) -> f32 {
@@ -515,6 +577,15 @@ pub fn slot(ui: &mut UiFrame, r: Rect, hovered: bool) {
 pub fn slot_rounded(ui: &mut UiFrame, r: Rect, radius: f32, lit: f32) {
     let radius = radius.min(r.w * 0.5).min(r.h * 0.5);
     let lit = lit.clamp(0.0, 1.0);
+    // a round one has no corners for irons
+    if forge::chosen(ui) {
+        if radius < r.w.min(r.h) * 0.35 {
+            forge::slot(ui, r, lit);
+        } else {
+            forge::stud(ui, r, lit);
+        }
+        return;
+    }
     let border =
         std::array::from_fn(|i| SLOT_BORDER[i] + (SLOT_BORDER_HOVER[i] - SLOT_BORDER[i]) * lit);
     push_white(ui, draw::rounded_rect(r.x, r.y, r.w, r.h, radius, border));
@@ -555,7 +626,11 @@ pub fn tag(ui: &mut UiFrame, centre: f32, top: f32, content: &str, lit: bool) {
     } else {
         (shade(0.6), DIM)
     };
-    push_white(ui, draw::rounded_rect(x, top, w, h, h * 0.5, fill));
+    if forge::chosen(ui) {
+        forge::plate(ui, Rect::new(x, top, w, h), if lit { 1.0 } else { 0.7 });
+    } else {
+        push_white(ui, draw::rounded_rect(x, top, w, h, h * 0.5, fill));
+    }
     text_bold(ui, x + PILL_PAD, baseline(ui, top - 1.0), content, color);
 }
 
@@ -617,6 +692,15 @@ pub fn underline_accent(ui: &mut UiFrame, r: Rect) {
         ui,
         draw::quad_vertices(r.x, r.y + r.h - 2.0, r.w, 2.0, ACCENT),
     );
+}
+
+/// What marks a tab whose label fills `r`: the line under the open one, or this look's plates
+pub(crate) fn tab_ground(ui: &mut UiFrame, r: Rect, open: bool) {
+    if forge::chosen(ui) {
+        forge::tab(ui, forge::tab_plate(r), open);
+    } else if open {
+        underline_accent(ui, r);
+    }
 }
 
 /// The soft dark behind the chat: from its bottom left corner, fading out

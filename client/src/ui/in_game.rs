@@ -23,6 +23,7 @@ use nostalre_ui_component::game::inventory_window::INV_WINDOW_ID;
 use nostalre_ui_component::game::levelup_notification_window::LevelUpClick;
 use nostalre_ui_component::game::minimap_window::{MarkerType, MinimapMarker, quest_marker_color};
 use nostalre_ui_component::game::refine_window::REFINE_WINDOW_ID;
+use nostalre_ui_component::game::world_map_window::WORLD_MAP_WINDOW_ID;
 use nostalre_ui_component::hud::{self, AnnouncePlace, CastInfo, Place, TargetInfo, Unit};
 use nostalre_ui_component::{BuildCtx, InGameWindow, Window};
 use std::collections::HashMap;
@@ -311,8 +312,10 @@ pub fn build_in_game_ui(
     }
     events.extend(windows.npc_dialog.build(ui, &mut ctx));
     events.extend(windows.npc_shop.build(ui, &mut ctx));
-    events.extend(windows.warp_list_window.build(ui));
-    events.extend(windows.item_list_selection_window.build(ui));
+    events.extend(hud::papered(ui, |ui| windows.warp_list_window.build(ui)));
+    events.extend(hud::papered(ui, |ui| {
+        windows.item_list_selection_window.build(ui)
+    }));
     events.extend(windows.select_package_window.build(ui, &ctx));
     windows.system_menu.can_resurrect = windows.system_menu.dead
         && !game.session.map_properties.enable_pk()
@@ -358,7 +361,7 @@ pub fn build_in_game_ui(
         events.push(event);
     }
 
-    events.extend(windows.context_menu.build(ui));
+    events.extend(hud::papered(ui, |ui| windows.context_menu.build(ui)));
 
     events.extend(windows.map_missing_window.build(ui));
 
@@ -502,7 +505,7 @@ fn run_transient_dialog<D: InGameWindow>(
     let Some(dialog) = slot.as_mut() else {
         return false;
     };
-    let dialog_events = InGameWindow::build(dialog, ui, ctx);
+    let dialog_events = hud::papered(ui, |ui| InGameWindow::build(dialog, ui, ctx));
     let confirmed = dialog_events.iter().any(&is_confirm);
     if confirmed
         || dialog_events
@@ -1091,12 +1094,16 @@ fn dispatch_window(
     if win_id == BASIC_INFO_WINDOW_ID && windows.hud.is_modern() {
         return;
     }
-    match dispatch {
-        Dispatch::Trait(acc) => events.extend(acc(windows).build(ui, ctx)),
-        Dispatch::VendingAvailable => {
-            events.extend(windows.vending_setup_window.build_available(ui, ctx))
-        }
-    }
+    let mut build = |ui: &mut UiFrame| match dispatch {
+        Dispatch::Trait(acc) => acc(windows).build(ui, ctx),
+        Dispatch::VendingAvailable => windows.vending_setup_window.build_available(ui, ctx),
+    };
+    // these two have the frameless HUD's own look, not kRO's white
+    events.extend(if [CHAT_WINDOW_ID, WORLD_MAP_WINDOW_ID].contains(&win_id) {
+        build(ui)
+    } else {
+        hud::papered(ui, build)
+    });
 }
 
 #[cfg(test)]
