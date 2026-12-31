@@ -5196,9 +5196,9 @@ item	r	6712	etc	-	-	Lovely Stick
 item	r	6713	etc	-	-	Heart of Soul
 item	r	6714	etc	-	-	Sheena's Soul
 item	r	6715	etc	-	-	Darklord Soulpiece
-item	r	6716	card-any	-	-	CRI Stone (Upper)
-item	r	6717	card-any	-	-	Stamina Stone (Middle)
-item	r	6718	card-any	-	-	Magic Stone (Lower)
+item	r	6716	etc	-	-	CRI Stone (Upper)
+item	r	6717	etc	-	-	Stamina Stone (Middle)
+item	r	6718	etc	-	-	Magic Stone (Lower)
 item	r	6719	etc	-	-	Jitterbug's Tooth
 item	r	6720	etc	-	-	Status Reset Coupon
 item	r	6721	etc	-	-	Status Reset Coupon
@@ -5216,12 +5216,12 @@ item	r	6736	etc	-	-	Minced Meat
 item	r	6737	etc	-	-	Fermented Wheat Flour
 item	r	6738	etc	-	-	Rissole
 item	r	6739	etc	-	-	Recipe
-item	r	6740	card-any	-	-	Recovery Stone (Upper)
-item	r	6741	card-any	-	-	Recovery Skill Stone (Upper)
-item	r	6742	card-any	-	-	Recovery Stone (Middle)
-item	r	6743	card-any	-	-	HP Stone (Middle)
-item	r	6744	card-any	-	-	SP Stone (Middle)
-item	r	6745	card-any	-	-	Recovery Stone (Low)
+item	r	6740	etc	-	-	Recovery Stone (Upper)
+item	r	6741	etc	-	-	Recovery Skill Stone (Upper)
+item	r	6742	etc	-	-	Recovery Stone (Middle)
+item	r	6743	etc	-	-	HP Stone (Middle)
+item	r	6744	etc	-	-	SP Stone (Middle)
+item	r	6745	etc	-	-	Recovery Stone (Low)
 item	r	6746	etc	-	-	Steel Artifact
 item	r	6747	etc	-	-	Steel Artifact
 item	r	6748	etc	-	-	Daily Report He And His Team
@@ -5261,9 +5261,9 @@ item	r	6786	etc	-	-	Squid Barbecue
 item	r	6787	etc	-	-	Long Firewood
 item	r	6788	etc	-	-	Rose Knife
 item	r	6789	etc	-	-	Customized Plates
-item	r	6790	card-any	-	-	Large Stone (Upper)
-item	r	6791	card-any	-	-	Medium Stone (Upper)
-item	r	6792	card-any	-	-	Small Stone (Upper)
+item	r	6790	etc	-	-	Large Stone (Upper)
+item	r	6791	etc	-	-	Medium Stone (Upper)
+item	r	6792	etc	-	-	Small Stone (Upper)
 item	r	6795	etc	-	-	Ticket Special RO2
 item	r	6796	etc	-	-	RO2 Name Card
 item	r	6797	etc	-	-	11th Anniversary Coin
@@ -5298,7 +5298,7 @@ item	r	6842	etc	-	-	Huge Jewery
 item	r	6843	etc	-	-	Thin Ring
 item	r	6844	etc	-	-	Mild Stone
 item	r	6845	etc	-	-	That Thing
-item	r	6846	card-any	-	-	(Limited)Gym Membership Card
+item	r	6846	etc	-	-	(Limited)Gym Membership Card
 item	r	6847	etc	-	-	Very Small Box
 item	r	6848	etc	-	-	Light Box
 item	r	6849	etc	-	-	Request Complete Certificate
@@ -5354,7 +5354,7 @@ item	r	6904	etc	-	-	Piece Of Soul Snake
 item	r	6905	etc	-	-	Broken Magic Stone
 item	r	6906	etc	-	-	(Limited)High Density Kalunium
 item	r	6907	etc	-	-	Piece Of Soul Horse
-item	r	6908	card-any	-	-	Stone ASPD (Garment)
+item	r	6908	etc	-	-	Stone ASPD (Garment)
 item	r	6909	etc	-	-	Actinidia Cat Fruit
 item	r	6910	etc	-	-	(Limited) Purified Oridecon
 item	r	6911	etc	-	-	(Limited) Purified Eluminium
@@ -5388,15 +5388,15 @@ item	r	6939	etc	-	-	Worn-Out Belt
 item	r	6940	etc	-	-	Moving Black Material
 item	r	6941	etc	-	-	Fragments Valkyrie Power
 item	r	6942	etc	-	-	Will Master
-item	r	6943	card-any	-	-	ATK Stone (Upper)
-item	r	6944	card-any	-	-	MATK Stone (Upper)
-item	r	6945	card-any	-	-	STR Stone (Middle)
-item	r	6946	card-any	-	-	INT Stone (Middle)
-item	r	6947	card-any	-	-	AGI Stone (Middle)
-item	r	6948	card-any	-	-	DEX Stone (Middle)
-item	r	6949	card-any	-	-	VIT Stone (Middle)
-item	r	6950	card-any	-	-	LUK Stone (Middle)
-item	r	6951	card-any	-	-	HP Stone (Lower)
+item	r	6943	etc	-	-	ATK Stone (Upper)
+item	r	6944	etc	-	-	MATK Stone (Upper)
+item	r	6945	etc	-	-	STR Stone (Middle)
+item	r	6946	etc	-	-	INT Stone (Middle)
+item	r	6947	etc	-	-	AGI Stone (Middle)
+item	r	6948	etc	-	-	DEX Stone (Middle)
+item	r	6949	etc	-	-	VIT Stone (Middle)
+item	r	6950	etc	-	-	LUK Stone (Middle)
+item	r	6951	etc	-	-	HP Stone (Lower)
 item	r	6953	etc	-	-	Ramor Refine Ticket
 item	r	6954	etc	-	-	Piece Of Soul Dog
 item	r	6955	etc	-	-	Piece Of Soul Pig
@@ -6901,8 +6901,8 @@ item	b	12021	use-food	-	-	Pork
 item	b	12022	use-food	-	-	Galbi
 item	b	12023	box-other	-	-	Wrapped Box
 item	b	12024	use-summon	-	-	Red Pouch
-item	b	12025	box-pet	-	-	Dano Festival Egg
-item	b	12026	box-pet	-	-	Dano Festival Egg
+item	b	12025	box-other	-	-	Dano Festival Egg
+item	b	12026	box-other	-	-	Dano Festival Egg
 item	b	12027	use-food	-	-	Giggling Box
 item	b	12028	use-battle	-	-	Box of Thunder
 item	b	12029	use-skill	-	-	Box of Gloom
@@ -7281,7 +7281,7 @@ item	b	12387	use-skill	-	-	Rainbow Ruby
 item	b	12388	use-skill	-	-	Rhydo Runestone For Apprentice
 item	b	12389	use-skill	-	-	Pertz Runestone For Apprentice
 item	b	12390	use-skill	-	-	Verkana Runestone For Apprentice
-item	r	12391	box-pet	-	-	Lucky Egg C
+item	r	12391	box-other	-	-	Lucky Egg C
 item	c	12391	use-other	-	-	Lucky Egg
 item	r	12392	use-food	-	10000/78/0/0/-	Repair A
 item	c	12392	use-food	-	10000/8/0/0/-	Repair A
@@ -7298,7 +7298,7 @@ item	b	12399	use-other	-	-	Castle Treasure Box
 item	b	12400	use-other	-	-	Water Of Blessing
 item	b	12401	use-statfood	-	-	Rune Kn Test Int
 item	b	12402	use-hpsp	-	-	29Fruit
-item	r	12403	box-pet	-	-	Lucky Egg C2
+item	r	12403	box-other	-	-	Lucky Egg C2
 item	c	12403	use-other	-	-	Lucky Egg2
 item	r	12404	use-buff	-	-	Acti Potion
 item	c	12404	use-other	-	-	Acti Potion
@@ -7318,7 +7318,7 @@ item	r	12413	box-other	-	-	PC Cafe Coupon BoxⅡ
 item	c	12413	use-other	-	-	PCBang Coupon Box2
 item	b	12414	use-battle	-	-	Guarana Candy
 item	b	12415	use-scroll	-	-	Siege Teleport Scroll Silver
-item	r	12416	box-pet	-	-	Lucky Egg C3
+item	r	12416	box-other	-	-	Lucky Egg C3
 item	c	12416	use-other	-	-	Lucky Egg C3
 item	b	12417	use-buff	-	-	Boost500
 item	b	12418	use-buff	-	-	Full SwingK
@@ -7438,7 +7438,7 @@ item	c	12490	use-other	-	-	Vivid Notation
 item	b	12491	use-other	-	-	Curious Snowball
 item	r	12492	box-other	-	-	Crumpled Paper
 item	c	12492	use-other	-	-	Crumpled Paper
-item	r	12493	box-pet	-	-	Lucky Egg C4
+item	r	12493	box-other	-	-	Lucky Egg C4
 item	c	12493	use-other	-	-	Lucky Egg C4
 item	r	12494	use-travel	-	-	E Giant Fly Wing
 item	c	12494	use-other	-	-	E Giant Fly Wing
@@ -7503,13 +7503,13 @@ item	r	12530	box-potion	-	-	Mastela Fruit Box
 item	c	12530	use-other	-	-	Mastela Fruit Box
 item	r	12531	box-potion	-	-	White Potion Box
 item	c	12531	use-other	-	-	White Potion Box
-item	r	12532	box-other	-	-	Royal Jelly Box
+item	r	12532	box-potion	-	-	Royal Jelly Box
 item	c	12532	use-other	-	-	Royal Jelly Box2
-item	r	12533	box-other	-	-	Blue Herb Box
+item	r	12533	box-potion	-	-	Blue Herb Box
 item	c	12533	use-other	-	-	Blue Herb Box2
-item	r	12534	box-other	-	-	Yggdrasil Seed Box
+item	r	12534	box-potion	-	-	Yggdrasil Seed Box
 item	c	12534	use-other	-	-	Yggdrasil Seed Box
-item	r	12535	box-other	-	-	Iggdrasilberry Box
+item	r	12535	box-potion	-	-	Iggdrasilberry Box
 item	c	12535	use-other	-	-	Iggdrasilberry Box
 item	r	12536	use-hpsp	-	-	NY Rice Cake Soup
 item	c	12536	use-other	-	-	NY Rice Cake Soup
@@ -7528,13 +7528,13 @@ item	c	12542	use-other	-	-	Fortune Cookie2
 item	r	12543	box-other	-	-	Fortune Cookie3
 item	c	12543	use-other	-	-	Fortune Cookie3
 item	b	12544	use-other	-	-	Mystic Tree Branch
-item	r	12545	box-pet	-	-	Lucky Egg C5
+item	r	12545	box-other	-	-	Lucky Egg C5
 item	c	12545	use-other	-	-	Lucky Egg C5
 item	r	12546	use-buff	-	-	Suspicious Dish
 item	c	12546	use-other	-	-	Suspicious Dish
 item	b	12547	use-other	-	-	Chalcenodny Box
 item	b	12548	use-other	-	-	Shabby Purchase Street Stall License
-item	r	12549	box-other	-	-	White Slim Pot Box2
+item	r	12549	box-potion	-	-	White Slim Pot Box2
 item	c	12549	use-other	-	-	White Slim Pot Box2
 item	r	12550	box-other	-	-	Deadly Poison Box
 item	c	12550	use-other	-	-	Poison Bottle Box2
@@ -7579,7 +7579,7 @@ item	r	12575	box-ammo	-	-	Arrow Of Elf Cntr
 item	c	12575	use-other	-	-	Arrow Of Elf Cntr
 item	r	12576	box-ammo	-	-	Hunting Arrow Cntr
 item	c	12576	use-other	-	-	Hunting Arrow Cntr
-item	r	12577	box-pet	-	-	Lucky Egg C6
+item	r	12577	box-other	-	-	Lucky Egg C6
 item	c	12577	use-other	-	-	Lucky Egg C6
 item	r	12578	use-hp	-	-	Rapid Life Water
 item	c	12578	use-other	-	-	Rapid Life Water
@@ -7599,7 +7599,7 @@ item	b	12591	use-other	-	-	Universal Catalog Bronze
 item	r	12592	use-other	-	-	Cyclops Box1
 item	r	12593	use-other	-	-	Cyclops Box2
 item	r	12594	use-other	-	-	Cyclops Box3
-item	r	12595	box-pet	-	-	Lucky Egg C7
+item	r	12595	box-other	-	-	Lucky Egg C7
 item	r	12596	use-buff	-	-	Magic Candy
 item	r	12597	use-other	-	-	Opor Ayam
 item	r	12598	use-other	-	-	Dendeng Balado
@@ -7615,7 +7615,7 @@ item	r	12607	box-other	-	-	Lolli Pop Box
 item	r	12608	box-other	-	-	Splendid Box2
 item	r	12609	box-other	-	-	Old Ore Box
 item	c	12609	use-other	-	1fffffff/3f/0/0/-	Old Ore Box
-item	r	12610	box-pet	-	-	Mysterious Egg
+item	r	12610	box-other	-	-	Mysterious Egg
 item	r	12612	box-other	-	-	Old Coin Bag
 item	r	12613	box-other	-	-	Improved Coin Bag
 item	r	12614	box-other	-	-	Intermediate Coin Bag
@@ -7641,11 +7641,11 @@ item	r	12633	use-buff	-	-	Malangdo Cat Can
 item	r	12634	use-other	-	-	Macro Stone A1
 item	r	12635	use-other	-	-	Macro Stone A2
 item	r	12636	use-travel	-	-	Malangdo Canned Specialties
-item	r	12637	box-other	-	-	Sow Bug Pocket
-item	r	12638	box-other	-	-	Dried Squid Box
-item	r	12639	box-other	-	-	Flying Fish Box
-item	r	12640	box-other	-	-	Starfish Box
-item	r	12641	box-pet	-	-	Lucky Egg C8
+item	r	12637	box-ammo	-	-	Sow Bug Pocket
+item	r	12638	box-ammo	-	-	Dried Squid Box
+item	r	12639	box-ammo	-	-	Flying Fish Box
+item	r	12640	box-ammo	-	-	Starfish Box
+item	r	12641	box-other	-	-	Lucky Egg C8
 item	r	12642	box-potion	-	-	Fruit Of Mastela 100 Box
 item	r	12643	box-other	-	-	E Coin Pack50
 item	r	12644	box-other	-	-	PC Cafe Coupon BoxIV
@@ -7653,31 +7653,31 @@ item	r	12645	use-scroll	-	-	J Aspersio 5 Scroll C
 item	r	12646	use-statfood	-	-	Fried Octopus Legs
 item	r	12647	box-other	-	-	Sea Ink
 item	r	12648	box-potion	-	-	Comprehensive Set Of Potions
-item	r	12649	box-other	-	-	Level 70 Bounty
+item	r	12649	box-potion	-	-	Level 70 Bounty
 item	r	12650	box-other	-	-	Level 90 Bounty
 item	r	12651	box-other	-	-	Level 110 Bounty
 item	r	12652	box-other	-	-	Level 130 Bounty
 item	r	12653	box-other	-	-	Level 150 Bounty
-item	r	12654	box-pet	-	-	Lucky Egg C9
+item	r	12654	box-other	-	-	Lucky Egg C9
 item	r	12655	use-other	-	-	Brain Powder
 item	r	12656	use-other	-	-	Magical Powder
 item	r	12657	use-other	-	-	Madness Powder
-item	r	12658	use-scroll	-	-	Transformation Scroll(Deviruchi)
-item	r	12659	use-scroll	-	-	Transformation Scroll(Raydric)
-item	r	12660	use-scroll	-	-	Transformation Scroll(Mavka)
-item	r	12661	use-scroll	-	-	Transformation Scroll(Marduk)
-item	r	12662	use-scroll	-	-	Transformation Scroll(Banshee)
-item	r	12663	use-scroll	-	-	Transformation Scroll(Poring)
-item	r	12664	use-scroll	-	-	Transformation Scroll(Golem)
+item	r	12658	use-transform	-	-	Transformation Scroll(Deviruchi)
+item	r	12659	use-transform	-	-	Transformation Scroll(Raydric)
+item	r	12660	use-transform	-	-	Transformation Scroll(Mavka)
+item	r	12661	use-transform	-	-	Transformation Scroll(Marduk)
+item	r	12662	use-transform	-	-	Transformation Scroll(Banshee)
+item	r	12663	use-transform	-	-	Transformation Scroll(Poring)
+item	r	12664	use-transform	-	-	Transformation Scroll(Golem)
 item	r	12665	use-other	-	-	Grovel Buff
-item	r	12666	use-buff	-	-	Thai Perfume MATK
-item	r	12667	use-buff	-	-	Thai Perfume ATK
-item	r	12668	use-buff	-	-	Thai Perfume ASPD
+item	r	12666	use-battle	-	-	Thai Perfume MATK
+item	r	12667	use-battle	-	-	Thai Perfume ATK
+item	r	12668	use-battle	-	-	Thai Perfume ASPD
 item	r	12669	use-buff	-	-	Thai Perfume CAST
 item	r	12670	use-other	-	-	Beast Powder
 item	r	12671	use-other	-	-	99lv Battle Manual
 item	r	12672	box-other	-	-	Start New Box
-item	r	12673	box-pet	-	-	Lucky Egg C10
+item	r	12673	box-other	-	-	Lucky Egg C10
 item	r	12674	box-other	-	-	God Material Box
 item	r	12675	box-other	-	-	WoE Weapon Supply Box
 item	r	12676	box-potion	-	-	Siege Violet Potion Box
@@ -7688,8 +7688,8 @@ item	r	12680	box-potion	-	-	Siege Blue Potion Box
 item	r	12681	use-other	-	-	Nestea Lemon
 item	r	12682	use-other	-	-	Nestea Black Tea
 item	r	12683	box-potion	-	-	Siege Violet Potion Box (200)
-item	r	12684	use-buff	-	-	ASPD Potion
-item	r	12685	box-pet	-	-	Gryphon Egg Scroll
+item	r	12684	use-battle	-	-	ASPD Potion
+item	r	12685	box-other	-	-	Gryphon Egg Scroll
 item	r	12686	use-other	-	-	Str Dish20
 item	r	12687	use-other	-	-	Int Dish20
 item	r	12688	use-other	-	-	Vit Dish20
@@ -7707,7 +7707,7 @@ item	r	12699	use-taming	-	-	Tikbalang Harness
 item	r	12700	use-travel	-	-	Inside-out Shirt
 item	b	12701	use-other	-	-	Old Blue Box
 item	b	12702	box-other	-	-	Old Navy Box
-item	r	12703	box-pet	-	-	Holy Egg
+item	r	12703	box-other	-	-	Holy Egg
 item	c	12703	use-other	-	-	Holy Egg
 item	b	12704	use-food	-	1fffffff/7f/85/0/-	Elixir of Life
 item	b	12705	use-boost	-	1fffffff/7f/90/0/-	Noble Nameplate
@@ -7774,7 +7774,7 @@ item	r	12742	box-other	-	-	Valentine Gift Box
 item	c	12742	use-other	-	-	Valentine Gift Box
 item	r	12743	box-other	-	-	Valentine Gift Box
 item	c	12743	use-other	-	-	Valentine Gift Box
-item	r	12744	box-other	-	-	Chocolate Box
+item	r	12744	box-potion	-	-	Chocolate Box
 item	c	12744	use-other	-	-	Chocolate Box
 item	b	12745	use-scroll	-	-	Skull Scroll
 item	b	12746	use-scroll	-	-	Destruction Scroll
@@ -7830,18 +7830,18 @@ item	r	12781	use-other	-	-	1M Zeny Check
 item	r	12782	use-other	-	-	100T Zeny Check
 item	r	12783	use-other	-	-	10000 Zeny Check
 item	r	12784	use-other	-	-	1000 Zeny Check
-item	r	12785	box-pet	-	-	Dragon Egg
+item	r	12785	box-other	-	-	Dragon Egg
 item	r	12786	use-other	-	-	Character Position Change Coupon
 item	r	12787	use-mercenary	-	-	Diabolic Scroll
 item	r	12788	use-other	-	-	No100 Firecracker
 item	r	12789	use-other	-	-	Juicy Fruit
 item	r	12790	use-other	-	-	Character Name Change Coupon
-item	r	12791	use-buff	-	-	Combat Pill
-item	r	12792	use-buff	-	-	P Combat Pill
+item	r	12791	use-battle	-	-	Combat Pill
+item	r	12792	use-battle	-	-	P Combat Pill
 item	r	12793	box-other	-	-	Combat Pill Box10
 item	r	12794	box-other	-	-	P Combat Pill Box10
 item	r	12795	box-other	-	-	2011 RWC Scroll
-item	r	12796	use-buff	-	-	Red Booster
+item	r	12796	use-battle	-	-	Red Booster
 item	r	12797	use-mercenary	-	-	Wish Maiden Scroll
 item	r	12798	use-mercenary	-	-	Zealotus Scroll
 item	r	12799	box-other	-	-	PC Cafe Coupon Box V
@@ -7849,7 +7849,7 @@ item	r	12800	use-mercenary	-	-	Ktullanux Scroll
 item	r	12801	use-mercenary	-	-	Eddga Scroll
 item	r	12802	box-other	-	-	Time Keeper Box
 item	r	12803	box-other	-	-	Novice Support Box
-item	r	12804	box-pet	-	-	Crew Egg
+item	r	12804	box-other	-	-	Crew Egg
 item	r	12805	use-buff	-	-	Mystic Powder
 item	r	12806	use-mercenary	-	-	Scaraba Scroll
 item	r	12807	box-other	-	1fffffff/7f/20/0/-	Mercenary Casting
@@ -7867,7 +7867,7 @@ item	r	12818	box-other	-	1fffffff/7f/100/0/-	High Weapon Box
 item	r	12819	box-other	-	1fffffff/7f/150/0/-	Zherlthsh Tck Box
 item	r	12820	use-mercenary	-	-	Mao Guai Scroll
 item	r	12821	use-mercenary	-	-	Loli Ruri Scroll
-item	r	12822	box-other	-	-	Songpyun Box50
+item	r	12822	box-potion	-	-	Songpyun Box50
 item	r	12823	use-mercenary	-	-	Sedora Scroll
 item	r	12824	use-mercenary	-	-	Chepet Scroll
 item	r	12825	box-other	-	-	Flip Seed
@@ -7906,7 +7906,7 @@ item	r	12857	use-hpsp	-	-	RG Golden Apple
 item	r	12858	use-hpsp	-	-	RG Golden Potion
 item	r	12860	use-hpsp	-	-	Mommy Day Cake
 item	r	12863	use-summon	-	-	Treasure Chest Summoned II
-item	r	12871	box-pet	-	-	Mysterious Egg2
+item	r	12871	box-other	-	-	Mysterious Egg2
 item	r	12872	use-boost	-	-	Battle Manual Limit
 item	r	12873	box-potion	-	-	TE Potion Box
 item	r	12874	use-buff	-	-	Frost Giant Blood
@@ -7938,13 +7938,13 @@ item	r	12899	box-other	-	-	Weapon Box(Staff)
 item	b	12900	box-other	-	-	Battle Manual Box
 item	b	12901	box-other	-	-	Insurance Package
 item	b	12902	box-other	-	-	Bubble Gum Box
-item	b	12903	box-other	-	-	Steamed Tongue Box
-item	b	12904	box-other	-	-	Steamed Scorpion Box
-item	b	12905	box-other	-	-	Dragon Breath Cocktail Box
-item	b	12906	box-other	-	-	Hwergelmir's Tonic Box
-item	b	12907	box-other	-	-	Nine Tail Dish Box
-item	b	12908	box-other	-	-	Stew Of Immortality Box
-item	b	12909	box-card	-	-	Kafra Card Box
+item	b	12903	box-potion	-	-	Steamed Tongue Box
+item	b	12904	box-potion	-	-	Steamed Scorpion Box
+item	b	12905	box-potion	-	-	Dragon Breath Cocktail Box
+item	b	12906	box-potion	-	-	Hwergelmir's Tonic Box
+item	b	12907	box-potion	-	-	Nine Tail Dish Box
+item	b	12908	box-potion	-	-	Stew Of Immortality Box
+item	b	12909	box-other	-	-	Kafra Card Box
 item	b	12910	box-other	-	-	Giant Fly Wing Box
 item	b	12911	box-other	-	-	Neuralizer Box
 item	b	12912	box-other	-	-	Convex Mirror Box
@@ -7959,21 +7959,21 @@ item	b	12920	box-other	-	-	Enriched Elunium Box
 item	b	12921	box-other	-	-	Enriched Oridecon Box
 item	b	12922	box-other	-	-	Token of Siegfried Box
 item	b	12923	box-other	-	-	December Lucky Box
-item	b	12924	box-pet	-	-	Pet Egg Box 2
+item	b	12924	box-other	-	-	Pet Egg Box 2
 item	r	12925	box-other	-	-	Kafra Item Mall Prize Package
 item	c	12925	use-other	-	-	Kafra Item Mall Prize Package
 item	r	12926	box-other	-	-	December Lucky Box
 item	c	12926	use-other	-	-	December Lucky Box
 item	b	12927	box-other	-	-	Aspersio Scroll Box
 item	b	12928	use-scroll	-	-	Sacred Scroll
-item	b	12929	box-pet	-	-	Pet Egg Box 3
-item	b	12930	box-pet	-	-	Pet Egg Box 4
-item	b	12931	box-pet	-	-	Pet Egg Box 5
+item	b	12929	box-other	-	-	Pet Egg Box 3
+item	b	12930	box-other	-	-	Pet Egg Box 4
+item	b	12931	box-other	-	-	Pet Egg Box 5
 item	r	12932	box-other	-	-	Episode 13.2 Key Package
 item	c	12932	use-other	-	-	Episode 13.2 Key Package
 item	r	12933	box-other	-	-	Summer Hat Pack
 item	c	12933	use-other	-	-	Summer Hat Pack
-item	r	12934	box-pet	-	-	Pet Egg Scroll5
+item	r	12934	box-other	-	-	Pet Egg Scroll5
 item	c	12934	use-scroll	-	-	Pet Egg Scroll5
 item	r	12935	box-other	-	-	Infiltrator Box
 item	c	12935	box-rent	-	-	Infiltrator Box
@@ -8053,26 +8053,26 @@ item	b	12979	use-scroll	-	-	Teleport Scroll 3
 item	b	12980	use-scroll	-	-	Teleport Scroll 4
 item	b	12981	use-scroll	-	-	Teleport Scroll 5
 item	b	12982	use-scroll	-	-	Teleport Scroll 6
-item	b	12983	box-pet	-	-	Pet Egg Scroll Box 6
-item	b	12984	box-pet	-	-	Pet Egg Scroll Box 7
-item	b	12985	box-pet	-	-	Pet Egg Scroll Box 8
+item	b	12983	box-other	-	-	Pet Egg Scroll Box 6
+item	b	12984	box-other	-	-	Pet Egg Scroll Box 7
+item	b	12985	box-other	-	-	Pet Egg Scroll Box 8
 item	b	12986	box-other	-	-	Adventurer Pack Box
-item	b	12987	box-pet	-	-	Pet Egg Scroll Box 10
-item	b	12988	box-pet	-	-	Pet Egg Scroll Box 11
-item	r	12989	box-pet	-	-	Pet Egg Scroll 6
+item	b	12987	box-other	-	-	Pet Egg Scroll Box 10
+item	b	12988	box-other	-	-	Pet Egg Scroll Box 11
+item	r	12989	box-other	-	-	Pet Egg Scroll 6
 item	c	12989	use-scroll	-	-	Pet Egg Scroll 6
-item	r	12990	box-pet	-	-	Pet Egg Scroll 7
+item	r	12990	box-other	-	-	Pet Egg Scroll 7
 item	c	12990	use-scroll	-	-	Pet Egg Scroll 7
 item	r	12991	box-other	-	-	Party Hard Pack
 item	c	12991	use-other	-	-	Party Hard Pack
 item	r	12992	box-other	-	-	Adventurer Pack
 item	c	12992	use-other	-	-	Adventurer Pack
-item	r	12993	box-pet	-	-	Pet Egg Scroll 10
+item	r	12993	box-other	-	-	Pet Egg Scroll 10
 item	c	12993	use-scroll	-	-	Pet Egg Scroll 10
-item	r	12994	box-pet	-	-	Pet Egg Scroll 11
+item	r	12994	box-other	-	-	Pet Egg Scroll 11
 item	c	12994	use-scroll	-	-	Pet Egg Scroll 11
-item	b	12995	box-other	-	-	White Herb Box
-item	b	12996	box-other	-	-	Blue Herb Box
+item	b	12995	box-potion	-	-	White Herb Box
+item	b	12996	box-potion	-	-	Blue Herb Box
 item	b	12997	box-other	-	-	Elunium Box
 item	b	12998	box-other	-	-	Oridecon Box
 item	b	12999	box-other	-	-	Dead Branch Box
@@ -8657,22 +8657,22 @@ item	r	13513	box-other	-	-	Moonlight Dagger Box
 item	c	13513	box-rent	-	-	Moonlight Dagger Box
 item	r	13514	box-other	-	-	Wrench Box
 item	c	13514	box-rent	-	-	Wrench Box
-item	b	13515	box-other	-	-	Grape Box
-item	b	13516	box-other	-	-	Royal Jelly Box
-item	b	13517	box-other	-	-	Yggdrasil Berry Box
-item	b	13518	box-pet	-	-	Weapon Card Pet Egg Scroll Box
-item	b	13519	box-pet	-	-	Armor Card Pet Egg Scroll Box
-item	b	13520	box-pet	-	-	Helmet Card Pet Egg Scroll Box
-item	b	13521	box-pet	-	-	Garment Card Pet Egg Scroll Box
-item	b	13522	box-pet	-	-	Shield Card Pet Egg Scroll Box
-item	b	13523	box-pet	-	-	Shoes Card Pet Egg Scroll Box
-item	b	13524	box-pet	-	-	Accessory Card Pet Egg Scroll Box
-item	b	13525	box-pet	-	-	Zeny Pet Egg Scroll Box
-item	b	13526	box-pet	-	-	Pet Egg Scroll Box 12
-item	b	13527	box-pet	-	-	Pet Egg Scroll Box 13
-item	b	13528	box-pet	-	-	Pet Egg Scroll Box 14
-item	b	13529	box-pet	-	-	Pet Egg Scroll Box 15
-item	b	13530	box-pet	-	-	Pet Egg Scroll Box 16
+item	b	13515	box-potion	-	-	Grape Box
+item	b	13516	box-potion	-	-	Royal Jelly Box
+item	b	13517	box-potion	-	-	Yggdrasil Berry Box
+item	b	13518	box-other	-	-	Weapon Card Pet Egg Scroll Box
+item	b	13519	box-other	-	-	Armor Card Pet Egg Scroll Box
+item	b	13520	box-other	-	-	Helmet Card Pet Egg Scroll Box
+item	b	13521	box-other	-	-	Garment Card Pet Egg Scroll Box
+item	b	13522	box-other	-	-	Shield Card Pet Egg Scroll Box
+item	b	13523	box-other	-	-	Shoes Card Pet Egg Scroll Box
+item	b	13524	box-other	-	-	Accessory Card Pet Egg Scroll Box
+item	b	13525	box-other	-	-	Zeny Pet Egg Scroll Box
+item	b	13526	box-other	-	-	Pet Egg Scroll Box 12
+item	b	13527	box-other	-	-	Pet Egg Scroll Box 13
+item	b	13528	box-other	-	-	Pet Egg Scroll Box 14
+item	b	13529	box-other	-	-	Pet Egg Scroll Box 15
+item	b	13530	box-other	-	-	Pet Egg Scroll Box 16
 item	b	13531	box-potion	-	-	Light Red Potion Box
 item	b	13532	box-potion	-	-	Light Orange Potion Box
 item	b	13533	box-potion	-	-	Light Yellow Potion Box
@@ -8690,49 +8690,49 @@ item	b	13544	box-other	-	-	Chemical Protection Shield Scroll Box
 item	b	13545	box-other	-	-	Chemical Protection Armor Scroll Box
 item	b	13546	box-other	-	-	Chemical Protection Weapon Scroll Box
 item	b	13547	box-other	-	-	Repair Weapon Scroll Box
-item	b	13548	box-other	-	-	Big Bun Box
-item	b	13549	box-other	-	-	Pill Box
-item	b	13550	box-other	-	-	Fish Slice Box
+item	b	13548	box-potion	-	-	Big Bun Box
+item	b	13549	box-potion	-	-	Pill Box
+item	b	13550	box-potion	-	-	Fish Slice Box
 item	b	13551	box-other	-	-	Chewy Ricecake Box
 item	b	13552	box-other	-	-	Pastry Box
 item	b	13553	box-other	-	-	Dungeon Teleport Scroll 5 Box
-item	b	13554	box-pet	-	-	Weapon Card Pet Egg Scroll Box
-item	b	13555	box-pet	-	-	Weapon Card Pet Egg Scroll Box
-item	b	13556	box-pet	-	-	Armor Card Pet Egg Scroll Box
-item	b	13557	box-pet	-	-	Accessory Card Pet Egg Scroll Box
-item	r	13558	box-pet	-	-	Weapon Card Pet Egg Scroll
+item	b	13554	box-other	-	-	Weapon Card Pet Egg Scroll Box
+item	b	13555	box-other	-	-	Weapon Card Pet Egg Scroll Box
+item	b	13556	box-other	-	-	Armor Card Pet Egg Scroll Box
+item	b	13557	box-other	-	-	Accessory Card Pet Egg Scroll Box
+item	r	13558	box-card	-	-	Weapon Card Pet Egg Scroll
 item	c	13558	use-scroll	-	-	Weapon Card Pet Egg Scroll
-item	r	13559	box-pet	-	-	Armor Card Pet Egg Scroll
+item	r	13559	box-card	-	-	Armor Card Pet Egg Scroll
 item	c	13559	use-scroll	-	-	Armor Card Pet Egg Scroll
-item	r	13560	box-pet	-	-	Helmet Card Pet Egg Scroll
+item	r	13560	box-card	-	-	Helmet Card Pet Egg Scroll
 item	c	13560	use-scroll	-	-	Helmet Card Pet Egg Scroll
-item	r	13561	box-pet	-	-	Garment Card Pet Egg Scroll
+item	r	13561	box-card	-	-	Garment Card Pet Egg Scroll
 item	c	13561	use-scroll	-	-	Garment Card Pet Egg Scroll
-item	r	13562	box-pet	-	-	Shield Card Pet Egg Scroll
+item	r	13562	box-card	-	-	Shield Card Pet Egg Scroll
 item	c	13562	use-scroll	-	-	Shield Card Pet Egg Scroll
-item	r	13563	box-pet	-	-	Shoes Card Pet Egg Scroll
+item	r	13563	box-card	-	-	Shoes Card Pet Egg Scroll
 item	c	13563	use-scroll	-	-	Shoes Card Pet Egg Scroll
-item	r	13564	box-pet	-	-	Accessory Card Pet Egg Scroll
+item	r	13564	box-card	-	-	Accessory Card Pet Egg Scroll
 item	c	13564	use-scroll	-	-	Accessory Card Pet Egg Scroll
-item	r	13565	box-pet	-	-	Weapon Card Pet Egg Scroll
+item	r	13565	box-card	-	-	Weapon Card Pet Egg Scroll
 item	c	13565	use-scroll	-	-	Weapon Card Pet Egg Scroll
-item	r	13566	box-pet	-	-	Weapon Card Pet Egg Scroll
+item	r	13566	box-card	-	-	Weapon Card Pet Egg Scroll
 item	c	13566	use-scroll	-	-	Weapon Card Pet Egg Scroll
-item	r	13567	box-pet	-	-	Armor Card Pet Egg Scroll
+item	r	13567	box-card	-	-	Armor Card Pet Egg Scroll
 item	c	13567	use-scroll	-	-	Armor Card Pet Egg Scroll
-item	r	13568	box-pet	-	-	Accessory Card Pet Egg Scroll
+item	r	13568	box-card	-	-	Accessory Card Pet Egg Scroll
 item	c	13568	use-scroll	-	-	Accessory Card Pet Egg Scroll
 item	b	13569	box-other	-	-	PVP Teleport Scroll Box
 item	b	13570	box-other	-	-	Giant Fly Wing 50 Box
 item	b	13571	box-other	-	-	Giant Fly Wing 100 Box
-item	b	13572	box-other	-	-	Hwergelmir's Tonic 30 Box
-item	b	13573	box-other	-	-	Hwergelmir's Tonic 50 Box
-item	b	13574	box-other	-	-	Nine Tail Dish 30 Box
-item	b	13575	box-other	-	-	Nine Tail Dish 50 Box
+item	b	13572	box-potion	-	-	Hwergelmir's Tonic 30 Box
+item	b	13573	box-potion	-	-	Hwergelmir's Tonic 50 Box
+item	b	13574	box-potion	-	-	Nine Tail Dish 30 Box
+item	b	13575	box-potion	-	-	Nine Tail Dish 50 Box
 item	b	13576	box-other	-	-	Increase Agility Scroll 30 Box
 item	b	13577	box-other	-	-	Increase Agility Scroll 50 Box
-item	b	13578	box-other	-	-	Stew of Immortality 30 Box
-item	b	13579	box-other	-	-	Stew of Immortality 50 Box
+item	b	13578	box-potion	-	-	Stew of Immortality 30 Box
+item	b	13579	box-potion	-	-	Stew of Immortality 50 Box
 item	b	13580	box-other	-	-	Life Insurrance 30 Box
 item	b	13581	box-other	-	-	Life Insurrance 50 Box
 item	b	13582	box-other	-	-	Convex Mirror 5 Box
@@ -8745,20 +8745,20 @@ item	b	13588	box-other	-	-	Assumptio Scroll 30 Box
 item	b	13589	box-other	-	-	Assumptio Scroll 50 Box
 item	b	13590	box-other	-	-	Aspersio Scroll 30 Box
 item	b	13591	box-other	-	-	Aspersio Scroll 50 Box
-item	b	13592	box-other	-	-	Steamed Scorpion 30 Box
-item	b	13593	box-other	-	-	Steamed Scorpion 50 Box
+item	b	13592	box-potion	-	-	Steamed Scorpion 30 Box
+item	b	13593	box-potion	-	-	Steamed Scorpion 50 Box
 item	b	13594	box-other	-	-	Wind Walk Scroll 30 Box
 item	b	13595	box-other	-	-	Wind Walk Scroll 50 Box
-item	b	13596	box-other	-	-	Dragon Breath Cocktail 30 Box
-item	b	13597	box-other	-	-	Dragon Breath Cocktail 50 Box
+item	b	13596	box-potion	-	-	Dragon Breath Cocktail 30 Box
+item	b	13597	box-potion	-	-	Dragon Breath Cocktail 50 Box
 item	b	13598	box-other	-	-	Field Manual Box
 item	b	13599	box-other	-	-	Field Manual 5 Box
 item	b	13600	box-other	-	-	Token of Siegfried 5 Box
 item	b	13601	box-other	-	-	Token of Siegfried 20 Box
-item	b	13602	box-card	-	-	Kafra Card 30 Box
-item	b	13603	box-card	-	-	Kafra Card 50 Box
-item	b	13604	box-other	-	-	Steamed Tongue 30 Box
-item	b	13605	box-other	-	-	Steamed Tongue 50 Box
+item	b	13602	box-other	-	-	Kafra Card 30 Box
+item	b	13603	box-other	-	-	Kafra Card 50 Box
+item	b	13604	box-potion	-	-	Steamed Tongue 30 Box
+item	b	13605	box-potion	-	-	Steamed Tongue 50 Box
 item	b	13606	box-other	-	-	Bubble Gum Box
 item	b	13607	box-other	-	-	Bubble Gum 5 Box
 item	b	13608	box-other	-	-	Megaphone Box
@@ -8766,34 +8766,34 @@ item	b	13609	box-other	-	-	Megaphone 5 Box
 item	b	13610	box-other	-	-	Enriched Elunium 5 Box
 item	b	13611	box-other	-	-	Enriched Oridecon 5 Box
 item	b	13612	box-other	-	-	Arrest Handcuffs Box
-item	b	13613	box-pet	-	-	Super Pet Egg Box 1
-item	b	13614	box-pet	-	-	Super Pet Egg Box 2
-item	b	13615	box-pet	-	-	Super Pet Egg Box 3
-item	b	13616	box-pet	-	-	Super Pet Egg Box 4
-item	r	13617	box-pet	-	-	Super Pet Egg 1
+item	b	13613	box-other	-	-	Super Pet Egg Box 1
+item	b	13614	box-other	-	-	Super Pet Egg Box 2
+item	b	13615	box-other	-	-	Super Pet Egg Box 3
+item	b	13616	box-other	-	-	Super Pet Egg Box 4
+item	r	13617	box-other	-	-	Super Pet Egg 1
 item	c	13617	use-other	-	-	Super Pet Egg 1
-item	r	13618	box-pet	-	-	Super Pet Egg 2
+item	r	13618	box-other	-	-	Super Pet Egg 2
 item	c	13618	use-other	-	-	Super Pet Egg 2
-item	r	13619	box-pet	-	-	Super Pet Egg 3
+item	r	13619	box-other	-	-	Super Pet Egg 3
 item	c	13619	use-other	-	-	Super Pet Egg 3
-item	r	13620	box-pet	-	-	Super Pet Egg 4
+item	r	13620	box-other	-	-	Super Pet Egg 4
 item	c	13620	use-other	-	-	Super Pet Egg 4
 item	b	13621	box-other	-	-	Greed Scroll 30 Box
 item	b	13622	box-other	-	-	Greed Scroll 50 Box
 item	b	13623	box-other	-	-	Greed Scroll 100 Box
 item	b	13624	box-other	-	-	Evasion Scroll Box
 item	b	13625	box-other	-	-	Concentration Scroll Box
-item	b	13626	box-pet	-	-	Super Card Pet Egg Box 1
-item	b	13627	box-pet	-	-	Super Card Pet Egg Box 2
-item	b	13628	box-pet	-	-	Super Card Pet Egg Box 3
-item	b	13629	box-pet	-	-	Super Card Pet Egg Box 4
-item	r	13630	box-pet	-	-	Super Card Pet Egg 1
+item	b	13626	box-other	-	-	Super Card Pet Egg Box 1
+item	b	13627	box-other	-	-	Super Card Pet Egg Box 2
+item	b	13628	box-other	-	-	Super Card Pet Egg Box 3
+item	b	13629	box-other	-	-	Super Card Pet Egg Box 4
+item	r	13630	box-card	-	-	Super Card Pet Egg 1
 item	c	13630	use-other	-	-	Super Card Pet Egg 1
-item	r	13631	box-pet	-	-	Super Card Pet Egg 2
+item	r	13631	box-card	-	-	Super Card Pet Egg 2
 item	c	13631	use-other	-	-	Super Card Pet Egg 2
-item	r	13632	box-pet	-	-	Super Card Pet Egg 3
+item	r	13632	box-card	-	-	Super Card Pet Egg 3
 item	c	13632	use-other	-	-	Super Card Pet Egg 3
-item	r	13633	box-pet	-	-	Super Card Pet Egg 4
+item	r	13633	box-card	-	-	Super Card Pet Egg 4
 item	c	13633	use-other	-	-	Super Card Pet Egg 4
 item	b	13634	box-other	-	-	1 Hour Package Vol. 1
 item	b	13635	box-other	-	-	1 Hour Package Vol. 2
@@ -8909,21 +8909,21 @@ item	b	13697	box-other	-	-	Blessing Scroll 10 Box
 item	b	13698	box-other	-	-	Increase Agility Scroll 10 Box
 item	b	13699	box-other	-	-	Wind Walk Scroll 10 Box
 item	b	13700	box-other	-	-	Adrenaline Rush Scroll 10 Box
-item	r	13701	box-pet	-	-	Pet Egg Scroll 12
+item	r	13701	box-other	-	-	Pet Egg Scroll 12
 item	c	13701	use-scroll	-	-	Pet Egg Scroll 12
-item	r	13702	box-pet	-	-	Pet Egg Scroll 13
+item	r	13702	box-other	-	-	Pet Egg Scroll 13
 item	c	13702	use-scroll	-	-	Pet Egg Scroll 13
-item	r	13703	box-pet	-	-	Pet Egg Scroll 14
+item	r	13703	box-other	-	-	Pet Egg Scroll 14
 item	c	13703	use-scroll	-	-	Pet Egg Scroll 14
-item	r	13704	box-pet	-	-	Super Pet Egg 5
+item	r	13704	box-other	-	-	Super Pet Egg 5
 item	c	13704	use-other	-	-	Super Pet Egg 5
-item	r	13705	box-pet	-	-	Super Pet Egg 6
+item	r	13705	box-other	-	-	Super Pet Egg 6
 item	c	13705	use-other	-	-	Super Pet Egg 6
-item	r	13706	box-pet	-	-	Super Pet Egg 7
+item	r	13706	box-other	-	-	Super Pet Egg 7
 item	c	13706	use-other	-	-	Super Pet Egg 7
-item	r	13707	box-pet	-	-	Super Pet Egg 8
+item	r	13707	box-other	-	-	Super Pet Egg 8
 item	c	13707	use-other	-	-	Super Pet Egg 8
-item	r	13708	box-pet	-	-	Pet Egg Scroll E
+item	r	13708	box-other	-	-	Pet Egg Scroll E
 item	c	13708	use-scroll	-	-	Pet Egg Scroll E
 item	r	13709	box-other	-	-	BRO Package Box
 item	c	13709	use-other	-	-	BRO Package Box
@@ -8975,10 +8975,10 @@ item	b	13755	box-potion	-	-	Big Magic Defense Potion 10 Box
 item	b	13756	box-potion	-	-	Big Magic Defense Potion 30 Box
 item	b	13757	box-potion	-	-	Big Magic Defense Potion 50 Box
 item	b	13758	box-other	-	-	Field Manual 300% Box
-item	b	13759	box-other	-	-	Blue Herb Box
-item	b	13760	box-other	-	-	Honey Box
+item	b	13759	box-potion	-	-	Blue Herb Box
+item	b	13760	box-potion	-	-	Honey Box
 item	b	13761	box-other	-	-	Empty Bottle Box
-item	b	13762	box-other	-	-	Royal Jelly Box
+item	b	13762	box-potion	-	-	Royal Jelly Box
 item	r	13763	box-other	-	-	PC Cafe Premium Anniversary Coin Box
 item	c	13763	box-other	-	-	Coin Box
 item	b	13764	box-other	-	-	Beginner's Field Manual 5 Box
@@ -9098,12 +9098,12 @@ item	r	13833	box-other	-	-	Stat Boost 4
 item	c	13833	use-statfood	-	-	Stat Boost 4
 item	b	13834	box-other	-	-	Dungeon Teleport Scroll II 5 Box
 item	b	13835	box-other	-	-	Dungeon Teleport Scroll II 10 Box
-item	b	13836	box-other	-	-	Steamed Tongue Box
-item	b	13837	box-other	-	-	Steamed Desert Scorpions Box
-item	b	13838	box-other	-	-	Dragon Breath Cocktail Box
-item	b	13839	box-other	-	-	Hwergelmir's Tonic Box
-item	b	13840	box-other	-	-	Cooked Nine Tail Box
-item	b	13841	box-other	-	-	Immortal Stew Box
+item	b	13836	box-potion	-	-	Steamed Tongue Box
+item	b	13837	box-potion	-	-	Steamed Desert Scorpions Box
+item	b	13838	box-potion	-	-	Dragon Breath Cocktail Box
+item	b	13839	box-potion	-	-	Hwergelmir's Tonic Box
+item	b	13840	box-potion	-	-	Cooked Nine Tail Box
+item	b	13841	box-potion	-	-	Immortal Stew Box
 item	b	13842	box-other	-	-	Payment Statement for Kafra Employee Box
 item	b	13843	box-other	-	-	Field Manual Box
 item	b	13844	box-other	-	-	Heroic Stone Box
@@ -9176,7 +9176,8 @@ item	b	13906	box-other	-	-	XM Kitty Set Box
 item	b	13907	box-other	-	-	XM Softcore Set Box
 item	b	13908	box-other	-	-	XM Deviruchi Set Box
 item	b	13909	box-other	-	-	MVP Hunting Box
-item	b	13910	box-other	-	-	XM Brewing Set Box
+item	r	13910	box-other	-	-	XM Brewing Set Box
+item	c	13910	box-potion	-	-	XM Brewing Set Box
 item	r	13911	box-other	-	-	Christmas Pet Scroll
 item	c	13911	use-scroll	-	-	Christmas Pet Scroll
 item	b	13912	box-other	-	-	Party Blessing 10 Scroll Box
@@ -9202,11 +9203,11 @@ item	b	13928	box-card	-	-	Rogue Card Box
 item	b	13929	box-card	-	-	Bard Dancer Card Box
 item	b	13930	box-card	-	-	Sage card box
 item	b	13931	box-card	-	-	Monk Card Box
-item	b	13932	box-other	-	-	Sylph Box
-item	b	13933	box-other	-	-	Undine Box
-item	b	13934	box-other	-	-	Salamander Box
-item	b	13935	box-other	-	-	Soul Box
-item	b	13936	box-other	-	-	Gnome Box
+item	b	13932	box-card	-	-	Sylph Box
+item	b	13933	box-card	-	-	Undine Box
+item	b	13934	box-card	-	-	Salamander Box
+item	b	13935	box-card	-	-	Soul Box
+item	b	13936	box-card	-	-	Gnome Box
 item	b	13937	box-other	-	-	Robo Eye Box
 item	b	13938	box-other	-	-	Maiden's Twin Ribbon Box
 item	r	13939	box-other	-	-	Diadem Box
@@ -9246,7 +9247,7 @@ item	c	13958	box-rent	-	-	Refresh Shoes Box
 item	r	13959	box-other	-	-	Crunch Toast Box
 item	c	13959	box-rent	-	-	Crunch Toast Box
 item	b	13960	box-other	-	-	Identification Box
-item	b	13961	box-other	-	-	Mochi Box
+item	b	13961	box-potion	-	-	Mochi Box
 item	b	13962	box-other	-	-	Defolty Doll Hat Box
 item	b	13963	box-other	-	-	Glaris Doll Hat Box
 item	b	13964	box-other	-	-	Sorin Doll Hat Box
@@ -9294,14 +9295,17 @@ item	b	13992	box-other	-	-	Pussy Cat Bell Box
 item	b	13993	box-other	-	-	Alice Hat Box
 item	b	13994	box-potion	-	-	Speed Potion 5 Box
 item	b	13995	box-potion	-	-	Speed Potion 10 Box
-item	b	13996	box-other	-	-	Big Bun 100 Box
-item	b	13997	box-other	-	-	Big Bun 500 Box
+item	b	13996	box-potion	-	-	Big Bun 100 Box
+item	b	13997	box-potion	-	-	Big Bun 500 Box
 item	b	13998	box-other	-	-	Giant Fly Wing 500 Box
-item	b	13999	box-other	-	-	Pill 100 Box
-item	b	14000	box-other	-	-	Pill 500 Box
-item	b	14001	box-other	-	-	Recruit Siege Supply Box
-item	b	14002	box-other	-	-	Veteran Siege Supply Box
-item	b	14003	box-other	-	-	Elite Siege Supply Box
+item	b	13999	box-potion	-	-	Pill 100 Box
+item	b	14000	box-potion	-	-	Pill 500 Box
+item	r	14001	box-other	-	-	Recruit Siege Supply Box
+item	c	14001	box-potion	-	-	Recruit Siege Supply Box
+item	r	14002	box-other	-	-	Veteran Siege Supply Box
+item	c	14002	box-potion	-	-	Veteran Siege Supply Box
+item	r	14003	box-other	-	-	Elite Siege Supply Box
+item	c	14003	box-potion	-	-	Elite Siege Supply Box
 item	b	14004	box-other	-	-	Poison Bottle 10 Box
 item	b	14005	box-other	-	-	Poison Bottle 5 Box
 item	b	14006	box-other	-	-	Evolved Drooping Cat Box
@@ -9439,7 +9443,7 @@ item	c	14100	box-rent	-	-	Whisper Mask Box
 item	r	14101	box-other	-	-	Ramen Hat Box
 item	c	14101	box-rent	-	-	Ramen Hat Box
 item	b	14102	box-other	-	-	Dungeon Teleport Scroll 5 Box
-item	b	14103	box-card	-	-	Gym Membership Card Box
+item	b	14103	box-other	-	-	Gym Membership Card Box
 item	b	14104	box-potion	-	-	Small Life Potion 10 Box
 item	b	14105	box-potion	-	-	Small Life Potion 30 Box
 item	b	14106	box-potion	-	-	Small Life Potion 50 Box
@@ -9526,13 +9530,13 @@ item	b	14155	box-other	-	-	Weekend Hunting Pack
 item	b	14156	box-other	-	-	Battle Manual Box
 item	b	14157	box-other	-	-	Insurance Package
 item	b	14158	box-other	-	-	Bubble Gum Box
-item	b	14159	box-other	-	-	Steamed Tongue Box
-item	b	14160	box-other	-	-	Steamed Scorpion Box
-item	b	14161	box-other	-	-	Dragon Breath Cocktail Box
-item	b	14162	box-other	-	-	Hwergelmir's Tonic Box
-item	b	14163	box-other	-	-	Nine Tail Dish Box
-item	b	14164	box-other	-	-	Stew Of Immortality Box
-item	b	14165	box-card	-	-	Kafra Card Box
+item	b	14159	box-potion	-	-	Steamed Tongue Box
+item	b	14160	box-potion	-	-	Steamed Scorpion Box
+item	b	14161	box-potion	-	-	Dragon Breath Cocktail Box
+item	b	14162	box-potion	-	-	Hwergelmir's Tonic Box
+item	b	14163	box-potion	-	-	Nine Tail Dish Box
+item	b	14164	box-potion	-	-	Stew Of Immortality Box
+item	b	14165	box-other	-	-	Kafra Card Box
 item	b	14166	box-other	-	-	Giant Fly Wing Box
 item	b	14167	box-other	-	-	Neuralizer Box
 item	b	14168	box-other	-	-	Convex Mirror Box
@@ -9548,14 +9552,14 @@ item	b	14177	box-other	-	-	Enriched Oridecon Box
 item	b	14178	box-other	-	-	Token of Siegfried Box
 item	b	14179	box-other	-	-	Giant Fly Wing 50 Box
 item	b	14180	box-other	-	-	Giant Fly Wing 100 Box
-item	b	14181	box-other	-	-	Hwergelmir's Tonic 30 Box
-item	b	14182	box-other	-	-	Hwergelmir's Tonic 50 Box
-item	b	14183	box-other	-	-	Nine Tail Dish 30 Box
-item	b	14184	box-other	-	-	Nine Tail Dish 50 Box
+item	b	14181	box-potion	-	-	Hwergelmir's Tonic 30 Box
+item	b	14182	box-potion	-	-	Hwergelmir's Tonic 50 Box
+item	b	14183	box-potion	-	-	Nine Tail Dish 30 Box
+item	b	14184	box-potion	-	-	Nine Tail Dish 50 Box
 item	b	14185	box-other	-	-	Increase Agility Scroll 30 Box
 item	b	14186	box-other	-	-	Increase Agility Scroll 50 Box
-item	b	14187	box-other	-	-	Stew of Immortality 30 Box
-item	b	14188	box-other	-	-	Stew of Immortality 50 Box
+item	b	14187	box-potion	-	-	Stew of Immortality 30 Box
+item	b	14188	box-potion	-	-	Stew of Immortality 50 Box
 item	b	14189	box-other	-	-	Life Insurrance 30 Box
 item	b	14190	box-other	-	-	Life Insurrance 50 Box
 item	b	14191	box-other	-	-	Convex Mirror 5 Box
@@ -9568,20 +9572,20 @@ item	b	14197	box-other	-	-	Assumptio Scroll 30 Box
 item	b	14198	box-other	-	-	Lv5 Assumptio Scroll Box 50
 item	b	14199	box-other	-	-	Aspersio Scroll 30 Box
 item	b	14200	box-other	-	-	Aspersio Scroll 50 Box
-item	b	14201	box-other	-	-	Steamed Scorpion 30 Box
-item	b	14202	box-other	-	-	Steamed Scorpion 50 Box
+item	b	14201	box-potion	-	-	Steamed Scorpion 30 Box
+item	b	14202	box-potion	-	-	Steamed Scorpion 50 Box
 item	b	14203	box-other	-	-	Wind Walk Scroll 30 Box
 item	b	14204	box-other	-	-	Wind Walk Scroll 50 Box
-item	b	14205	box-other	-	-	Dragon Breath Cocktail 30 Box
-item	b	14206	box-other	-	-	Dragon Breath Cocktail 50 Box
+item	b	14205	box-potion	-	-	Dragon Breath Cocktail 30 Box
+item	b	14206	box-potion	-	-	Dragon Breath Cocktail 50 Box
 item	b	14207	box-other	-	-	Field Manual Box
 item	b	14208	box-other	-	-	Battle Manual 5 Box
 item	b	14209	box-other	-	-	Token of Siegfried 5 Box
 item	b	14210	box-other	-	-	Token of Siegfried 20 Box
-item	b	14211	box-card	-	-	Kafra Card 30 Box
-item	b	14212	box-card	-	-	Kafra Card 50 Box
-item	b	14213	box-other	-	-	Steamed Tongue 30 Box
-item	b	14214	box-other	-	-	Steamed Tongue 50 Box
+item	b	14211	box-other	-	-	Kafra Card 30 Box
+item	b	14212	box-other	-	-	Kafra Card 50 Box
+item	b	14213	box-potion	-	-	Steamed Tongue 30 Box
+item	b	14214	box-potion	-	-	Steamed Tongue 50 Box
 item	b	14215	box-other	-	-	Bubble Gum Box
 item	b	14216	box-other	-	-	Bubble Gum 5 Box
 item	b	14217	box-other	-	-	Megaphone Box
@@ -9600,17 +9604,17 @@ item	r	14228	box-other	-	-	Praccsinos Box
 item	r	14229	box-other	-	-	Cherry Blossom Scroll
 item	r	14230	box-other	-	-	Note Headphones Box
 item	r	14231	box-other	-	-	Novice Breastplate Boxes
-item	b	14232	box-other	-	-	Yggdrasil Berry 10 Box
+item	b	14232	box-potion	-	-	Yggdrasil Berry 10 Box
 item	b	14233	box-other	-	-	Dead Branch 10 Box
 item	b	14234	box-other	-	-	Dead Branch 25 Box
 item	b	14235	box-other	-	-	Field Manual 2 Box
-item	b	14236	box-other	-	-	Steamed Tongue 20 Box
-item	r	14237	box-other	-	-	Steamed Desert Scorpions Box (20)
-item	c	14237	box-other	-	-	Steamed Desert Scorpions Box(20)
-item	b	14238	box-other	-	-	Immortal Stew 20 Box
-item	b	14239	box-other	-	-	Dragon Breath Cocktail 20 Box
-item	b	14240	box-other	-	-	Hwergelmir's Tonic 20 Box
-item	b	14241	box-other	-	-	Nine Tail Dish 20 Box
+item	b	14236	box-potion	-	-	Steamed Tongue 20 Box
+item	r	14237	box-potion	-	-	Steamed Desert Scorpions Box (20)
+item	c	14237	box-potion	-	-	Steamed Desert Scorpions Box(20)
+item	b	14238	box-potion	-	-	Immortal Stew 20 Box
+item	b	14239	box-potion	-	-	Dragon Breath Cocktail 20 Box
+item	b	14240	box-potion	-	-	Hwergelmir's Tonic 20 Box
+item	b	14241	box-potion	-	-	Nine Tail Dish 20 Box
 item	r	14242	box-rent	-	-	Beholder Ring Box
 item	c	14242	box-other	-	-	Beholder Ring Box
 item	r	14243	box-rent	-	-	Hallow Ring Box
@@ -9757,14 +9761,14 @@ item	r	14347	box-other	-	-	Greed Scroll Box(20)
 item	r	14348	box-other	-	-	Greed Scroll Box(50)
 item	b	14349	box-potion	-	-	Mental Potion 20 Box
 item	b	14350	box-potion	-	-	Mental Potion 50 Box
-item	b	14351	box-other	-	-	Tyr's Blessing 20 Box
-item	b	14352	box-other	-	-	Tyr's Blessing 50 Box
+item	b	14351	box-potion	-	-	Tyr's Blessing 20 Box
+item	b	14352	box-potion	-	-	Tyr's Blessing 50 Box
 item	r	14353	box-other	-	-	Greed Scroll Box(20)
 item	r	14354	box-other	-	-	Greed Scroll Box(50)
 item	r	14355	box-potion	-	-	Mental Potion Box(20)
 item	r	14356	box-potion	-	-	Mental Potion Box(50)
-item	r	14357	box-other	-	-	Tyr's Blessing Box(20)
-item	r	14358	box-other	-	-	Tyr's Blessing Box(50)
+item	r	14357	box-potion	-	-	Tyr's Blessing Box(20)
+item	r	14358	box-potion	-	-	Tyr's Blessing Box(50)
 item	r	14359	box-other	-	-	Tao Gunka Scroll Box
 item	r	14360	box-other	-	-	Mistress Scroll Box
 item	r	14361	box-other	-	-	Orc HeroS Box
@@ -9854,8 +9858,8 @@ item	r	14443	box-other	-	-	Pizza Hat Box
 item	r	14444	box-other	-	-	Icecream Hat Box
 item	b	14447	box-other	-	-	Pirate's Pride Box
 item	b	14448	box-other	-	-	Necromancer's Hood Box
-item	r	14449	box-pet	-	-	Huginn's First Egg
-item	r	14450	box-pet	-	-	Huginn's Second Egg
+item	r	14449	box-other	-	-	Huginn's First Egg
+item	r	14450	box-other	-	-	Huginn's Second Egg
 item	r	14451	use-other	-	-	Huginn's Third Egg
 item	r	14452	use-other	-	-	Huginn's Fourth Egg
 item	r	14453	use-other	-	-	Huginn's Fifth Egg
@@ -9875,7 +9879,7 @@ item	r	14466	box-other	-	-	Valentine's Emblem Box
 item	c	14466	use-other	-	-	Valentine's Emblem Box
 item	r	14467	use-other	-	-	Carnival Hat Box
 item	r	14468	use-other	-	-	Carnival Circlet Box
-item	r	14469	box-pet	-	-	Ox Tail Egg
+item	r	14469	box-other	-	-	Ox Tail Egg
 item	c	14469	use-other	-	-	Ox Tail Egg
 item	r	14470	use-other	-	-	Nightmare Terror Exchange Coupon Box
 item	r	14471	use-other	-	-	Loli Ruri Exchange Coupon Box
@@ -10042,7 +10046,7 @@ item	r	14664	box-other	-	-	Bi Hwang Scroll
 item	r	14665	box-other	-	-	Jung Bi Scroll
 item	r	14666	box-other	-	-	Je Un Scroll
 item	r	14667	box-other	-	-	Yong Kwang Scroll
-item	r	14672	box-pet	-	-	Steel Fighter (20Lv) Egg
+item	r	14672	box-other	-	-	Steel Fighter (20Lv) Egg
 item	r	14673	box-other	-	-	Steel Fighter (25Lv) Scroll
 item	r	14674	use-buff	-	-	Cup Of Boza
 item	r	14675	box-shadow	-	-	Shadow Stat Box
@@ -10052,8 +10056,8 @@ item	r	14682	box-other	-	-	Sealed Beelzebub Scroll
 item	r	14689	box-other	-	-	Sealed Kiel-D-01 Scroll
 item	r	14695	box-costume	-	-	Costume Enchant Stone Box 3
 item	r	14696	box-other	-	-	Sealed Gloom Under Night Scroll
-item	r	14699	box-pet	-	-	Memorial Garuda Lucky Egg
-item	r	14701	box-pet	-	-	Midgard Immortal Lucky Egg
+item	r	14699	box-other	-	-	Memorial Garuda Lucky Egg
+item	r	14701	box-other	-	-	Midgard Immortal Lucky Egg
 item	r	14704	box-shadow	-	-	Gemstone Shadow Box
 item	r	14705	box-other	-	-	Sealed Fallen Bishop Scroll
 item	r	14713	box-other	-	-	Sealed Ifrit Scroll
@@ -10073,15 +10077,15 @@ item	r	14733	box-other	-	-	Sealed Paraoh Scroll
 item	r	14735	box-costume	-	-	Shapeshifter Costume
 item	r	14739	box-other	-	-	Sealed General Egnigem Cenia Scroll
 item	r	14740	box-other	-	-	Sealed Vesper Scroll
-item	r	14741	box-pet	-	-	Midgard Celebration Lucky Egg
-item	r	14753	box-pet	-	-	Hero Midgard Egg
+item	r	14741	box-other	-	-	Midgard Celebration Lucky Egg
+item	r	14753	box-other	-	-	Hero Midgard Egg
 item	r	14758	box-other	-	-	Safe To Smelting Scroll
 item	r	14765	use-boost	-	-	Limited Edition JOB Battle Manual
-item	r	14766	use-buff	-	-	Limited Power Booster
+item	r	14766	use-battle	-	-	Limited Power Booster
 item	r	14780	box-other	-	-	Soul Plunger Scroll
 item	r	14781	box-other	-	-	Happy Balloon Scroll
 item	r	14799	use-other	-	-	[7Day] Battle Manual & Bubble Gum
-item	r	14805	box-pet	-	-	Almighty Lucky Egg
+item	r	14805	box-other	-	-	Almighty Lucky Egg
 item	r	14826	use-food	-	-	Dungeon Teleport Ticket
 item	r	14840	use-other	-	-	[Sale] Megaphone
 item	r	14841	use-scroll	-	-	[Scroll] Korean Rice Cake
@@ -11010,21 +11014,21 @@ item	r	16460	box-other	-	-	Ant Queen Crown Box
 item	b	16461	box-other	-	-	Red Wing Hat Box
 item	r	16462	box-other	-	-	FRed Wing Hat Box
 item	r	16466	box-other	-	-	My Scroll2
-item	r	16467	box-card	-	-	Christmas Card Box
-item	r	16468	box-card	-	-	Christmas Card Box
-item	r	16469	box-card	-	-	Christmas Card Box
-item	r	16470	box-card	-	-	Christmas Card Box
+item	r	16467	box-other	-	-	Christmas Card Box
+item	r	16468	box-other	-	-	Christmas Card Box
+item	r	16469	box-other	-	-	Christmas Card Box
+item	r	16470	box-other	-	-	Christmas Card Box
 item	r	16481	box-potion	-	-	Small Life Potion Box (10)
 item	r	16483	box-other	-	-	Abrasive Box (10)
 item	r	16492	box-other	-	-	Bunny Band Box
 item	r	16503	box-other	-	-	E Insurance Package
 item	r	16504	box-other	-	-	Bubble Gum Box (10)
-item	r	16505	box-other	-	-	Steamed Tongue Box (10)
-item	r	16506	box-other	-	-	Steamed Desert Scorpions Box (10)
-item	r	16507	box-other	-	-	Dragon Breath Cocktail Box (10)
-item	r	16508	box-other	-	-	Hwergelmir's Tonic Box (10)
-item	r	16509	box-other	-	-	Cooked Nine Tail Box (10)
-item	r	16510	box-other	-	-	Immortal Stew Box (10)
+item	r	16505	box-potion	-	-	Steamed Tongue Box (10)
+item	r	16506	box-potion	-	-	Steamed Desert Scorpions Box (10)
+item	r	16507	box-potion	-	-	Dragon Breath Cocktail Box (10)
+item	r	16508	box-potion	-	-	Hwergelmir's Tonic Box (10)
+item	r	16509	box-potion	-	-	Cooked Nine Tail Box (10)
+item	r	16510	box-potion	-	-	Immortal Stew Box (10)
 item	r	16514	box-other	-	-	Blessing Scroll Box (10)
 item	r	16515	box-other	-	-	Increase Agility Scroll Box (10)
 item	r	16542	box-other	-	-	Xmas Bless
@@ -11118,8 +11122,8 @@ item	r	16653	box-other	-	-	BM75 10Box
 item	r	16654	use-other	-	-	Valiant Will
 item	r	16655	box-potion	-	-	Rapid Life Potion 10 Box
 item	r	16656	box-potion	-	-	Rapid Life Potion Box (10)
-item	r	16657	box-other	-	-	Rapid Life Water Box10
-item	r	16658	box-other	-	-	Rapid Water Box (10)
+item	r	16657	box-potion	-	-	Rapid Life Water Box10
+item	r	16658	box-potion	-	-	Rapid Water Box (10)
 item	r	16659	box-other	-	-	Zodiac Diadem Box
 item	r	16660	box-other	-	-	Spiritual Auger Box
 item	r	16661	box-other	-	-	Spiritual Auger Box
@@ -11294,8 +11298,8 @@ item	r	16835	box-other	-	-	Holy Armor Scroll Box(5)
 item	r	16836	box-other	-	-	Holy Armor Scroll Box(30)
 item	r	16837	use-scroll	-	-	Dungeon Teleport Scroll II Box (5)
 item	r	16838	use-scroll	-	-	Dungeon Teleport Scroll II Box (10)
-item	r	16839	box-other	-	-	Toktok Candy Box(5)
-item	r	16840	box-other	-	-	Toktok Candy Box(10)
+item	r	16839	box-potion	-	-	Toktok Candy Box(5)
+item	r	16840	box-potion	-	-	Toktok Candy Box(10)
 item	r	16841	box-other	-	-	Weapon Repair Scroll Box (5)
 item	r	16842	box-other	-	-	Weapon Repair Scroll Box (10)
 item	r	16843	box-other	-	-	Hairstyle Coupon Box
@@ -11315,8 +11319,8 @@ item	r	16856	box-other	-	-	Greed Scroll Box(20)
 item	r	16857	box-other	-	-	Greed Scroll Box(50)
 item	r	16858	box-potion	-	-	Mental Potion Box(20)
 item	r	16859	box-potion	-	-	Mental Potion Box(50)
-item	r	16860	box-other	-	-	Tyr's Blessing Box(20)
-item	r	16861	box-other	-	-	Tyr's Blessing Box(50)
+item	r	16860	box-potion	-	-	Tyr's Blessing Box(20)
+item	r	16861	box-potion	-	-	Tyr's Blessing Box(50)
 item	r	16862	box-other	-	-	JOB Battle Manual Box
 item	r	16863	box-other	-	-	JOB Battle Manual Box(10)
 item	r	16864	box-other	-	-	Siege Map Teleport Scroll Box (10)
@@ -11428,11 +11432,11 @@ item	r	16969	box-other	-	-	Upgrade Thief Clothes Box
 item	r	16970	box-other	-	-	Upgrade Mail Box
 item	r	16971	box-other	-	-	Upgrade Formal Suit Box
 item	r	16972	box-other	-	-	Weather Report Box
-item	r	16973	box-other	-	-	Yellow Hat Box
+item	r	16973	box-costume	-	-	Yellow Hat Box
 item	r	16974	box-costume	-	-	Costume: Old-Timey Box
-item	r	16975	box-other	-	-	Singing Bird Box
+item	r	16975	box-costume	-	-	Singing Bird Box
 item	r	16976	box-costume	-	-	Costume: Chicken Box
-item	r	16977	box-other	-	-	Red Minicrown Box
+item	r	16977	box-costume	-	-	Red Minicrown Box
 item	r	16978	box-other	-	-	Foxtail Box
 item	r	16979	box-other	-	-	Silvervine 4 Box
 item	r	16990	box-other	-	-	Sagittar Diadem Scroll
@@ -11457,16 +11461,16 @@ item	r	17009	box-other	-	-	Teddy Bear Box10
 item	r	17011	box-other	-	-	Capricon Di Scroll
 item	r	17012	box-other	-	-	Capricon Di Scroll Box
 item	r	17013	box-other	-	-	Malangdo Woe Encard Box
-item	r	17014	box-other	-	-	Butterfly ear Box
-item	r	17015	box-other	-	-	Stuckhead Screw Box
+item	r	17014	box-costume	-	-	Butterfly ear Box
+item	r	17015	box-costume	-	-	Stuckhead Screw Box
 item	r	17016	box-other	-	-	Aquarius Diadem Scroll
 item	r	17017	box-other	-	-	Aquarius Di Scroll Box
 item	r	17018	use-scroll	-	-	Libra Scroll2
 item	r	17019	use-scroll	-	-	Scorpio Scroll2
 item	r	17020	box-other	-	-	Tw Nov Scroll2
 item	r	17021	box-other	-	-	Summer Scroll3
-item	r	17022	box-pet	-	-	Super Pet Egg1 2
-item	r	17023	box-pet	-	-	Super Pet Egg4 2
+item	r	17022	box-other	-	-	Super Pet Egg1 2
+item	r	17023	box-other	-	-	Super Pet Egg4 2
 item	r	17024	box-other	-	-	Lovely Aquarius Scroll
 item	r	17025	box-other	-	-	Lovely Aquarius Box
 item	r	17026	box-other	-	-	Boitata Scroll
@@ -11504,9 +11508,9 @@ item	r	17067	box-other	-	-	Poison Bottle Box100
 item	r	17068	box-other	-	-	Acidbomb Box50
 item	r	17069	box-other	-	-	Acidbomb Box100
 item	r	17070	box-other	-	-	Acidbomb Box500
-item	r	17071	box-other	-	-	Superb Fish Box50
-item	r	17072	box-other	-	-	Superb Fish Box100
-item	r	17073	box-other	-	-	Superb Fish Box500
+item	r	17071	box-potion	-	-	Superb Fish Box50
+item	r	17072	box-potion	-	-	Superb Fish Box100
+item	r	17073	box-potion	-	-	Superb Fish Box500
 item	r	17074	box-other	-	-	Empty Bottle Box10
 item	r	17075	box-other	-	-	Empty Bottle Box100
 item	r	17076	box-other	-	-	Empty Bottle Box500
@@ -11608,7 +11612,7 @@ item	r	17200	box-other	-	-	RG Noble Hat Box
 item	r	17201	box-other	-	-	RG Soft Sheep Hat Box
 item	r	17202	box-other	-	-	Baksojin Hat Box
 item	r	17203	use-other	-	-	Free Pass Box
-item	r	17204	box-pet	-	-	Shining Egg
+item	r	17204	box-other	-	-	Shining Egg
 item	r	17205	box-other	-	-	Poring's Special Box
 item	r	17206	box-other	-	-	Battle Manual Limit Box
 item	r	17207	box-other	-	-	Idn Heart Scroll
@@ -11616,12 +11620,12 @@ item	r	17209	box-other	-	-	Tw Rainbow Scroll
 item	r	17210	box-other	-	-	Tw Red Scroll
 item	r	17211	box-other	-	-	Tw Orange Scroll
 item	r	17212	box-other	-	-	Tw Yellow Scroll
-item	r	17224	box-other	-	-	Almighty Box
+item	r	17224	box-potion	-	-	Almighty Box
 item	r	17226	box-potion	-	-	Infinite Concentration Potion
 item	r	17227	box-potion	-	-	Infinite Awakening Potion
 item	r	17228	box-potion	-	-	Infinite Berserk Potion
 item	r	17229	box-other	-	-	Unlimited Fly Wing 7 Day Box
-item	r	17230	box-pet	-	-	Valerian Egg
+item	r	17230	box-other	-	-	Valerian Egg
 item	r	17231	box-other	-	-	Refining Ore Box
 item	r	17232	box-other	-	-	Safe to 7 Certificate Box
 item	r	17233	box-other	-	-	Scroll Of Death
@@ -11633,7 +11637,7 @@ item	r	17238	box-other	-	-	Scroll Of Holiness
 item	r	17239	box-other	-	-	Horned Scroll
 item	r	17240	box-other	-	-	Mercury Scroll
 item	r	17241	box-other	-	-	Amistir Cap Box
-item	r	17242	box-pet	-	-	Immortal Egg
+item	r	17242	box-other	-	-	Immortal Egg
 item	r	17244	box-other	-	-	Event Almighty Box
 item	r	17245	use-scroll	-	-	Idn Independ Scroll
 item	r	17246	box-other	-	-	HD Elunium Box(30)
@@ -11642,7 +11646,7 @@ item	r	17251	box-other	-	-	C Wing Of Fly 3Day Box
 item	r	17252	box-other	-	-	RWC 2012 Set Box
 item	r	17253	box-other	-	-	RWC 2012 Ring Box
 item	r	17254	box-other	-	-	RWC 2012 Pendant Box
-item	r	17255	box-pet	-	-	Sapphire Egg
+item	r	17255	box-other	-	-	Sapphire Egg
 item	r	17256	box-other	-	-	Good Student Gift Box
 item	r	17257	box-other	-	-	Bad Student Gift Box
 item	r	17262	box-potion	-	-	Special Defense Potion Box
@@ -11650,12 +11654,12 @@ item	r	17263	box-potion	-	-	3 days Infinite Concentration Potion Box
 item	r	17264	box-potion	-	-	3 days Infinite Awakening Potion Box
 item	r	17265	box-potion	-	-	3 days Infinite Berserk Potion Box
 item	r	17266	box-other	-	-	Battle Manual Limited Package
-item	r	17270	box-other	-	-	Bar Cookie Of Strength Box
-item	r	17271	box-other	-	-	Bar Cookie Of Vitality Box
-item	r	17272	box-other	-	-	Bar Cookie Of Agility Box
-item	r	17273	box-other	-	-	Bar Cookie Of Intellgence Box
-item	r	17274	box-other	-	-	Bar Cookie Of Dexterity Box
-item	r	17275	box-other	-	-	Bar Cookie Of Luck Box
+item	r	17270	box-potion	-	-	Bar Cookie Of Strength Box
+item	r	17271	box-potion	-	-	Bar Cookie Of Vitality Box
+item	r	17272	box-potion	-	-	Bar Cookie Of Agility Box
+item	r	17273	box-potion	-	-	Bar Cookie Of Intellgence Box
+item	r	17274	box-potion	-	-	Bar Cookie Of Dexterity Box
+item	r	17275	box-potion	-	-	Bar Cookie Of Luck Box
 item	r	17277	box-other	-	-	Unlimited Box
 item	r	17278	box-other	-	-	Unlimited Set of 10 boxes
 item	r	17279	box-other	-	-	Unlimited 20 Set of Boxes
@@ -11678,21 +11682,21 @@ item	r	17302	use-other	-	-	Shadow Box II
 item	r	17303	use-other	-	-	Shadow Set Box II
 item	r	17304	box-other	-	-	Neuralizer Box 3
 item	r	17306	box-other	-	-	Status Reset Coupon Box
-item	r	17307	box-pet	-	-	Midgard Egg
+item	r	17307	box-other	-	-	Midgard Egg
 item	r	17308	box-rent	-	-	Half Asprika box1
 item	r	17311	box-rent	-	1fffffff/7f/47/0/-	Half Brynhild box1
 item	r	17314	box-other	-	-	Unlimited Fly Wing 1 Day Box
 item	r	17315	box-potion	-	-	Lucky Silvervine Fruit Box (10)
 item	r	17316	box-potion	-	-	Lucky Silvervine Fruit Box (110)
-item	r	17317	box-pet	-	-	Sweet Midgard Egg
+item	r	17317	box-other	-	-	Sweet Midgard Egg
 item	r	17320	box-other	-	-	Birthday IdRO10th Scroll
 item	r	17321	box-other	-	-	Three Master Package
 item	r	17322	box-other	-	-	Three Master Package(10)
-item	r	17326	box-pet	-	-	Requiem Egg
+item	r	17326	box-other	-	-	Requiem Egg
 item	r	17331	box-other	-	-	Event Almighty Box
 item	r	17332	box-other	-	-	Event Almighty Box (100)
 item	r	17336	box-other	-	-	Cash Hair Coupon Box
-item	r	17337	box-pet	-	-	Holy Spirit Egg
+item	r	17337	box-other	-	-	Holy Spirit Egg
 item	r	17338	box-other	-	-	Ore Box V
 item	r	17339	box-other	-	-	Ore Box V(10)
 item	r	17394	box-other	-	-	[Event] Old Headgear Box
@@ -11730,46 +11734,46 @@ item	r	17426	box-rent	-	-	Half BF Shotgun1 Box1
 item	r	17427	box-rent	-	-	Half BF Shotgun1 Box7
 item	r	17429	box-shadow	-	-	11 Anniversary Shadow Box
 item	r	17430	box-shadow	-	-	11 Anniversary Shadow Package
-item	r	17431	box-pet	-	-	Miracle Lucky Egg
+item	r	17431	box-other	-	-	Miracle Lucky Egg
 item	r	17432	box-potion	-	-	Lucky Silvervine Fruit Box II(10)
 item	r	17433	box-potion	-	-	Lucky Silvervine Fruit Box II(110)
-item	r	17435	box-pet	-	-	Legend Hero Lucky Egg
+item	r	17435	box-other	-	-	Legend Hero Lucky Egg
 item	r	17438	box-other	-	-	Three Master Package II
 item	r	17439	box-other	-	-	Three Master Package II(10)
-item	r	17440	box-card	-	-	Name Change Card Box
+item	r	17440	box-other	-	-	Name Change Card Box
 item	r	17441	box-other	-	-	Halter Lead Box
 item	r	17442	box-other	-	-	Emperium G Box
 item	r	17443	box-other	-	-	Reinforcement Buckler Box
-item	r	17447	box-pet	-	-	Blessing Midgard Lucky Egg
+item	r	17447	box-other	-	-	Blessing Midgard Lucky Egg
 item	r	17449	box-other	-	-	Set Bar Cookies
 item	r	17455	box-other	-	-	Premium Battle Manual Box
 item	r	17456	box-other	-	-	Support Package II
 item	r	17457	box-other	-	-	Support Package II(10)
 item	r	17461	box-costume	-	-	Frozen Egg Costume
-item	r	17464	box-pet	-	-	Winter Midgard Egg
+item	r	17464	box-other	-	-	Winter Midgard Egg
 item	r	17465	box-other	-	-	Refine Ore Box VI
 item	r	17466	box-other	-	-	Refine Ore Box VI 10 Set
 item	r	17467	box-other	-	-	(Limited) Token of Ziegfried Box (50)
 item	r	17468	box-other	-	-	Neuralizer II Box (3)
 item	r	17469	box-other	-	-	Neuralizer I Box
 item	r	17470	box-costume	-	-	Headgear Costume Scroll
-item	r	17471	box-pet	-	-	Spring Festival Lucky Egg
+item	r	17471	box-other	-	-	Spring Festival Lucky Egg
 item	r	17472	box-other	-	-	Support Package III
 item	r	17473	box-other	-	-	Support Package III(10)
 item	r	17474	box-other	-	-	Unlimited Fly Wing 5 Day Box
-item	r	17475	box-card	-	-	(Limited)Gym Membership Card Box (10)
+item	r	17475	box-other	-	-	(Limited)Gym Membership Card Box (10)
 item	r	17477	box-other	-	-	Unlimited Box II
 item	r	17478	box-other	-	-	Unlimited Box II(10)
-item	r	17479	box-pet	-	-	Midgard Festival Egg
+item	r	17479	box-other	-	-	Midgard Festival Egg
 item	r	17481	box-other	-	-	Flower Blossom Scroll
 item	r	17482	box-other	-	-	Solaris Festival Scroll
 item	r	17483	box-other	-	-	Three Master Package III
 item	r	17484	box-other	-	-	Three Master Package III(10)
-item	r	17490	box-pet	-	-	Time Travel Lucky Egg
+item	r	17490	box-other	-	-	Time Travel Lucky Egg
 item	r	17491	box-other	-	-	Smelting Ore Box VII
 item	r	17492	box-other	-	-	Smelting Ore Box VII(10)
 item	r	17493	box-costume	-	-	Burning Feather Costume Scroll
-item	r	17494	box-pet	-	-	Rise Midgard Lucky Egg
+item	r	17494	box-other	-	-	Rise Midgard Lucky Egg
 item	r	17495	box-potion	-	-	Lucky Silvervine Fruit Box III(10)
 item	r	17496	box-potion	-	-	Lucky Silvervine Fruit Box III(110)
 item	r	17497	box-costume	-	-	Seaside Costume Scroll
@@ -11794,31 +11798,31 @@ item	r	17522	box-other	-	-	Three Master Package V(10)
 item	r	17523	box-costume	-	-	Mystical Costume Scroll
 item	r	17524	box-other	-	-	Limited Power Booster Box
 item	r	17525	box-other	-	-	Limited Power Booster Box(100)
-item	r	17526	box-pet	-	-	Majestic Lucky Egg
+item	r	17526	box-other	-	-	Majestic Lucky Egg
 item	r	17527	box-potion	-	-	Silvervine Cat Fruit Box(200)
-item	r	17532	box-pet	-	-	Blessing Lucky Egg
+item	r	17532	box-other	-	-	Blessing Lucky Egg
 item	r	17544	box-other	-	-	Refining Ore Box IX
 item	r	17545	box-other	-	-	Refining Ore Box IX (10)
 item	r	17547	box-other	-	-	(Limited)2015 Neuralizer Box
 item	r	17548	box-other	-	-	(Limited)2015 Status Initialization Volume Box
 item	r	17549	box-other	-	-	(Limited)High Density Bradium Box (30)
 item	r	17550	box-other	-	-	(Limited)High Density Kalunium Box (30)
-item	r	17552	box-pet	-	-	Garnet Lucky Egg
+item	r	17552	box-other	-	-	Garnet Lucky Egg
 item	r	17567	box-other	-	-	Event Almighty Box
 item	r	17568	box-other	-	-	Event Almighty Box (100)
 item	r	17569	box-other	-	-	Sky Fortress Ticket 1 Hour Box
 item	r	17570	box-other	-	-	Sky Fortress Ticket 3 Hours Box
-item	r	17572	box-pet	-	-	Erzulie Lucky Egg
+item	r	17572	box-other	-	-	Erzulie Lucky Egg
 item	r	17573	box-potion	-	-	Lucky Silvervine Cat Fruit Box (10)
 item	r	17574	box-potion	-	-	Lucky Silvervine Cat Fruit Box (100)
 item	r	17575	box-other	-	-	Edward Zonda Owner Box
 item	r	17576	box-other	-	-	Elysee Zonda Owner Box
 item	r	17582	box-other	-	-	Three Master Package IV
 item	r	17583	box-other	-	-	Three Master Package IV (10)
-item	r	17584	box-pet	-	-	Venus Lucky Egg
+item	r	17584	box-other	-	-	Venus Lucky Egg
 item	r	17586	box-other	-	-	Smelting Ore Box X
 item	r	17587	box-other	-	-	Smelting Ore Box X (10)
-item	r	17588	box-pet	-	-	Amora Lucky Egg
+item	r	17588	box-other	-	-	Amora Lucky Egg
 item	r	17590	box-other	-	-	Edward Zonda Service Box
 item	r	17591	box-other	-	-	Elysee Zonda Owner EX Box
 item	r	17592	box-other	-	-	Cheer Up Package V
@@ -11828,33 +11832,33 @@ item	r	17599	box-other	-	-	Endless Greed Scroll Box (1h)
 item	r	17600	box-other	-	-	Infinite Cat's Hand Ticket Box (1 day)
 item	r	17601	box-other	-	-	Unlimited Box IV
 item	r	17602	box-other	-	-	Unlimited Box IV (10)
-item	r	17607	box-pet	-	-	Sanctuary Lucky Egg
+item	r	17607	box-other	-	-	Sanctuary Lucky Egg
 item	r	17608	box-other	-	-	Infinite Giant Fly Wing Box 1Day
 item	r	17609	box-other	-	-	Refine Ore Box XI
 item	r	17610	box-other	-	-	Refine Ore Box XI(10)
-item	r	17613	box-pet	-	-	Chronosian Lucky Egg
+item	r	17613	box-other	-	-	Chronosian Lucky Egg
 item	r	17616	box-other	-	-	Three Master Package VII
 item	r	17617	box-other	-	-	Three Master Package VII (10)
-item	r	17628	box-pet	-	-	Cyborg Lucky Egg
+item	r	17628	box-other	-	-	Cyborg Lucky Egg
 item	r	17631	box-other	-	-	Almighty Plus Box
 item	r	17632	box-other	-	-	Almighty Plus Box (10)
-item	r	17633	box-pet	-	-	Undine Lucky Egg
+item	r	17633	box-other	-	-	Undine Lucky Egg
 item	r	17639	box-other	-	-	Limited Power Booster Box 2
 item	r	17640	box-other	-	-	Limited Power Booster Box 2 (100)
 item	r	17646	box-other	-	-	Halter Lead Box
-item	r	17648	box-pet	-	-	Smithy Lucky Egg
+item	r	17648	box-other	-	-	Smithy Lucky Egg
 item	r	17650	box-other	-	-	Refining Ore Box XII
 item	r	17651	box-other	-	-	Refining Ore Box XII (10)
-item	r	17659	box-pet	-	-	Ganymede Lucky Egg
+item	r	17659	box-other	-	-	Ganymede Lucky Egg
 item	r	17662	box-other	-	-	Cheer Up Plus Package
 item	r	17663	box-other	-	-	Cheer Up Plus Package (10)
 item	r	17665	box-other	-	-	LastAngel LuckyScroll
 item	r	17668	box-other	-	-	Three Master Package VIII
 item	r	17669	box-other	-	-	Three Master Package VIII (10)
-item	r	17671	box-pet	-	-	Valkyrie Lucky Egg
+item	r	17671	box-other	-	-	Valkyrie Lucky Egg
 item	r	17672	box-other	-	-	Unlimited Box V
 item	r	17673	box-other	-	-	Ultimate Box V (10)
-item	r	17674	box-pet	-	-	Splash Rainbow Lucky Egg
+item	r	17674	box-other	-	-	Splash Rainbow Lucky Egg
 item	r	17675	box-other	-	-	Refining Ore Box XIII
 item	r	17676	box-other	-	-	Refining Ore Box XIII (10)
 item	r	17677	box-other	-	-	HD Refining Ore Box
@@ -11864,7 +11868,7 @@ item	r	17684	box-potion	-	-	Lucky Silvervine Cat Fruit Box II (100)
 item	r	17689	box-other	-	-	Premium Buff Box
 item	r	17690	box-other	-	-	Cheer Up Plus Package II
 item	r	17691	box-other	-	-	Cheer Up Plus Package II (10)
-item	r	17692	box-pet	-	-	Blessing Scarlet Egg
+item	r	17692	box-other	-	-	Blessing Scarlet Egg
 item	r	17712	box-other	-	-	Three Master Package IX
 item	r	17713	box-other	-	-	Three Master Package IX (10)
 item	r	17716	box-other	-	-	Refining Ore Box XIV
@@ -11905,7 +11909,7 @@ item	r	17884	box-other	-	-	HD Refining Ore Box V
 item	r	17885	box-other	-	-	HD Refine Ore Box III
 item	r	17886	box-other	-	-	Infinity Box
 item	r	17887	box-other	-	-	Infinity Box (10)
-item	r	17888	box-card	-	-	[Not For Sale] Kafra Card Box (10)
+item	r	17888	box-other	-	-	[Not For Sale] Kafra Card Box (10)
 item	r	17894	box-other	-	-	New Cheer Up Package
 item	r	17895	box-other	-	-	New Cheer Up Package (10)
 item	r	17901	box-other	-	-	Limited Power Booster IV (100)
@@ -14457,7 +14461,7 @@ item	r	22514	box-other	-	-	Candy Holder
 item	r	22515	use-skill	-	-	Twisted Key of Time
 item	r	22516	use-buff	-	-	Black As Night Piece
 item	r	22517	use-mercenary	-	-	Rocker Summoning Scroll
-item	r	22518	box-pet	-	-	Egg Of Wisdom
+item	r	22518	box-other	-	-	Egg Of Wisdom
 item	r	22519	etc	-	-	Stops Buff
 item	r	22520	etc	-	-	Stops Buff Reset
 item	r	22521	box-other	-	1fffffff/7f/80/0/-	Level Up Box (80)
@@ -14504,7 +14508,7 @@ item	r	22566	use-buff	-	-	Last Year's Frost
 item	r	22567	box-other	-	-	Expedition Award Box
 item	r	22568	use-scroll	-	-	Nidhoggur Summon Scroll
 item	r	22569	box-other	-	-	Gift New start
-item	r	22571	box-pet	-	-	Easter Egg
+item	r	22571	box-other	-	-	Easter Egg
 item	r	22589	etc	-	-	Savage Ora Ora
 item	r	22590	etc	-	-	Grand Peco Ora Ora
 item	r	22591	etc	-	-	Desert Wolf Ora Ora
@@ -14595,12 +14599,12 @@ item	r	22746	box-ammo	-	-	Glaciation Shot Cartridge
 item	r	22747	box-ammo	-	-	Dengeki Shot Cartridge
 item	r	22748	box-ammo	-	-	Hearthstone Shot Cartridge
 item	r	22749	box-ammo	-	-	Purification Shot Cartridge
-item	r	22750	use-scroll	-	-	Transformation Scroll(Horn Scaraba)
-item	r	22751	use-scroll	-	-	Transformation Scroll(Wanderer)
-item	r	22752	use-scroll	-	-	Transformation Scroll(Gazeti)
-item	r	22753	use-scroll	-	-	Transformation Scroll(Kobold Archer)
-item	r	22754	use-scroll	-	-	Transformation Scroll(Necromancer)
-item	r	22755	use-scroll	-	-	Transformation Scroll(Wind Ghost)
+item	r	22750	use-transform	-	-	Transformation Scroll(Horn Scaraba)
+item	r	22751	use-transform	-	-	Transformation Scroll(Wanderer)
+item	r	22752	use-transform	-	-	Transformation Scroll(Gazeti)
+item	r	22753	use-transform	-	-	Transformation Scroll(Kobold Archer)
+item	r	22754	use-transform	-	-	Transformation Scroll(Necromancer)
+item	r	22755	use-transform	-	-	Transformation Scroll(Wind Ghost)
 item	r	22756	box-other	-	-	August Gift Box
 item	r	22757	box-other	-	-	Collection Of Scrolls Magical Transformation
 item	r	22758	box-other	-	-	Collection Of Scrolls Shooting Transformation
@@ -14647,7 +14651,7 @@ item	r	22841	use-sp	-	-	Pumpkin Candy
 item	r	22842	box-other	-	-	Sealed Dracula Scroll II
 item	r	22843	use-buff	-	-	Superstar Snack
 item	r	22844	box-card	-	-	Sealed Dracula Card Album
-item	r	22845	box-pet	-	-	Sealed Fortune Egg
+item	r	22845	box-other	-	-	Sealed Fortune Egg
 item	r	22846	use-buff	-	-	Sealed Dracula Card
 item	r	22847	use-travel	-	-	Prontera Badge
 item	r	22848	use-travel	-	-	Prison Key
@@ -14781,9 +14785,9 @@ item	r	23037	use-mercenary	-	-	Casual Pope Mercenary Scroll
 item	r	23038	box-potion	-	-	[Sale] Slim White Potion Box
 item	r	23039	box-potion	-	-	[NotForSale] Mastela Fruit Box
 item	r	23040	use-other	-	-	[NotForSale] White Potion Box
-item	r	23041	box-other	-	-	[NotForSale] Royal Jelly Box
+item	r	23041	box-potion	-	-	[NotForSale] Royal Jelly Box
 item	r	23042	use-hpsp	-	-	[Not For Sale] Yggdrasil Seed
-item	r	23043	box-other	-	-	[Sale] Yggdrasil Seed Box
+item	r	23043	box-potion	-	-	[Sale] Yggdrasil Seed Box
 item	r	23044	use-cure	-	-	Elvira Candy
 item	r	23045	use-hpsp	-	-	Mont Blanc
 item	r	23046	use-buff	-	-	[Sale] Mystic Powder
@@ -14880,7 +14884,7 @@ item	r	23192	use-skill	-	-	Level 5 Diamond Dust
 item	r	23193	use-skill	-	-	Level 5 Crimson Rock
 item	r	23194	use-skill	-	-	Level 5 Sienna Execrate
 item	r	23195	box-other	-	-	Sigrun Scroll
-item	r	23196	box-pet	-	-	Shining Blue Lucky Egg
+item	r	23196	box-other	-	-	Shining Blue Lucky Egg
 item	r	23198	box-other	-	-	Premium Wooden Box
 item	r	23199	box-other	-	-	Premium Golden Box
 item	r	23200	box-other	-	-	Premium Platinum Box
@@ -14969,7 +14973,7 @@ item	r	23291	use-upgrade	-	-	Candy Bag Blessing Scroll(Magic)
 item	r	23294	box-other	-	-	Pororoca Shoes Bundle A
 item	r	23295	box-other	-	-	Lian Bundle A
 item	r	23296	use-other	-	-	D.Burger
-item	r	23297	box-pet	-	-	Lovely Egg Box
+item	r	23297	box-other	-	-	Lovely Egg Box
 item	r	23299	box-costume	-	-	Costume Enchant Stone Box 12
 item	r	23302	box-other	-	1fffffff/7f/30/0/-	Poring Treasure Box
 item	r	23303	box-other	-	-	Infinite Cat Hand Ticket Box (1 Day)
@@ -15094,8 +15098,8 @@ item	r	23585	box-other	-	1fffffff/7f/100/0/-	Beginner Support Box (100)
 item	r	23586	box-other	-	1fffffff/7f/110/0/-	Beginner Support Box (110)
 item	r	23587	box-other	-	1fffffff/7f/120/0/-	Beginner Support Box (120)
 item	r	23604	use-buff	-	-	Main Dish Course
-item	r	23605	use-buff	-	-	Challenger Drink
-item	r	23606	use-buff	-	-	Power Drink
+item	r	23605	use-battle	-	-	Challenger Drink
+item	r	23606	use-battle	-	-	Power Drink
 item	r	23607	use-buff	-	-	Unlimited Drink
 item	r	23611	use-buff	-	-	Mimir's Spring Water
 item	r	23612	use-statfood	-	-	Baldur's Blessing
@@ -15134,11 +15138,11 @@ item	r	23718	box-other	-	-	Spring Scroll
 item	r	23719	box-card	-	-	Sealed Card Album II
 item	r	23720	use-upgrade	-	-	Shadow Random Mix
 item	r	23723	use-other	-	-	Melon Bread
-item	r	23724	box-pet	-	-	Memorial Egg
+item	r	23724	box-other	-	-	Memorial Egg
 item	r	23725	use-buff	-	-	[Event] Main Dish Course
-item	r	23726	use-buff	-	-	[Event] Challenger Drink
+item	r	23726	use-battle	-	-	[Event] Challenger Drink
 item	r	23727	use-buff	-	-	[Event] Unlimited Drink
-item	r	23728	use-buff	-	-	[Event] Power Drink
+item	r	23728	use-battle	-	-	[Event] Power Drink
 item	r	23732	use-buff	-	-	[Event] Mimir's Spring Water
 item	r	23733	use-statfood	-	-	[Event] Baldur's Blessing
 item	r	23743	box-other	-	-	Festa Commemorative Can
@@ -15147,7 +15151,7 @@ item	r	23751	box-other	-	-	[Not For Sale] Premium Buff Box
 item	r	23752	box-other	-	-	Gift of Apology
 item	r	23754	box-other	-	-	Apology Ring Box
 item	r	23761	box-other	-	-	Premium Taming Gift Set II
-item	r	23763	box-pet	-	-	Mysterious Egg III
+item	r	23763	box-other	-	-	Mysterious Egg III
 item	r	23764	box-other	-	-	A gift with an Apple Heart
 item	r	23765	box-other	-	-	May's Rainbow Scroll
 item	r	23766	box-other	-	-	Overwhelm Armor Box
@@ -15249,7 +15253,7 @@ item	r	23893	use-upgrade	-	-	Infinity Shadow Combination
 item	r	23894	use-upgrade	-	-	Wickebine's Black Cat's Ear SynthesisBox
 item	r	23896	box-other	-	-	Recertification Thank You Box
 item	r	23897	box-other	-	-	2018 Jumping Reservation Appreciation Box
-item	r	23898	use-buff	-	-	[Not For Sale] Power Booster
+item	r	23898	use-battle	-	-	[Not For Sale] Power Booster
 item	r	23899	use-statfood	-	-	[Not For Sale] Almighty
 item	r	23900	box-other	-	-	Temporal Transcendence Box
 item	r	23901	box-other	-	1fffffff/7f/110/0/-	Level Up Box (110)
@@ -16249,7 +16253,7 @@ item	r	25062	etc	-	-	Greed Stone (Lower)
 item	r	25063	etc	-	-	Health Stone (Lower)
 item	r	25064	etc	-	-	Magic Stone (Lower)
 item	r	25065	etc	-	-	Detoxify Stone (Lower)
-item	r	25066	card-any	-	-	Recovery Stone (Lower)
+item	r	25066	etc	-	-	Recovery Stone (Lower)
 item	r	25067	etc	-	-	Casting Stone (Garment)
 item	r	25068	etc	-	-	ASPD Stone (Upper)
 item	r	25069	etc	-	-	Reload Stone (Upper)
@@ -19299,7 +19303,7 @@ item	r	100053	use-upgrade	-	-	Piercing Shadow SynthesisBox
 item	r	100054	box-shadow	-	-	Shadow Transcendental Time Crate
 item	r	100058	use-upgrade	-	-	Hasty Shadow SynthesisBox
 item	r	100060	use-upgrade	-	-	4m Enchant Stone Recipe SynthesisBox
-item	r	100061	use-buff	-	-	[Event] Red Booster
+item	r	100061	use-battle	-	-	[Event] Red Booster
 item	r	100065	use-skill	-	-	Spell Book(Storm Gust)
 item	r	100066	use-skill	-	-	Spell Book(Lord of Vermilion)
 item	r	100067	use-skill	-	-	Spell Book(Meteor Storm)
@@ -19827,7 +19831,7 @@ item	r	101139	box-other	-	-	Riding Halter Box
 item	r	101148	box-other	-	-	[Security Campaign Reward Box]
 item	r	101159	box-costume	-	-	Costume Pigtails Half Up Box
 item	r	101161	box-other	-	-	Snowflake Reward Box
-item	r	101162	use-scroll	-	-	Rgan Transformation Scroll
+item	r	101162	use-transform	-	-	Rgan Transformation Scroll
 item	r	101166	box-other	-	-	G-Star RO Shop Box
 item	r	101167	box-other	-	-	2021 G-Star Commemorative Box
 item	r	101168	use-other	-	-	[NotForSale] Special Potion
@@ -19847,7 +19851,7 @@ item	r	101187	use-upgrade	-	-	Snow Flower Armor +9 Refinement Cube
 item	r	101188	use-upgrade	-	-	Glacier Weapon +9 Refinement Cube
 item	r	101189	use-upgrade	-	-	Modified Hero's Weapon Refinement Hammer VI
 item	r	101190	use-upgrade	-	-	Hero's Weapon Modification Box VI
-item	r	101194	box-pet	-	-	Heroic Token Egg
+item	r	101194	box-other	-	-	Heroic Token Egg
 item	r	101200	use-other	-	-	[Security Campaign] Special Energy Drink
 item	r	101217	use-upgrade	-	-	Snowflower Armor Enchant (Garment)
 item	r	101218	use-upgrade	-	-	Snowflower Armor Enchant (Shoes)
@@ -20522,7 +20526,7 @@ item	r	104236	use-buff	-	-	White Lucky Card
 item	r	104237	use-buff	-	-	Green Lucky Card
 item	r	104238	use-buff	-	-	Pink Lucky Card
 item	r	104239	use-buff	-	-	Purple Lucky Card
-item	r	104386	box-card	-	-	Munch Lucky Card Pack
+item	r	104386	box-other	-	-	Munch Lucky Card Pack
 item	r	104419	use-other	-	-	Hanmac Masita Burger
 item	r	104420	use-other	-	-	Pocket Chicken Onion Cream
 item	r	104421	use-other	-	-	Hanmac Double Burger
@@ -20969,7 +20973,7 @@ item	r	200791	box-other	-	-	Special Year-End Growth Package
 item	r	200792	box-costume	-	-	White Fox Costume Package
 item	r	200793	box-costume	-	-	Clock Witch Costume Package
 item	r	200794	box-costume	-	-	Wonderful Forest Costume Package
-item	r	300000	card-any	-	-	IDTest Card
+item	r	300000	etc	-	-	IDTest Card
 item	r	300001	card-weapon	-	-	Poisonous Card
 item	r	300002	card-armor	-	-	Toxious Card
 item	r	300003	card-shoes	-	-	White Porcellio Card

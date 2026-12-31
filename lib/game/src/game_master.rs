@@ -69,7 +69,7 @@ impl Shelf {
 
 /// Every sort there is but the enchants, those of a kind together
 #[rustfmt::skip]
-pub const SHELVES: [Shelf; 92] = [
+pub const SHELVES: [Shelf; 91] = [
     Shelf::new("weapon-dagger", ItemKind::Weapon, "Daggers"),
     Shelf::new("weapon-1hsword", ItemKind::Weapon, "Swords"),
     Shelf::new("weapon-2hsword", ItemKind::Weapon, "Two-handed swords"),
@@ -137,7 +137,6 @@ pub const SHELVES: [Shelf; 92] = [
     Shelf::new("box-card", ItemKind::Box, "Cards"),
     Shelf::new("box-costume", ItemKind::Box, "Costumes"),
     Shelf::new("box-shadow", ItemKind::Box, "Shadow gear"),
-    Shelf::new("box-pet", ItemKind::Box, "Pet eggs"),
     Shelf::new("box-rent", ItemKind::Box, "Rented gear"),
     Shelf::new("box-other", ItemKind::Box, "Others"),
     Shelf::new("ammo-arrow", ItemKind::Ammunition, "Arrows"),
