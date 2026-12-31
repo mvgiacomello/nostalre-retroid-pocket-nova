@@ -549,6 +549,50 @@ fn the_forges_plates_cover_none_of_the_huds_text() {
     }
 }
 
+/// The gauges' plate and the wallet's stand apart, or are one
+#[test]
+fn the_forges_plates_do_not_run_into_each_other() {
+    use nostalre_renderer::ui_theme::{Piece, TEXTURE};
+    use nostalre_ui::draw::TextureRef;
+    for (w, h, dpi) in SCREENS {
+        let art = nostalre_ui::layout_check::forge_at(dpi);
+        let cut = art.cut(Piece::PanelSmall);
+        let corner = [
+            cut.x[0] as f32 / art.size.0 as f32,
+            cut.y[0] as f32 / art.size.1 as f32,
+        ];
+        let shadow = cut.margin as f32 / dpi;
+        let mut stage = Stage::at((w, h, dpi));
+        (stage.ctx.theme, stage.ctx.pad_labels) = (Some(art), true);
+        let mut ui = frame_at(&mut stage.ctx, &mut stage.state, atlas_at(dpi));
+        let data = DataTable::new();
+        let ctx = BuildCtx::test(&mut stage.character, &data);
+        stage.hud.build(&mut ui, &ctx, dock_height(1));
+        let mut plates = Vec::new();
+        for c in &ui.draw_calls {
+            let near = |v: [f32; 2]| (0..2).all(|i| (v[i] - corner[i]).abs() < 1e-4);
+            let themed = matches!(&c.texture, TextureRef::Named(n) if &**n == TEXTURE);
+            if !themed || !c.vertices.iter().any(|v| near(v.tex_coord)) {
+                continue;
+            }
+            let along = |i: usize| c.vertices.iter().map(move |v| v.position[i]);
+            // those at the screen's foot
+            if along(1).fold(0.0, f32::max) > h - 20.0 {
+                let (from, to) = (
+                    along(0).fold(f32::MAX, f32::min),
+                    along(0).fold(0.0, f32::max),
+                );
+                plates.push((from + shadow, to - shadow));
+            }
+        }
+        plates.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(!plates.is_empty(), "{w}x{h}: no plate found");
+        for pair in plates.windows(2) {
+            assert!(pair[0].1 <= pair[1].0 + 0.5, "{w}x{h}: {plates:?}");
+        }
+    }
+}
+
 /// The last line of an announcement stood on the rim of its iron plate
 #[test]
 fn the_forges_announcement_keeps_its_lines_off_the_rim() {

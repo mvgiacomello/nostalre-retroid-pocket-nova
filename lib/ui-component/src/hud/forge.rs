@@ -113,6 +113,15 @@ pub(crate) fn plate_behind(ui: &mut UiFrame, from: usize, r: Rect) {
     }
 }
 
+/// The least room between two things on a [`plate_behind`] each; `plain` without the plates
+pub(crate) fn plate_gap(ui: &UiFrame, plain: f32) -> f32 {
+    if chosen(ui) {
+        2.0 * (SIDE_PAD + PLATE_PAD)
+    } else {
+        plain
+    }
+}
+
 pub(crate) fn inset(r: Rect, by: f32) -> Rect {
     Rect::new(r.x + by, r.y + by, r.w - 2.0 * by, r.h - 2.0 * by)
 }

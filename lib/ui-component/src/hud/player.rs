@@ -52,8 +52,9 @@ pub fn build(
     let line = style::line(ui);
     let w = DOCK_W;
     // centred, but for a screen so narrow that the wallet's lines would run into the bars
+    let wallet_gap = forge::plate_gap(ui, WALLET_GAP);
     let x = ((ui.ctx.screen_width - w) / 2.0)
-        .min(around.wallet.x - WALLET_GAP - w)
+        .min(around.wallet.x - wallet_gap - w)
         .max(BOTTOM)
         .floor();
     let mut y = ui.ctx.screen_height - BOTTOM - line;
@@ -136,7 +137,7 @@ pub fn build(
     }
     let console = Rect::new(x, labels_top, w, bottom - labels_top);
     let wallet = around.wallet;
-    if wallet.x - (x + w) < WALLET_GAP {
+    if wallet.x - (x + w) < wallet_gap {
         // an upright screen has no room for a plate each
         let top = labels_top.min(wallet.y);
         let both = Rect::new(x, top, wallet.x + wallet.w - x, bottom - top);
