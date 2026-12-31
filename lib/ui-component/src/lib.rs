@@ -38,6 +38,8 @@ pub struct BuildCtx<'a> {
     /// Live job of the player entity — the server only ever announces a job
     /// change as a base-look sprite change, so the entity is the only source.
     pub job_class: u16,
+    /// The player entity's: 0 is female
+    pub sex: u8,
     pub local_aid: u32,
     pub local_gid: u32,
     /// The server's game: Classic has no trait stats and other skill trees
@@ -61,6 +63,7 @@ impl<'a> BuildCtx<'a> {
             pet: Box::leak(Box::new(PetState::default())),
             companion_ai: Box::leak(Box::new(CompanionAiConfig::default())),
             job_class: 0,
+            sex: 0,
             local_aid: 0,
             local_gid: 0,
             era: Era::Renewal,

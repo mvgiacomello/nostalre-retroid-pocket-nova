@@ -16,6 +16,7 @@ struct Player {
     character: Character,
     data: DataTable,
     era: Era,
+    job: u16,
 }
 
 impl Player {
@@ -25,25 +26,63 @@ impl Player {
         menu.set_game_master(true);
         menu.open();
         menu.set_screen(Screen::GameMaster);
-        menu.set_game_maps(vec![
+        let maps = [
             "prontera",
             "prt_fild01",
             "prt_sewb1",
             "gef_dun00",
             "1@tower",
-        ]);
+        ];
+        menu.set_game_maps(maps.to_vec(), None);
         menu.game_master.tab = tab;
         Self {
             menu,
             character: Character::new(),
             data: DataTable::new(),
             era: Era::Renewal,
+            job: 0,
         }
+    }
+
+    /// On the Items tab as a class at a level
+    fn of(job: u16, level: u16) -> Self {
+        let mut p = Self::on(Tab::Items);
+        (p.job, p.character.base_level) = (job, level);
+        p.frame(|_| {});
+        p
+    }
+
+    /// The labels on the Items tab's lists, by the rows' order
+    fn aisles(&self) -> Vec<&str> {
+        let gm = &self.menu.game_master;
+        let items = gm.items.as_ref().unwrap();
+        let kinds: Vec<usize> = match gm.aisles.open {
+            Some(at) => aisle(at).1.collect(),
+            None => (0..ITEM_KINDS.len()).map(|at| aisle(at).0).collect(),
+        };
+        let some = kinds.into_iter().filter(|k| items.count(*k) > 0);
+        some.map(|k| items.kinds[k].label).collect()
+    }
+
+    /// Down to a row of the Items tab's lists, and into it
+    fn choose(&mut self, label: &str) {
+        let at = self.aisles().iter().position(|l| *l == label);
+        let at = at.unwrap_or_else(|| panic!("no {label} in {:?}", self.aisles()));
+        // the first row is all of them
+        for _ in 0..=at {
+            self.down();
+        }
+        assert!(self.enter().is_empty());
+        self.frame(|_| {});
+    }
+
+    fn widen(&mut self) {
+        self.frame(|ui| ui.key_delete = true);
     }
 
     fn frame(&mut self, set: impl FnOnce(&mut UiContext)) -> Vec<String> {
         let mut ctx = BuildCtx::test(&mut self.character, &self.data);
-        ctx.era = self.era;
+        (ctx.era, ctx.job_class) = (self.era, self.job);
         let mut state = StateCache::new();
         let mut ui_ctx = UiContext::new(1280.0, 720.0);
         set(&mut ui_ctx);
@@ -156,6 +195,9 @@ fn the_lists_start_with_letters() {
     for tab in [Tab::Items, Tab::Monsters] {
         let mut p = Player::on(tab);
         p.frame(|_| {});
+        if tab == Tab::Items {
+            p.enter();
+        }
         let names = p.names();
         assert!(names[0].starts_with(['A', 'a']), "{}", names[0]);
     }
@@ -251,9 +293,8 @@ fn a_game_files_name_and_the_servers_both_find_an_item() {
 #[test]
 fn left_and_right_turn_the_kind_and_gear_is_given_a_few_at_a_time() {
     let mut p = Player::on(Tab::Items);
-    p.frame(|_| {});
+    p.enter();
     let all = p.names().len();
-    p.frame(|ui| ui.key_right = true);
     p.frame(|ui| ui.key_right = true);
     assert!(p.names().contains(&"Knife") && p.names().len() < all);
     p.search("Knife");
@@ -263,11 +304,120 @@ fn left_and_right_turn_the_kind_and_gear_is_given_a_few_at_a_time() {
     p.typed("500");
     assert_eq!(p.enter(), ["@item 1201 10"]);
     p.frame(|ui| ui.key_left = true);
-    p.frame(|ui| ui.key_left = true);
     assert_eq!(p.list().kind, 0);
     // INT+3 is of no use in the bag: the Enchant tab has it
     let list = p.menu.game_master.items.as_ref().unwrap();
     assert!(list.entries.iter().all(|e| e.id != 4712));
+}
+
+const ASSASSIN: u16 = 12;
+const JUR: &str = "Jur";
+
+#[test]
+fn every_kind_opens_its_sorts() {
+    let mut p = Player::of(ASSASSIN, 99);
+    p.widen();
+    p.widen();
+    for (kind, sorts) in [
+        ("Weapons", ["Daggers", "Katars", "Bows"]),
+        ("Gear", ["Garments", "Shoes", "Shields"]),
+        ("Cards", ["For weapons", "For shoes", "For headgear"]),
+        (
+            "Consumables",
+            ["Mana: restores SP", "Food: raises stats", "Scrolls"],
+        ),
+    ] {
+        p.menu.game_master.aisles = Aisles::default();
+        p.choose(kind);
+        for sort in sorts {
+            assert!(p.aisles().contains(&sort), "{kind}: {sort}");
+        }
+    }
+    p.choose("Mana: restores SP");
+    assert!(p.names().contains(&"Blue Potion") && !p.names().contains(&"Red Potion"));
+}
+
+#[test]
+fn a_kind_shows_what_the_character_can_use_until_it_is_widened() {
+    let mut p = Player::of(ASSASSIN, 17);
+    p.choose("Weapons");
+    assert!(!p.aisles().contains(&"Bows"), "an Assassin has none");
+    p.choose("Katars");
+    assert!(!p.names().is_empty() && !p.names().contains(&JUR));
+    p.widen();
+    assert!(p.names().contains(&JUR), "its level left aside");
+    // the third jobs' are not an Assassin's
+    assert!(!p.names().contains(&"Thanos Katar"));
+    p.widen();
+    assert!(p.names().contains(&"Thanos Katar"));
+    p.widen();
+    assert!(!p.names().contains(&JUR));
+    // a level gained counts at once
+    p.character.base_level = 18;
+    p.frame(|_| {});
+    assert!(p.names().contains(&JUR));
+}
+
+#[test]
+fn a_search_says_when_it_finds_only_what_is_not_shown() {
+    let mut p = Player::of(ASSASSIN, 17);
+    p.search("thanos katar");
+    assert!(p.names().is_empty() && p.list().beyond > 0);
+    p.widen();
+    p.widen();
+    assert!(p.names().contains(&"Thanos Katar"));
+    assert_eq!(p.list().beyond, 0);
+}
+
+#[test]
+fn an_item_without_a_picture_shows_only_among_all() {
+    let mut p = Player::of(0, 99);
+    p.menu.set_game_maps(vec![], Some([501].into()));
+    p.enter();
+    assert_eq!(p.names(), ["Red Potion"]);
+    p.widen();
+    assert_eq!(p.names(), ["Red Potion"]);
+    p.widen();
+    assert!(p.names().len() > 1000);
+}
+
+#[test]
+fn left_and_right_stay_within_the_kind_and_pass_empty_sorts() {
+    let mut p = Player::of(ASSASSIN, 99);
+    p.choose("Weapons");
+    let sorts = p.aisles().len();
+    p.choose("Daggers");
+    let mut seen = vec![p.list().kind];
+    loop {
+        p.frame(|ui| ui.key_right = true);
+        assert!(!p.names().is_empty());
+        if seen.contains(&p.list().kind) {
+            break;
+        }
+        seen.push(p.list().kind);
+    }
+    assert_eq!(seen.len(), sorts + 1, "and all of them");
+}
+
+#[test]
+fn escape_steps_out_of_the_items_then_the_sorts_then_the_kinds() {
+    let mut p = Player::of(ASSASSIN, 99);
+    p.choose("Weapons");
+    p.choose("Daggers");
+    p.escape();
+    assert!(!p.menu.game_master.aisles.listing);
+    assert!(p.menu.game_master.aisles.open.is_some());
+    p.frame(|_| {});
+    p.escape();
+    assert!(p.menu.game_master.aisles.open.is_none());
+    assert_eq!(p.menu.screen, Screen::GameMaster);
+    // a kind of one sort has no list of them
+    p.menu.game_master.aisles = Aisles::default();
+    p.choose("Materials and others");
+    assert!(p.menu.game_master.aisles.listing);
+    p.escape();
+    p.escape();
+    assert_eq!(p.menu.screen, Screen::Home);
 }
 
 #[test]

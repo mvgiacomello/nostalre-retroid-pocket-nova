@@ -76,6 +76,7 @@ pub fn build_in_game_ui(
         .unwrap_or(0);
     let local_gid = local_aid;
     let job_class = game.world.entities.player_job();
+    let sex = game.world.entities.player().map_or(0, |e| e.sex);
 
     let mut ctx = BuildCtx {
         character: &mut game.character,
@@ -89,6 +90,7 @@ pub fn build_in_game_ui(
         pet: &game.companions.pet,
         companion_ai: &mut game.companions.companion_ai,
         job_class,
+        sex,
         local_aid,
         local_gid,
         era: game.era,

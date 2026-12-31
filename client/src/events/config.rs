@@ -1,5 +1,6 @@
 use crate::App;
 use crate::config::Config;
+use std::collections::HashSet;
 use std::time::Duration;
 
 /// How long `save_config_soon` waits for the changes to stop
@@ -79,7 +80,8 @@ impl App {
     }
 
     /// The Game Master page's maps, once: the server's that the game files have too. A warp to another would leave
-    /// the player on a map that does not load
+    /// the player on a map that does not load. With them the items that have a picture: rAthena knows many that
+    /// these game files do not
     pub(crate) fn fill_menu_game_maps(&mut self) {
         if !self.windows.menu.wants_game_maps() {
             return;
@@ -91,7 +93,18 @@ impl App {
                 .collect(),
             None => maps.collect(),
         };
-        self.windows.menu.set_game_maps(maps);
+        let items = nostalre_game::game_master::item_ids(self.config.era);
+        let names = self.game.data_table.item_resource.as_ref();
+        let pictures = self.grf.as_ref().zip(names).map(|(grf, names)| {
+            let pictured = |id: &u32| {
+                let name = names.get_resource_name(*id);
+                name.is_some_and(|n| grf.file_exists(&nostalre_resources::ui::item::icon(n)))
+            };
+            items.filter(pictured).collect::<HashSet<u32>>()
+        });
+        // not one: the files are not as this looks for them, which is no reason to hide everything
+        let pictures = pictures.filter(|p| !p.is_empty());
+        self.windows.menu.set_game_maps(maps, pictures);
     }
 
     /// The Keys page or the classic Keys window changed a key

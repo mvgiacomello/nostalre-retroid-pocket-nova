@@ -2760,6 +2760,7 @@ impl HotCtxDefaults {
             pet: &self.pet,
             companion_ai: &mut self.companion_ai,
             job_class: JobName::Swordsman.value() as u16,
+            sex: 0,
             local_aid: 0,
             local_gid: 0,
             era: Default::default(),
